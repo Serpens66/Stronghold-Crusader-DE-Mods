@@ -1,3 +1,6 @@
+[CmdletBinding()]
+param([string]$ExtenderDir)
+
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot '../../Shared/Tools/Paths/WorkPaths.ps1')
 $output = New-ShortWorkDirectory -Root ([IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))) -Kind t -Name 'SpectatorCopiedProbe'
@@ -5,11 +8,12 @@ try {
     # The runtime has no RedBird version pin (it would lock players out after a harmless Extender update);
     # an unreviewed backend fails here at build time instead.
     $game = if ($env:SHCDE_GAME_DIR) { $env:SHCDE_GAME_DIR } else { 'E:\ProgrammeE\Steam\steamapps\common\Stronghold Crusader Definitive Edition' }
-    $extender = Join-Path $game 'BepInEx\plugins\000shcdese'
-    if ([Reflection.AssemblyName]::GetAssemblyName((Join-Path $extender 'RedBird.Backends.NativeX64.dll')).Version -ne [version]'1.5.0.0') {
+    $extender = if ($ExtenderDir) { (Resolve-Path -LiteralPath $ExtenderDir).Path } else { Join-Path $game 'BepInEx\plugins\000shcdese' }
+    $backendVersion = [Reflection.AssemblyName]::GetAssemblyName((Join-Path $extender 'RedBird.Backends.NativeX64.dll')).Version.ToString()
+    if ($backendVersion -notin @('1.5.0.0', '1.6.0.0')) {
         throw 'Unreviewed RedBird NativeX64 backend: re-audit the Spectator detours (Indirect, displaced bytes, trampolines) and update this gate.'
     }
-    & dotnet msbuild (Join-Path $PSScriptRoot 'CopiedProbeTests.csproj') /t:Build /verbosity:quiet "/p:OutputPath=$output/" "/p:IntermediateOutputPath=$output/obj/"
+    & dotnet msbuild (Join-Path $PSScriptRoot 'CopiedProbeTests.csproj') /t:Build /verbosity:quiet "/p:ExtenderDir=$extender" "/p:OutputPath=$output/" "/p:IntermediateOutputPath=$output/obj/"
     if ($LASTEXITCODE -ne 0) { throw 'Copied probe fixture build failed.' }
     & (Join-Path $output 'SpectatorCopiedProbeTests.exe')
     if ($LASTEXITCODE -ne 0) { throw 'Copied probe fixture failed.' }

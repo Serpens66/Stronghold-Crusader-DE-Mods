@@ -95,6 +95,11 @@ namespace ExtremePowers.API
         /// multiplayer. The native resource update keeps Vanilla regeneration for a fractional rate
         /// in those missions if registration was unavailable at Unity startup.</summary>
         public Func<bool> RequiresRegenerationRepair { get; set; }
+        /// <summary>Set to true only when Initialize runs synchronously in a CrusaderLibrary.LibraryLoaded handler
+        /// of the game start, before any game code ran. The native hooks are then written without suspending other
+        /// threads. Default false: a later first call patches with thread suspension, because game threads may
+        /// already execute the hooked functions.</summary>
+        public bool InstallDuringLibraryLoaded { get; set; }
     }
 
     public interface IExtremePowersApi

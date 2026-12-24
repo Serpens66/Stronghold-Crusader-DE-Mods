@@ -11,10 +11,12 @@ namespace Pathfinding
     // The separate journal survives both default materialization and failed persistence/restarts.
     internal sealed class LegacyBfqolSettings
     {
+        // Archived BFQoL names (mission ownership move). Retired names stay here so old missions still
+        // leave BFQoL; Pathfinding then ignores them like any other removed setting.
         internal static readonly string[] Keys = {
             nameof(PathfindingViewModel.EnableImprovedManualUnitCommands),
             nameof(PathfindingViewModel.EnableImprovedMoatFilling),
-            nameof(PathfindingViewModel.EnableLadderAttackPathfindingFix),
+            "EnableLadderAttackPathfindingFix", // retired: ladders are a fixed base capability
             nameof(PathfindingViewModel.EnableEnemyGatePathfindingFix),
             nameof(PathfindingViewModel.RequireReachableEnemyForAutomaticGateClosing),
             nameof(PathfindingViewModel.EnableImprovedAssassinPathfinding),
@@ -29,6 +31,9 @@ namespace Pathfinding
             nameof(PathfindingViewModel.EnableMountedStockpileMovementFix),
             nameof(PathfindingViewModel.EnableAssemblyPointPlacementFix),
         };
+        // Removed Pathfinding settings: never imported, and dropped from an older journal instead of rejecting it.
+        internal static readonly string[] RetiredKeys = { "EnableLadderAttackPathfindingFix" };
+        private static bool IsRetired(string key) => Array.IndexOf(RetiredKeys, key) >= 0;
         private readonly string target, source, targetLegacy, sourceLegacy, journal;
         private readonly Dictionary<string, bool> pending = new Dictionary<string, bool>(StringComparer.Ordinal);
         private readonly Dictionary<string, bool> baseline = new Dictionary<string, bool>(StringComparer.Ordinal);
@@ -61,7 +66,7 @@ namespace Pathfinding
                 {
                     if (!awaitingSource || !Keys.Contains(entry.Key) || !(entry.Value is bool))
                         throw new InvalidDataException("Invalid Pathfinding migration eligibility.");
-                    baseline.Add(entry.Key, (bool)entry.Value);
+                    if (!IsRetired(entry.Key)) baseline.Add(entry.Key, (bool)entry.Value);
                 }
                 foreach (var entry in entries)
                 {
@@ -69,6 +74,7 @@ namespace Pathfinding
                         !item.TryGetValue("Value", out object value) || !(value is bool) ||
                         !item.TryGetValue("Baseline", out object before) || !(before is bool))
                         throw new InvalidDataException("Invalid Pathfinding migration entry.");
+                    if (IsRetired(entry.Key)) continue;
                     pending.Add(entry.Key, (bool)value); baseline.Add(entry.Key, (bool)before);
                 }
                 RegistrationSafe = true;
@@ -76,7 +82,7 @@ namespace Pathfinding
             else
             {
                 Dictionary<string, byte[]> existing = ReadSettings(target, targetLegacy);
-                foreach (string key in Keys)
+                foreach (string key in Keys.Where(key => !IsRetired(key)))
                 {
                     // Presence is authoritative, including a saved false. Validate it before recording success.
                     if (existing.TryGetValue(key, out byte[] saved)) { ReadBool(saved); continue; }

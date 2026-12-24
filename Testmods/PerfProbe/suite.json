@@ -1,0 +1,16 @@
+{
+  "suite": "PerfProbe",
+  "kind": "tool",
+  "tests": [
+    {
+      "id": "PerfProbe",
+      "role": "tool",
+      "entry": [
+        "tests/Test-DiagnosticHelpers.ps1",
+        "tests/Test-SpikeAnalysis.ps1",
+        "tools/Run-Automation.ps1"
+      ],
+      "manual": "Specialist tool or fixture, no automatic verdict"
+    }
+  ]
+}

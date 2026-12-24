@@ -1,0 +1,11 @@
+{
+  "enabled": true,
+  "quitWhenDone": true,
+  "series": "SP-shared-presentation-performance",
+  "role": "sp",
+  "steps": [
+    {"id":"perf-probe","do":"ExpectPlugin","args":["PerfProbe_Serp","present"],"stopOnFail":true},
+    {"id":"clock-plugin","do":"ExpectPlugin","args":["xcara.speedandinputde","0.5.0"],"stopOnFail":true},
+    {"id":"measurement","do":"WaitMarker","args":["AUTOMATION run=.* PASS total=","any"],"timeoutMs":150000,"stopOnFail":true}
+  ]
+}

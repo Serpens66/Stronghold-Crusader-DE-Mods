@@ -80,9 +80,8 @@ namespace Pathfinding.UnitCommands
                 tribe == null || tribe->r_AliveState != AliveState.IsAlive)
                 return false;
             bool isMapEditor = main != null && main.IsMapEditorMode;
-            if (!isMapEditor &&
-                (GamePlayerManagerAPI.Instance.IsAIPlayer(tribe->r_PlayerIdOwner) ||
-                 tribe->r_PlayerIdOwner != GamePlayerManagerAPI.Instance.GetLocalPlayerId()))
+            if (!ManualCommandOwner.Is(tribe->r_PlayerIdOwner) ||
+                (!isMapEditor && tribe->r_PlayerIdOwner != GamePlayerManagerAPI.Instance.GetLocalPlayerId()))
                 return false;
             return true;
         }

@@ -2,6 +2,24 @@ function Get-InGameTestPath([string]$Path) {
     return [IO.Path]::GetFullPath($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Path))
 }
 
+function Get-InGameTestDesktopSettings([string]$Text) {
+    foreach ($volume in @('MasterVolume', 'SFXVolume', 'SpeechVolume', 'UnitSpeechVolume', 'MusicVolume')) {
+        $pattern = '(?im)^' + $volume + ':[^\r\n]*'
+        if ([regex]::Matches($Text, $pattern).Count -ne 1) { throw "Expected exactly one audio setting: $volume" }
+        $Text = [regex]::Replace($Text, $pattern, ($volume + ':0'))
+    }
+
+    $pattern = '(?im)^PushMapScrolling:[^\r\n]*'
+    if ([regex]::IsMatch($Text, $pattern)) {
+        return [regex]::Replace($Text, $pattern, 'PushMapScrolling:False')
+    }
+
+    # Older files may omit the setting. Add it within the game's settings block.
+    $master = [regex]::Match($Text, '(?m)^MasterVolume:')
+    $newline = if ($Text.Contains("`r`n")) { "`r`n" } else { "`n" }
+    return $Text.Insert($master.Index, ('PushMapScrolling:False' + $newline))
+}
+
 function Test-InGameTestInside([string]$Path, [string]$Root) {
     $rootPath = [IO.Path]::GetFullPath($Root).TrimEnd('\', '/')
     $full = [IO.Path]::GetFullPath($Path).TrimEnd('\', '/')
@@ -14,6 +32,17 @@ function Assert-InGameTestUnlinked([string]$Path) {
         catch [IO.FileNotFoundException] { continue }
         catch [IO.DirectoryNotFoundException] { continue }
         if ($attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Linked path is unsupported: $part" }
+    }
+}
+
+# Lobby selections live beside APIShared. Only snapshot the two stores the lobby can update.
+function Get-InGameTestLobbyFiles([string]$Documents) {
+    if (![IO.Path]::IsPathRooted($Documents)) { throw 'Expected an absolute Documents path.' }
+    foreach ($name in 'AiAivSelectionMemory.json', 'LobbyMapSelectionMemory.json') {
+        $path = Join-Path $Documents "SHCDE/BugfixesAndQoL/$name"
+        Assert-InGameTestUnlinked $path
+        if ([IO.Directory]::Exists($path)) { throw "Expected a lobby settings file: $path" }
+        $path
     }
 }
 
@@ -128,8 +157,15 @@ function Complete-InGameTestSaves($Snapshot, [string]$Run, [string]$Evidence) {
     if ($expected.Files.ContainsKey($name)) { throw "The test save was already present: $name" }
 
     $actual = Get-InGameTestTree $root
-    $digest = $actual.Files[$name]
-    $actual.Files.Remove($name)
+    # A production scenario can save several times. Only new files for this run qualify.
+    $generated = @{}
+    foreach ($candidate in @($actual.Files.Keys)) {
+        if ($expected.Files.ContainsKey($candidate)) { continue }
+        if ($candidate -ceq $name -or $candidate -cmatch ("^ProductionAcceptance-" + $Run + '-[0-9a-f]{8}\.sav$')) {
+            $generated[$candidate] = $actual.Files[$candidate]
+            $actual.Files.Remove($candidate)
+        }
+    }
     if ($actual.Files.Count -ne $expected.Files.Count -or -not $actual.Directories.SetEquals($expected.Directories)) {
         throw "Unexpected save inventory after the test. Backup retained: $($Snapshot.Backup)"
     }
@@ -139,7 +175,8 @@ function Complete-InGameTestSaves($Snapshot, [string]$Run, [string]$Evidence) {
         }
     }
 
-    if ($digest) {
+    foreach ($name in $generated.Keys) {
+        $digest = $generated[$name]
         $testSave = Join-Path $root $name
         $artifact = Join-Path $Evidence $name
         Assert-InGameTestUnlinked $artifact

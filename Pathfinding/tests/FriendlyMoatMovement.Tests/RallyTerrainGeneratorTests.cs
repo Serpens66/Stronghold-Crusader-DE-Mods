@@ -22,10 +22,10 @@ internal static unsafe class RallyTerrainGeneratorTests
         var type = tree.GetRoot().DescendantNodes().OfType<ClassDeclarationSyntax>()
             .Single(c => c.Identifier.Text == "SynchronizedMovementCadencePatch");
         var methods = new HashSet<string> { "GenerateTerrainCaptureFastPath", "EmitTerrainRestore", "EmitTerrainEligibility",
-            "GeneratePreTerrainSpeedFastPath", "GenerateCadenceFastPath", "EmitProfileAddress", "EmitStateMappings", "EmitRallyRunningMappings",
+            "GeneratePreTerrainSpeedFastPath", "GenerateFlatGroupSpeedFastPath", "EmitUnitPaceEntry", "GenerateCadenceFastPath", "EmitProfileAddress", "EmitStateMappings", "EmitRallyRunningMappings",
             "ValidateTerrainCaptureHook", "IsNearBranch", "SetTerrainEnabled" };
         var fields = new HashSet<string> { "terrainSnapshots", "terrainEnabledFlag", "currentUnitIdAddress",
-            "rallyEntries", "rallyEnabledFlag", "synchronizationEntries", "synchronizationEnabledFlag", "nativeProfiles", "improvedSpearmanFlagAddress", "terrainAvailable" };
+            "rallyEntries", "rallyEnabledFlag", "synchronizationEntries", "unitPaceEntries", "synchronizationEnabledFlag", "nativeProfiles", "improvedSpearmanFlagAddress", "terrainAvailable" };
         var members = type.Members.Where(m => m is MethodDeclarationSyntax method && methods.Contains(method.Identifier.Text) ||
             m is FieldDeclarationSyntax field && (field.Modifiers.Any(SyntaxKind.ConstKeyword) ||
                 field.Declaration.Variables.Any(v => fields.Contains(v.Identifier.Text))));
@@ -52,7 +52,7 @@ internal static unsafe class RallyTerrainGeneratorTests
                 f.currentUnitIdAddress = flags + 4; f.rallyEnabledFlag = (int*)(flags + 8);
                 f.synchronizationEnabledFlag = (int*)(flags + 12); f.improvedSpearmanFlagAddress = flags + 16;
                 f.rallyEntries = (byte*)tracking; f.nativeProfiles = (byte*)profiles;
-                f.synchronizationEntries = (byte*)tracking;
+                f.synchronizationEntries = f.unitPaceEntries = (byte*)tracking;
                 var a = new Assembler(64);
                 a.push(rbx); a.push(r14); a.sub(rsp, 0x28);
                 a.mov(rbx, unit); a.mov(r14, handler - 0x321CB0);
@@ -64,12 +64,23 @@ internal static unsafe class RallyTerrainGeneratorTests
                     f.GenerateCadenceFastPath(a, original.AsSpan(2, 3), 1);
                 } else if (mode == 1) {
                     a.mov(r8, rbx); f.EmitTerrainRestore(a);
+                } else if (mode == 3) {
+                    const int followup = 0x300;
+                    f.GenerateFlatGroupSpeedFastPath(a, new[] {
+                        Instruction.Create(Code.Nopd), Instruction.CreateBranch(Code.Jne_rel32_64, address + followup),
+                        Instruction.Create(Code.Nopd) }, address + followup - 21);
                 } else {
                     f.GeneratePreTerrainSpeedFastPath(a, new[] { Instruction.Create(Code.Nopd),
                         Instruction.Create(Code.Nopd), Instruction.Create(Code.Nopd), Instruction.Create(Code.Nopd) }, 1);
                 }
                 a.add(rsp, 0x28); a.pop(r14); a.pop(rbx); a.ret();
-                var w = new Writer(); a.Assemble(w, address); return w.Bytes.ToArray();
+                var w = new Writer(); a.Assemble(w, address);
+                if (mode == 3) {
+                    while (w.Bytes.Count < 0x300) w.Bytes.Add(0xCC);
+                    var end = new Assembler(64); end.add(rsp, 0x28); end.pop(r14); end.pop(rbx); end.ret();
+                    end.Assemble(w, address + 0x300);
+                }
+                return w.Bytes.ToArray();
             }
             private sealed class Writer : CodeWriter {
                 public readonly System.Collections.Generic.List<byte> Bytes = new System.Collections.Generic.List<byte>();
@@ -186,7 +197,42 @@ internal static unsafe class RallyTerrainGeneratorTests
                 Check(*(ushort*)(unit + 0x9A2) == 4 && *(int*)(unit + 0x1014) == 1,
                     "capture rejects " + rejected + " and still runs handler once");
             }
+            foreach (string sample in new[] { "limited", "initial-too-fast", "unit-base", "downhill", "uphill", "older-normal-move", "other-tribe",
+                         "ordinary-march", "disabled", "dead", "dying", "other-unit", "invalid-unit" })
+            {
+                Reset(false, false, 9);
+                *(int*)(flags + 12) = 1;
+                *(ushort*)(unit + 0x918) = 101;
+                *(short*)(unit + 0x930) = 1;
+                *(uint*)(unit + 0x93C) = 77;
+                unit[0xA64] = 0;
+                byte* member = tracking + 16;
+                *(uint*)(member + 4) = 42;
+                *(uint*)(member + 8) = 77;
+                *(ushort*)(member + 12) = 6;
+
+                ushort expected = 9;
+                switch (sample)
+                {
+                    case "limited": expected = 6; break;
+                    case "unit-base": *(ushort*)(unit + 0x9A4) = expected = 7; break;
+                    case "downhill": *(ushort*)(unit + 0x9A2) = expected = 4; break;
+                    case "uphill": break;
+                    case "initial-too-fast": *(ushort*)(unit + 0x9A2) = 4; expected = 6; break;
+                    case "older-normal-move": expected = 6; break;
+                    case "other-tribe": *(uint*)(unit + 0x93C) = 78; break;
+                    case "ordinary-march": *(uint*)(member + 4) = 0; break;
+                    case "disabled": *(int*)(flags + 12) = 0; break;
+                    case "dead": *(ushort*)(unit + 0x6E4) = 3; break;
+                    case "dying": *(ushort*)(unit + 0x8F8) = 1; break;
+                    case "other-unit": *(uint*)(unit + 0x6F0) = 43; break;
+                    case "invalid-unit": *(int*)(flags + 4) = 10001; break;
+                }
+                Run(sample is "downhill" or "uphill" ? 2 : 3);
+                Check(*(ushort*)(unit + 0x9A2) == expected, "admitted pace after native group recompute: " + sample);
+            }
             Console.WriteLine("PASS: production rally capture/restore executed: 26 types, all owners, settings matrix, original call/registers/flags, identity/state/epoch rejection and single consumption.");
+            Console.WriteLine("PASS: production admitted march cap executed after native recompute, retaining downhill delay, native unit minimum and identity/eligibility guards.");
 
             void Reset(bool enabled, bool run, ushort delay)
             {

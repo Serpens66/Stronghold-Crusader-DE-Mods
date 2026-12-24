@@ -1,15 +1,14 @@
 using APIShared.Input;
 using APIShared.Presentation;
 using APIShared.GameModes;
+using APIShared.Networking;
 // Feature: Fair single- and multi-selection catapult/trebuchet ammunition restocking.
 using BepInEx.Logging;
 using CrusaderDE;
 using R3;
 using SHCDESE.API;
-using SHCDESE.API.Components.Network;
 using SHCDESE.EventAPI;
 using SHCDESE.EventAPI.Input;
-using SHCDESE.EventAPI.Network;
 using SHCDESE.GameGlobals;
 using SHCDESE.Interop;
 using SHCDESE.Interop.Enums;
@@ -21,7 +20,8 @@ namespace BugfixesAndQoL
 {
     internal sealed unsafe class SiegeAmmoRestockFeature : IDisposable
     {
-        private const int ProtocolVersion = 1;
+        private const ushort ProtocolVersion = SiegeAmmoRestockPacket.CurrentProtocolVersion;
+        private const string RouteId = SiegeAmmoRestockPacket.RouteId;
         private const int MaximumRememberedOperations = 2048;
         private readonly ManualLogSource log;
         private readonly BugfixesAndQoLViewModel settings;
@@ -29,8 +29,7 @@ namespace BugfixesAndQoL
         private readonly HashSet<long> processedOperations = new HashSet<long>();
         private readonly Queue<long> processedOperationOrder = new Queue<long>();
         private bool eventsRegistered;
-        private R3PacketEventHook<SiegeAmmoRestockPacket> packetHook;
-        private IDisposable packetSubscription;
+        private StableAuthenticatedChoreChannel<SiegeAmmoRestockPacket> channel;
         private IDisposable keyDownSubscription;
         private IDisposable keyUpSubscription;
         private int nextOperationId;
@@ -54,8 +53,8 @@ namespace BugfixesAndQoL
             if (eventsRegistered) return;
             try
             {
-                packetHook = GameNetworkAPI.Instance.GetPacketEventFor<SiegeAmmoRestockPacket>();
-                packetSubscription = packetHook.GetBaseHook().Observable.Subscribe(OnPacketReceived);
+                channel = channel ?? APIShared.ApiShared.ForMod(BugfixesAndQoLPlugin.PluginGuid).Network
+                    .RegisterStableAuthenticatedChore<SiegeAmmoRestockPacket>(RouteId, ProtocolVersion, OnPacketReceived);
                 if (!PresentationEvents.TryRegister(PresentationOperation.RechargeSiegeAmmo, BugfixesAndQoLPlugin.PluginGuid,
                     "FairSiegeAmmo", args => {
                         if (!eventsRegistered || args.SkipOriginalFunction || !settings.EnableMod || !settings.EnableFairSiegeAmmoRestock) return;
@@ -69,7 +68,7 @@ namespace BugfixesAndQoL
                 keyUpSubscription = InputR3EventHooks.OnKeyUp.Observable.Subscribe(OnModifierKeyChanged);
                 eventsRegistered = true;
                 if (Shared.DebugLogHelper.DiagnosticsEnabled)
-                    LogInfo($"fair siege-ammunition shared events initialized: packetId={packetHook.GetPacketId()}, protocol={ProtocolVersion}.");
+                    LogInfo($"fair siege-ammunition shared events initialized: route={RouteId}, protocol={ProtocolVersion}.");
             }
             catch { Dispose(); throw; }
         }
@@ -89,7 +88,6 @@ namespace BugfixesAndQoL
             if (eventsRegistered) return;
             keyUpSubscription?.Dispose(); keyUpSubscription = null;
             keyDownSubscription?.Dispose(); keyDownSubscription = null;
-            packetSubscription?.Dispose(); packetSubscription = null;
         }
         private void OnTroopPanelMouseEnter(MainViewModel self, object parameter)
         {
@@ -199,8 +197,7 @@ namespace BugfixesAndQoL
             int baseAmmunitionAmount,
             int[] globalUnitIds)
         {
-            if (!APIShared.Networking.ChoreTransport.IsAvailable(
-                    packetHook != null))
+            if (channel?.IsAvailable != true)
             {
                 LogError("fair siege-ammunition restock was rejected in multiplayer because Chore transport is unavailable.");
                 return false;
@@ -216,32 +213,28 @@ namespace BugfixesAndQoL
                 BaseAmmunitionAmount = baseAmmunitionAmount,
                 GlobalUnitIds = globalUnitIds
             };
-            short packetId = packetHook?.GetPacketId() ?? (short)0;
-            if (!APIShared.Networking.ChoreTransport.TrySend(
-                    packet,
-                    packetId,
-                    packetHook != null,
-                    out byte[] body,
-                    out string rejectionReason))
+            NetworkSendResult result = channel.Send(packet);
+            if (!result.Submitted)
             {
-                LogError($"fair siege-ammunition Chore was not queued; no local mutation occurred: operationId={packet.OperationId}, reason={rejectionReason}.");
+                LogError($"fair siege-ammunition Chore was not queued; no local mutation occurred: operationId={packet.OperationId}, reason={result.Reason}.");
                 return false;
             }
 
             if (Shared.DebugLogHelper.DiagnosticsEnabled)
-                LogInfo($"fair siege-ammunition Chore queued: playerId={playerId}, operationId={packet.OperationId}, targets={globalUnitIds.Length}, modifier={modifier}, bytes={sizeof(short) + body.Length}.");
+                LogInfo($"fair siege-ammunition Chore queued: playerId={playerId}, operationId={packet.OperationId}, targets={globalUnitIds.Length}, modifier={modifier}, bodyBytes={result.BodyBytes}.");
             return true;
         }
 
-        private void OnPacketReceived(ReceiveCustomPacketEventArgs<SiegeAmmoRestockPacket> args)
+        private void OnPacketReceived(AuthenticatedChoreMessage<SiegeAmmoRestockPacket> message)
         {
-            if (!APIShared.Networking.ChoreTransport.IsChoreDelivery(args))
+            if (!eventsRegistered)
                 return;
 
-            SiegeAmmoRestockPacket packet = args?.Packet;
-            if (!settings.EnableMod || !settings.EnableFairSiegeAmmoRestock || !IsValidPacket(packet))
+            SiegeAmmoRestockPacket packet = message.Packet;
+            if (!settings.EnableMod || !settings.EnableFairSiegeAmmoRestock || !IsValidPacket(packet) ||
+                packet.PlayerId != message.SenderPlayerId)
             {
-                LogWarning("rejected an invalid or disabled fair siege-ammunition Chore.");
+                LogWarning("rejected an invalid, disabled or unauthorized fair siege-ammunition Chore.");
                 return;
             }
 

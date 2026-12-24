@@ -1,0 +1,146 @@
+{
+  "enabled": true,
+  "series": "SP-table-replacement",
+  "role": "sp",
+  "quitWhenDone": true,
+  "steps": [
+    {
+      "id": "menu",
+      "do": "WaitMainMenu",
+      "timeoutMs": 180000,
+      "stopOnFail": true,
+      "allowErrors": true
+    },
+    {
+      "id": "defaults",
+      "do": "ModSettingsDefaults",
+      "args": [
+        "000shcdese",
+        "APIShared_Serp",
+        "InGameTestFramework_Serp",
+        "fixes"
+      ],
+      "timeoutMs": 90000,
+      "stopOnFail": true
+    },
+    {
+      "id": "events",
+      "do": "RandomEvents",
+      "args": [
+        "off"
+      ],
+      "timeoutMs": 30000,
+      "stopOnFail": true
+    },
+    {
+      "id": "tables",
+      "do": "ModSettings.CheckTableReplacement",
+      "args": [],
+      "timeoutMs": 30000,
+      "stopOnFail": true
+    },
+    {
+      "id": "skirmish",
+      "do": "Skirmish.Open",
+      "timeoutMs": 30000,
+      "stopOnFail": true
+    },
+    {
+      "id": "map",
+      "do": "Lobby.SelectMap",
+      "args": [
+        "4spielerkarte.map"
+      ],
+      "timeoutMs": 30000,
+      "stopOnFail": true
+    },
+    {
+      "id": "ai",
+      "do": "Lobby.AddCustomAi",
+      "args": [
+        "DoNothing"
+      ],
+      "timeoutMs": 30000,
+      "stopOnFail": true
+    },
+    {
+      "id": "positions",
+      "do": "Lobby.StartPositions",
+      "args": [
+        "0",
+        "1"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "peace",
+      "do": "Lobby.PeaceTime",
+      "args": [
+        "60"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "play",
+      "do": "Lobby.Play",
+      "timeoutMs": 90000,
+      "stopOnFail": true
+    },
+    {
+      "id": "briefing",
+      "do": "AiMilitary.ResumeBriefing",
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "unpause",
+      "do": "Pause",
+      "args": [
+        "off"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "speedfresh",
+      "do": "Speed",
+      "args": [
+        "200"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "ticks",
+      "do": "WaitTicks",
+      "args": [
+        "200"
+      ],
+      "timeoutMs": 30000,
+      "stopOnFail": true
+    },
+    {
+      "id": "back",
+      "do": "QuitToMenu",
+      "args": [],
+      "timeoutMs": 30000,
+      "stopOnFail": true
+    },
+    {
+      "id": "menu-again",
+      "do": "WaitMainMenu",
+      "args": [],
+      "timeoutMs": 30000,
+      "stopOnFail": true
+    },
+    {
+      "id": "repeat",
+      "do": "ModSettings.CheckTableReplacement",
+      "args": [],
+      "timeoutMs": 30000,
+      "stopOnFail": true
+    }
+  ]
+}

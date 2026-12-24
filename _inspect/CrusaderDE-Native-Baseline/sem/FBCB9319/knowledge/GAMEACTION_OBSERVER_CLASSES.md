@@ -71,3 +71,21 @@ the observer role, and Vanilla's spectator flag suppresses new map selection. Va
 enum are blocked and logged. Other mods can allow single commands through APIShared
 `ObserverCommandExceptions`. The KeyFunctions overload (MPPing, GroupTroops) is not covered by the managed
 GameAction broker.
+
+## Control group identity and disband outcomes [Vanilla facts]
+
+FBCB9319, confirmed static, Ghidra export plus canonical instruction checks.
+GameAction 0x3F3 dispatches suborder 0x1E of Chore 36. Executor 0x11E960
+uses its own group (stride 0x688), not keyboard groups. The unit-type switch
+at 0x1219BA uses tables at 0x1221E8 and 0x1221DC. Call 0x121A0F reaches
+0x186D10. AL is not success. The 0x6E state path can return zero, as can an
+already disbanded unit. Some types reach 0x6E without that call.
+GameAction 0x1D..0x26 can call 0x1915C0. This recall path checks both slot
+and global ID and prunes the slot at 0x191799. Subject to its type filters,
+it rejects state 0x6E or state 0x6D with words +0x922 and +0x9CA and byte
++0x987 all equal to one (relative to 0x67E8400 + slot*0x490).
+The separate 0x19D960 -> 0x186300 display pass reads ten banks of 10000
+(slot, global ID) pairs at 0x36D78D0. It compares +0x6F0 at 0x186382
+and invalidates only the slot dword at 0x18639A on identity mismatch.
+A record reference also exists in the section 1099 path at 0x87D0.
+Do not infer that the table can never be persisted.

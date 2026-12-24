@@ -30,7 +30,7 @@ namespace Pathfinding.UnitCommands
         {
             // This synthetic group-only query immediately selects 118E00 on zero;
             // none of the skipped E7C40 flood outputs is consumed by that branch.
-            if (manualAdmission != null && IsMixedManualGroup(manualAdmission.Tribe, manualAdmission.X, manualAdmission.Y) &&
+            if (manualAdmission != null && RequiresManualMemberDispatch(manualAdmission.Tribe, manualAdmission.X, manualAdmission.Y) &&
                 pathManager == nativePathManager && movementClass == manualAdmission.Player &&
                 GameTribeManagerAPI.Instance.TryGetTribeById(manualAdmission.Tribe, out GameTribe* admissionTribe) && admissionTribe != null &&
                 APIShared.UnitAccess.TryGetById(admissionTribe->r_LeaderUnitId, out GameUnit* admissionLeader, out _) && admissionLeader != null &&
@@ -82,6 +82,19 @@ namespace Pathfinding.UnitCommands
                     targetRegion > 0 && targetRegion <= MaximumRegionId;
                 if (!bypass)
                     return vanillaResult;
+
+                if (plan.AttackMovementQualified)
+                {
+                    // The direct 196280 attack path has no MoveHere frame. Its plan
+                    // authorizes this exact failed region query from the mode callback.
+                    if (pathManager != nativePathManager || plan.PlayerId != movementClass ||
+                        !plan.IdentityBound || plan.UnitGlobalId != unit->r_GlobalId ||
+                        plan.RouteStartX != startX || plan.RouteStartY != startY)
+                        return vanillaResult;
+                    int tile = GameTileManagerAPI.Instance.GetTileId(plan.TargetX, plan.TargetY);
+                    if (!IsValidTileId(tile) || pathRegionGrid[tile] != targetRegion)
+                        return vanillaResult;
+                }
 
                 if (ShouldLogUnitPipeline)
                     LogMovementContext(
@@ -294,6 +307,12 @@ namespace Pathfinding.UnitCommands
             int vanillaResult = TribeFloodFillMembership(tribeManager, tribeId, floodFillStamp);
             if (disposed)
                 return vanillaResult;
+            // WEG-05: a group move whose leader crosses a slotless ladder (SlotlessLadderGroupMove).
+            if (vanillaResult == 0 && TryAdmitLadderFloodMembers(tribeManager, tribeId, floodFillStamp))
+            {
+                RecordGroupFloodOverride(tribeManager, tribeId, floodFillStamp);
+                return 1;
+            }
 
             try
             {
@@ -316,6 +335,7 @@ namespace Pathfinding.UnitCommands
                     return vanillaResult;
 
                 command.FloodFillBypasses++;
+                RecordGroupFloodOverride(tribeManager, tribeId, floodFillStamp);
                 try
                 {
                     if (ShouldLogUnitPipeline)
@@ -335,6 +355,8 @@ namespace Pathfinding.UnitCommands
             }
         }
 
+        partial void RecordGroupFloodOverride(IntPtr manager, int tribeId, int stamp);
+
         internal int SelectOwnerSafeGroupMoatMode(IntPtr tribeManager, int tribeId)
         {
             int vanillaResult = originalFirstGroupUnitOnCompletedMoat(tribeManager, tribeId);
@@ -343,7 +365,7 @@ namespace Pathfinding.UnitCommands
 
             MoveCommandScope command = activeMoveCommand;
             if (command != null && tribeManager == nativeTribeManager &&
-                IsMixedManualGroup(tribeId, command.TargetX, command.TargetY) &&
+                RequiresManualMemberDispatch(tribeId, command.TargetX, command.TargetY) &&
                 GameTribeManagerAPI.Instance.TryGetTribeById(tribeId, out GameTribe* admissionTribe) && admissionTribe != null)
                 return admissionTribe->r_LeaderUnitId;
             if (command?.NativeCommonFallback == true && tribeManager == nativeTribeManager &&

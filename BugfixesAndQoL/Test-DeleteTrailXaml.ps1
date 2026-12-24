@@ -13,7 +13,7 @@ $current = Get-Content -Raw -LiteralPath (Join-Path $workspace '_inspect\Crusade
 $baseline = Join-Path $workspace ('_inspect\CrusaderDE-Native-Baseline\' + $current.semanticDirectory)
 $original = [IO.File]::ReadAllText((Join-Path $baseline 'resources\xaml\Assets\GUI\XAMLResources\FRONT_ManageTrail.xaml'))
 $mine = Join-Path $PSScriptRoot 'Patches\Assets\GUI\XAMLResources\FRONT_ManageTrail.xaml'
-$extended = Join-Path $workspace 'ExtendedData\Patches\Assets\GUI\XAMLResources\FRONT_ManageTrail.xaml'
+$extended = Join-Path $workspace 'APIShared\Patches\Assets\GUI\XAMLResources\FRONT_ManageTrail.xaml'
 function Apply-Patch([string]$source, [string]$path) {
     [xml]$patch = [IO.File]::ReadAllText($path)
     $operations = [Collections.Generic.List[SHCDESE.API.Components.Noesis.XAML.XmlPatchOperation]]::new()

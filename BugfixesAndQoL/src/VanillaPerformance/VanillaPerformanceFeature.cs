@@ -8,7 +8,7 @@ namespace BugfixesAndQoL.VanillaPerformance
     // Local client optimizations of Vanilla presentation paths (VanillaOptimization.md V1, V5, V7, V13) and
     // the exact tribe member lookup V14. None of them changes simulation state or results, so they need no
     // host or multiplayer agreement.
-    // Installed once from LibraryLoaded; the Harmony patches and the V13 detour stay published for the
+    // Installed once from LibraryLoaded; the Harmony patches and shared V13 registration stay active for the
     // process lifetime (rooted by static fields) and the settings only switch the logical activation.
     internal static class VanillaPerformanceFeature
     {
@@ -22,7 +22,7 @@ namespace BugfixesAndQoL.VanillaPerformance
             RadarRebindOptimization.Install(log);
             EnginePresentationBridge.Install(log);
             MeritDataLockOptimization.Install(log);
-            MinimapRefreshThrottle.Install(log, context);
+            MinimapRefreshThrottle.Install(log);
             TribeMemberLookupOptimization.Install(log, context);
             settings.SettingChanged += OnSettingChanged;
             RefreshEnabled();

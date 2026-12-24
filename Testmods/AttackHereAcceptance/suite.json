@@ -1,0 +1,37 @@
+{
+  "suite": "AttackHereAcceptance",
+  "kind": "framework",
+  "modules": [
+    "MultiplayerAcceptance"
+  ],
+  "actions": [
+    "AttackHere.ArmPairedFixture",
+    "AttackHere.Fixture",
+    "AttackHere.Matrix",
+    "AttackHere.MpAttack",
+    "AttackHere.RejectInjectedStop",
+    "AttackHere.SelectionRecovery",
+    "AttackHere.WaitPairedFixture"
+  ],
+  "tests": [
+    {
+      "id": "MP-attack-here-auto-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-attack-here-auto-host",
+      "role": "host",
+      "client": "MP-attack-here-auto-client.json",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "SP-attack-here",
+      "role": "sp",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    }
+  ]
+}

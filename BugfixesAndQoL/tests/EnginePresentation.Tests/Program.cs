@@ -94,6 +94,30 @@ public static class EngineInterface
     [MethodImpl(MethodImplOptions.NoInlining)] public static bool DLL_SaveSaveGame()
     { if(ThrowSave)throw new ApplicationException("save-original"); Saved = Food+"/"+Wood+"/"+Weapons; return true; }
 }
+namespace CrusaderDE
+{
+    public sealed class MainViewModel
+    {
+        public static readonly MainViewModel Instance = new MainViewModel();
+        public bool SkirmishModeVisAlly = true, AlliesPanelVisible;
+    }
+    public sealed class HUD_AlliesPanel
+    {
+        public bool lastAlliesPip;
+        public DateTime lastAlliesPipTime;
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public bool ShowAlliesPip()
+        {
+            if (!MainViewModel.Instance.SkirmishModeVisAlly) return false;
+            if (!MainViewModel.Instance.AlliesPanelVisible && DateTime.UtcNow > lastAlliesPipTime)
+            {
+                lastAlliesPipTime = DateTime.UtcNow.AddSeconds(1);
+                lastAlliesPip = EngineInterface.GetMeritData()[0,0] == 7;
+            }
+            return lastAlliesPip;
+        }
+    }
+}
 internal static class Program
 {
     private static int checks;
@@ -106,7 +130,7 @@ internal static class Program
     {
         using (var ready = new ManualResetEventSlim()) using (var done = new ManualResetEventSlim())
         {
-            var holder = new Thread(() => { lock (EngineInterface.Lock) { ready.Set(); done.Wait(); } });
+            var holder = new Thread(() => { lock (EngineInterface.Lock) { ready.Set(); done.Wait(3000); } });
             holder.Start(); Check(ready.Wait(5000), "holder startup");
             try { main(); } finally { done.Set(); Check(holder.Join(5000), "holder completion"); }
         }
@@ -118,7 +142,7 @@ internal static class Program
         {
             EnginePresentationBridge.Install(Log); MeritDataLockOptimization.Install(Log); Start();
             Check(EnginePresentationBridge.Active, "bridge installation: "+string.Join(" | ", Log.Lines));
-            Merit(); Achievements(); ConcurrentMailbox();
+            Indicator(); Start(); Merit(); Achievements(); ConcurrentMailbox();
 #if SERP_DEVDIAG
             Batch();
 #endif
@@ -126,6 +150,34 @@ internal static class Program
             Console.WriteLine("PASS engine presentation: "+checks+" assertions; real Harmony prefixes/finalizers, run/save IL, races, sessions and PerfProbe composition."); return 0;
         }
         catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
+    }
+    private static void Indicator()
+    {
+        var panel = new CrusaderDE.HUD_AlliesPanel();
+        var session = EnginePresentationBridge.Current;
+        int reads = EngineInterface.MeritReads;
+        Busy(() =>
+        {
+            foreach (bool value in new[] { false, true })
+            {
+                panel.lastAlliesPip = value;
+                Check(panel.ShowAlliesPip() == value && panel.lastAlliesPipTime == DateTime.MinValue,
+                    "defer cold indicator, retain deadline");
+            }
+            Check(session.MeritRequested == 1 && EngineInterface.MeritReads == reads, "cold refresh requested");
+        });
+        EngineInterface.run(false);
+        Check(session.MeritCache != null && EngineInterface.MeritReads == reads + 1, "cold snapshot published");
+        panel.lastAlliesPip = false;
+        Busy(() => Check(panel.ShowAlliesPip() && EngineInterface.MeritReads == reads + 1, "busy warm snapshot"));
+        Start();
+        panel.lastAlliesPipTime = DateTime.MinValue;
+        EngineInterface.ThrowMerit = true;
+        Check(Try(() => panel.ShowAlliesPip())?.Message == "merit-original", "cold getter exception");
+        EngineInterface.ThrowMerit = false;
+        Check(!Monitor.IsEntered(EngineInterface.Lock), "cold nested monitors released");
+        panel.lastAlliesPipTime = DateTime.MinValue;
+        Check(panel.ShowAlliesPip() && EnginePresentationBridge.Current.MeritCache != null, "free cold getter");
     }
     private static void Merit()
     {

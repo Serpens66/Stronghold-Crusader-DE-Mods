@@ -18,13 +18,6 @@ internal static class Program
     private static readonly Dictionary<string, int> PatternRvas =
         new Dictionary<string, int>(StringComparer.Ordinal)
         {
-            ["ConstructingFailureStatusPattern"] = 0x9129E,
-            ["EuropeanPlacementRejectPattern"] = 0x929D3,
-            ["MercenaryPlacementRejectPattern"] = 0x928E0,
-            ["EngineerPlacementRejectPattern"] = 0x926FA,
-            ["TunnelerPlacementRejectPattern"] = 0x912E0,
-            ["KnightPlacementRejectPattern"] = 0x913CF,
-            ["BedouinPlacementRejectPattern"] = 0x927ED,
             ["CursorMountedClassificationPattern"] = 0x8F209,
             ["FeedbackMountedClassificationPattern"] = 0x195F5E,
             ["MountedEndpointWallGatePattern"] = 0x196483,
@@ -73,15 +66,7 @@ internal static class Program
             ["FirstClassifierPattern"] = 0x11EBF5,
             ["SecondClassifierPattern"] = 0x11EF39,
             ["AddClassifierPattern"] = 0xCAEF2,
-            ["ReplaceClassifierPattern"] = 0xD0FF7,
-            ["RunTickProloguePattern"] = 0x86680,
-            ["RunTickNotificationCallPattern"] = 0x86A91,
-            ["UpdateProloguePattern"] = 0xFE570,
-            ["CompletionTailPattern"] = 0xFE5C9,
-            ["FinalizeProloguePattern"] = 0x102A70,
-            ["PromotionPattern"] = 0x102AB5,
-            ["StartProloguePattern"] = 0xFEE50,
-            ["StartPendingFlagPattern"] = 0xFEEB1
+            ["ReplaceClassifierPattern"] = 0xD0FF7
         };
 
     private static readonly FunctionContract[] Functions =
@@ -418,31 +403,34 @@ internal static class Program
                 contract.Key + " unique executable match");
         }
 
-        string notificationContract = File.ReadAllText(
-            Path.Combine(sourceDirectory, "Notifications/NotificationQueueNativeContract.cs"));
-        Match callOffsetMatch = Regex.Match(
-            notificationContract,
-            @"const\s+int\s+CompletionCallOffset\s*=\s*(?<value>\d+)\s*;");
-        Match callLengthMatch = Regex.Match(
-            notificationContract,
-            @"const\s+int\s+CompletionCallLength\s*=\s*(?<value>\d+)\s*;");
-        Check(callOffsetMatch.Success, "notification production completion-call offset constant");
-        Check(callLengthMatch.Success, "notification production completion-call length constant");
-        int callOffset = int.Parse(callOffsetMatch.Groups["value"].Value);
-        int callLength = int.Parse(callLengthMatch.Groups["value"].Value);
-        Check(callOffset == 62, "notification production completion-call offset is 62");
-        Check(callLength == 5, "notification production near-call length is five bytes");
-        Check(notificationContract.Contains("callOpcodeOffset + 1") &&
-              notificationContract.Contains("callOpcodeOffset + CompletionCallLength"),
-            "notification production resolver reads displacement at +1 and return address at +5");
-        int callRva = PatternRvas["CompletionTailPattern"] + callOffset;
-        Check(callRva == 0xFE607, "notification production completion call resolves to RVA 0xFE607");
-        Check(pe.Image[callRva] == 0xE8, "notification production completion-call opcode is E8");
-        CheckCallTarget(
-            pe.Image,
-            callRva,
-            PatternRvas["FinalizeProloguePattern"],
-            "notification production resolver displacement begins at call opcode +1");
+        // Queue identity/completion ownership moved to APIShared. Keep the canonical
+        // Vanilla flow assertions in CheckCriticalSpans, and exercise BQoL's remaining
+        // production age-branch contract directly instead of retired resolver wording.
+        int ageRva = NotificationQueueNativeContract.ValidateAgeBranch(pe.Image);
+        Check(ageRva == 0xFE5C9, "notification production age-branch reference RVA");
+        Check(NotificationQueueNativeContract.AgeBranchLength == 14,
+            "notification production age-branch complete displaced span");
+        Check(pe.IsExecutable(ageRva, NotificationQueueNativeContract.AgeBranchLength),
+            "notification production age branch is executable");
+        foreach (int offset in new[] { 0, NotificationQueueNativeContract.AgeBranchLength })
+        {
+            int at = ageRva + offset;
+            byte original = pe.Image[at];
+            bool rejected = false;
+            try
+            {
+                pe.Image[at] ^= 1;
+                try { NotificationQueueNativeContract.ValidateAgeBranch(pe.Image); }
+                catch (InvalidOperationException) { rejected = true; }
+            }
+            finally { pe.Image[at] = original; }
+            Check(rejected, "notification production rejects a changed age branch/continuation at +" + offset);
+        }
+        bool truncatedRejected = false;
+        try { NotificationQueueNativeContract.ValidateAgeBranch(pe.Image.AsSpan(0, ageRva + NotificationQueueNativeContract.AgeBranchLength)); }
+        catch (InvalidOperationException) { truncatedRejected = true; }
+        Check(truncatedRejected, "notification production requires the validated continuation beyond its hook span");
+
     }
 
     private static void CheckCriticalSpans(byte[] image)
@@ -465,9 +453,23 @@ internal static class Program
             "notification finalizer promotes queue entry zero");
         CheckBytes(image, 0x102BB3, "89 8B 4C 09 00 00",
             "notification finalizer commits the decremented queue count");
-        CheckBytes(image, 0x912AF, "BB 0D 00 00 00 0F 44 D8", "assembly preview safe hook prefix");
-        foreach (int rva in new[] { 0x929D5, 0x928E2, 0x926FC, 0x912E2, 0x913D1, 0x927EF })
-            CheckBytes(image, rva, "0F 84", $"assembly rejection original span 0x{rva:X}");
+        // APIShared owns the rally placement hook group at these audited Vanilla spans.
+        CheckBytes(image, 0x912AF, "BB 0D 00 00 00 0F 44 D8 89 5C 24 30 44 8D 42 B5",
+            "rally preview status and replay span");
+        foreach (var span in new[]
+        {
+            (Rva: 0x929D5, Bytes: "0F 84 10 F6 FF FF 8B 05 7B AA 01 06 05 B4 FE FF FF"),
+            (Rva: 0x928E2, Bytes: "0F 84 03 F7 FF FF 8B 05 6E AB 01 06 05 A2 FE FF FF"),
+            (Rva: 0x926FC, Bytes: "0F 84 E9 F8 FF FF 8B 05 54 AD 01 06 05 A5 FE FF FF"),
+            (Rva: 0x912E2, Bytes: "0F 84 03 0D 00 00 C7 05 3A 00 63 08 1E 00 00 00"),
+            (Rva: 0x913D1, Bytes: "0F 84 14 0C 00 00 8B 05 C3 C0 01 06 89 05 4D FF 62 08"),
+            (Rva: 0x927EF, Bytes: "0F 84 F6 F7 FF FF 8B 05 61 AC 01 06 05 AB FE FF FF"),
+        })
+        {
+            string label = $"rally placement at 0x{span.Rva:X}";
+            CheckBytes(image, span.Rva, span.Bytes, label + " full replay span");
+            CheckRelativeConditionalJump(image, span.Rva, 0x84, 0x91FEB, label + " skips to rejection");
+        }
         CheckBytes(image, 0x3F156,
             "42 8D 14 18 45 85 E4 7E 34 41 81 BE CC F0 12 00 F4 01 00 00",
             "AI stone full 20-byte hook span");

@@ -23,6 +23,7 @@ internal static class Program
         CheckTribeReuseGuard();
         CheckUnitIdentityBinding();
         CheckUnitStableBranching();
+        CheckMiddleAttackCompletionAfterSplit();
         CheckAtomicCohortEnqueue();
         CheckNativeLayoutTranslation();
         CheckChoreMarkers();
@@ -31,8 +32,173 @@ internal static class Program
         CheckGroundMovePreviewEligibility();
         CheckGroundMoveAuthorization();
         CheckNativeReference();
+        CheckPatrolOrderTransfer();
+        CheckStopSelectionGathering();
+        CheckStopMarkerSuppression();
+        CheckNativeLadderConversionPlan();
         Console.WriteLine($"Extended Shift command queue static tests passed: {checks} checks.");
     }
+
+    // q4 split-merge: a plain selection keeps the queues (the queue isolates its members out of the Chore-16
+    // selection tribe); the HUD Stop to the selection tribe gathers the owner's selected queue members back.
+    // B (13.12.2026, display only): after Stop, Vanilla's 0x1222A0 draws a member's marker at the previous target while
+    // the native unstack route of the member runs. Each condition is checked with its counter case.
+    private static void CheckStopMarkerSuppression()
+    {
+        StopMarkerMember Member(int tile = 1, bool hidden = false, int markerX = 50, int markerY = 60, int countdown = 0,
+            int cursor = 0, int length = 2, int order = 3, int routeX = 40, int routeY = 41, bool stopped = true,
+            int stopX = 50, int stopY = 60) =>
+            new StopMarkerMember(tile, hidden, markerX, markerY, countdown, cursor, length, order, routeX, routeY, stopped, stopX, stopY);
+
+        var stale = Member();
+        Check(StopMarkerSuppressionModel.VanillaDraws(stale) && StopMarkerSuppressionModel.IsStale(stale),
+            "stopped member walking an unstack route draws its marker at the previous target");
+        Check(!StopMarkerSuppressionModel.IsStale(Member(stopped: false)), "without Stop the marker stays (ordinary move)");
+        Check(!StopMarkerSuppressionModel.IsStale(Member(countdown: 5)), "a running countdown keeps Vanilla's click feedback");
+        Check(!StopMarkerSuppressionModel.IsStale(Member(routeX: 50, routeY: 60)), "route toward the marker itself is a real move");
+        Check(!StopMarkerSuppressionModel.IsStale(Member(markerX: 51)), "a newer command rewrote the marker");
+        Check(!StopMarkerSuppressionModel.IsStale(Member(cursor: 2)), "finished one-step unstack: Vanilla draws nothing (run 043)");
+        Check(!StopMarkerSuppressionModel.VanillaDraws(Member(order: 4)) && !StopMarkerSuppressionModel.VanillaDraws(Member(order: 5)) &&
+            !StopMarkerSuppressionModel.VanillaDraws(Member(order: 0x10)), "orders 4, 5 and 0x10 draw no route marker");
+        Check(!StopMarkerSuppressionModel.VanillaDraws(Member(hidden: true)), "renderer member gate");
+        Check(StopMarkerSuppressionModel.VanillaDraws(Member(countdown: 1, cursor: 2)), "countdown alone draws");
+
+        var tiles = new HashSet<int>();
+        StopMarkerSuppressionModel.CollectSuppressedTiles(new List<StopMarkerMember> { Member(tile: 7), Member(tile: 8) }, tiles);
+        Check(tiles.SetEquals(new[] { 7, 8 }), "every stale tile is suppressed");
+        StopMarkerSuppressionModel.CollectSuppressedTiles(new List<StopMarkerMember>
+        {
+            Member(tile: 7), Member(tile: 7, stopped: false, routeX: 50, routeY: 60)
+        }, tiles);
+        Check(tiles.Count == 0, "a tile another member legitimately draws stays visible (0x417A0 merges by tile)");
+        StopMarkerSuppressionModel.CollectSuppressedTiles(new List<StopMarkerMember>
+        {
+            Member(tile: 7), Member(tile: 7, stopped: false, cursor: 2, length: 2)
+        }, tiles);
+        Check(tiles.SetEquals(new[] { 7 }), "a member that does not draw does not keep the tile");
+    }
+
+    // WEG-05 (13.12.2026): installed native map ladders become slotless at the load; busy or stale records stay native.
+    private static void CheckNativeLadderConversionPlan()
+    {
+        var record = new Pathfinding.UnitCommands.NativeLadderRecordView(2, true, true, 0, 15, 0);
+        var ladderman = new Pathfinding.UnitCommands.NativeLaddermanView(true, true, 2);
+        Pathfinding.UnitCommands.NativeLadderConversionDecision Decide(Pathfinding.UnitCommands.NativeLadderRecordView r,
+            Pathfinding.UnitCommands.NativeLaddermanView l, bool selected = false, bool slotless = false) =>
+            Pathfinding.UnitCommands.NativeLadderConversionPlan.Decide(r, l, selected, slotless);
+        Check(Decide(record, ladderman) == Pathfinding.UnitCommands.NativeLadderConversionDecision.Convert, "installed free map ladder converts");
+        Check(Decide(new Pathfinding.UnitCommands.NativeLadderRecordView(2, true, false, 9, 0, 0), ladderman) ==
+            Pathfinding.UnitCommands.NativeLadderConversionDecision.NotLadder, "gatehouse records stay");
+        Check(Decide(new Pathfinding.UnitCommands.NativeLadderRecordView(2, false, true, 0, 15, 0), ladderman) ==
+            Pathfinding.UnitCommands.NativeLadderConversionDecision.NotLadder, "inactive records are skipped");
+        Check(Decide(record, new Pathfinding.UnitCommands.NativeLaddermanView(false, true, 2)) ==
+            Pathfinding.UnitCommands.NativeLadderConversionDecision.StaleSubject, "stale subject stays for the native handler");
+        Check(Decide(record, new Pathfinding.UnitCommands.NativeLaddermanView(true, false, 2)) ==
+            Pathfinding.UnitCommands.NativeLadderConversionDecision.NotInstalled, "ladder not installed stays");
+        Check(Decide(record, new Pathfinding.UnitCommands.NativeLaddermanView(true, true, 3)) ==
+            Pathfinding.UnitCommands.NativeLadderConversionDecision.PortalMismatch, "ladderman bound to another record stays");
+        Check(Decide(new Pathfinding.UnitCommands.NativeLadderRecordView(2, true, true, 0, 15, 1), ladderman) ==
+            Pathfinding.UnitCommands.NativeLadderConversionDecision.Registered, "registered climber keeps the native record");
+        Check(Decide(record, ladderman, selected: true) ==
+            Pathfinding.UnitCommands.NativeLadderConversionDecision.Selected, "approaching unit keeps the native record");
+        Check(Decide(record, ladderman, slotless: true) ==
+            Pathfinding.UnitCommands.NativeLadderConversionDecision.AlreadySlotless, "no double registration");
+    }
+
+    private static void CheckStopSelectionGathering()
+    {
+        var queued = new HashSet<QueueUnitIdentity> { new QueueUnitIdentity(62, 1158), new QueueUnitIdentity(63, 1159) };
+        Func<QueueUnitIdentity, bool> isQueued = queued.Contains;
+        var moves = new List<QueueStopMove>();
+        // Run 027: selection [62,63,89,90]; 89/90 in selection tribe 487, 62/63 isolated into queue tribe 7,
+        // the unselected queue members 64/73 in 495. Units arrive in any order; the plan is ascending.
+        var mixed = new List<QueueStopUnit>
+        {
+            new QueueStopUnit(90, 1163, 487, 1, 1, true),
+            new QueueStopUnit(63, 1159, 7, 1, 1, true),
+            new QueueStopUnit(64, 1160, 495, 1, 0, true),
+            new QueueStopUnit(62, 1158, 7, 1, 1, true),
+            new QueueStopUnit(89, 1162, 487, 1, 1, true),
+        };
+        Check(QueueStopSelectionGathering.TryPlan(487, 1, mixed, isQueued, moves) &&
+              moves.Select(move => move.Identity.UnitId).SequenceEqual(new[] { 62, 63 }) &&
+              moves.All(move => move.SourceTribeId == 7),
+            "Stop to the selection tribe gathers the isolated selected queue members in ascending ID order");
+
+        var pure = new List<QueueStopUnit>
+        {
+            new QueueStopUnit(62, 1158, 7, 1, 1, true),
+            new QueueStopUnit(63, 1159, 7, 1, 1, true),
+        };
+        Check(!QueueStopSelectionGathering.TryPlan(7, 1, pure, isQueued, moves) && moves.Count == 0,
+            "a Stop to a selection that is already one tribe changes no membership");
+
+        var unselectedMember = new List<QueueStopUnit>(mixed) { new QueueStopUnit(91, 1164, 487, 1, 0, true) };
+        Check(!QueueStopSelectionGathering.TryPlan(487, 1, unselectedMember, isQueued, moves),
+            "a tribe with an unselected member is not the owner's selection (AI or scripted Stop)");
+
+        var foreign = new List<QueueStopUnit>
+        {
+            new QueueStopUnit(89, 1162, 487, 1, 1, true),
+            new QueueStopUnit(62, 1158, 7, 2, 1, true),
+            new QueueStopUnit(63, 1159, 7, 1, 2, true),
+        };
+        Check(!QueueStopSelectionGathering.TryPlan(487, 1, foreign, isQueued, moves),
+            "units of another owner or another player's selection are never gathered");
+
+        var unqueued = new List<QueueStopUnit>
+        {
+            new QueueStopUnit(89, 1162, 487, 1, 1, true),
+            new QueueStopUnit(70, 1170, 12, 1, 1, true),
+            new QueueStopUnit(62, 1158, 0, 1, 1, true),
+            new QueueStopUnit(63, 1159, 7, 1, 1, false),
+        };
+        Check(!QueueStopSelectionGathering.TryPlan(487, 1, unqueued, isQueued, moves),
+            "only living queue members inside a tribe are gathered; other mod groups stay untouched");
+
+        var empty = new List<QueueStopUnit> { new QueueStopUnit(89, 1162, 487, 1, 1, false), new QueueStopUnit(62, 1158, 7, 1, 1, true) };
+        Check(!QueueStopSelectionGathering.TryPlan(487, 1, empty, isQueued, moves) &&
+              !QueueStopSelectionGathering.TryPlan(0, 1, mixed, isQueued, moves),
+            "a target without living members or an invalid tribe gathers nothing");
+    }
+
+    // GRP-01 patrol split: the moved members keep their order like Vanilla's subset reselection
+    // (11DB40 field list, 11D510 statistics), FBCB9319. Every other byte of the new record stays.
+    private static void CheckPatrolOrderTransfer()
+    {
+        var source = new byte[PatrolOrderTransfer.RecordSize];
+        for (int i = 0; i < source.Length; i++) source[i] = (byte)(i * 7 + 3);
+        var target = new byte[PatrolOrderTransfer.RecordSize];
+        for (int i = 0; i < target.Length; i++) target[i] = 0xEE;
+        PatrolOrderTransfer.CopyOrder(source, target);
+        var copied = new HashSet<int>();
+        foreach ((int offset, int length) in new[] { (0x42, 2), (0x50, 2), (0x582, 2), (0x5B4, 40), (0x5DC, 2), (0x5DE, 2),
+            (0x630, 4), (0x634, 2), (0x63A, 2), (0x63C, 2), (0x640, 4), (0x644, 4) })
+            for (int i = 0; i < length; i++) copied.Add(offset + i);
+        bool exact = true;
+        for (int i = 0; i < target.Length; i++)
+            exact &= copied.Contains(i) ? target[i] == source[i] : target[i] == 0xEE;
+        Check(exact, "patrol split copies exactly 11DB40's order fields (mode, ten points, index, count, stance, attack follow-up)");
+        Check(target[0x56] == 0xEE && target[0x56C] == 0xEE, "the 51-update counter and the fast flag are not copied, as in Vanilla");
+
+        var record = new byte[PatrolOrderTransfer.RecordSize];
+        record[0x5C] = 3;
+        var statistics = PatrolOrderTransfer.Statistics.Start();
+        statistics.Add(120, 100);
+        statistics.Add(40, 50);
+        statistics.Add(-2, 1);
+        PatrolOrderTransfer.WriteStatistics(record, statistics, 6, -9);
+        short Word(int offset) => BitConverter.ToInt16(record, offset);
+        Check(Word(0x5E) == 3 && Word(0x576) == -2 && Word(0x578) == -2 && Word(0x57A) == 120 && Word(0x586) == 50 &&
+              Word(0x48) == 6 && Word(0x4A) == 6 && Word(0x4C) == 6 && Word(0x4E) == -9,
+              "split tribe statistics follow 11D510 (signed min from 100, max from 0, average health, leader words)");
+        var empty = new byte[PatrolOrderTransfer.RecordSize];
+        empty[0x5E] = 9;
+        PatrolOrderTransfer.WriteStatistics(empty, PatrolOrderTransfer.Statistics.Start(), 1, 1);
+        Check(Word0(empty, 0x5E) == 0 && empty[0x578] == 0 && empty[0x48] == 0, "an empty tribe only copies its zero count");
+    }
+
+    private static short Word0(byte[] record, int offset) => BitConverter.ToInt16(record, offset);
 
     private static void CheckDiscardPendingAfterRepair()
     {
@@ -477,6 +643,39 @@ internal static class Program
             "split branches own independent visual progress");
         Check(!first.Equals(new QueueUnitIdentity(3, 31)),
             "unit global ID prevents slot reuse from inheriting a queue");
+    }
+
+    private static void CheckMiddleAttackCompletionAfterSplit()
+    {
+        foreach (var kind in new[] { QueueCommandKind.AttackUnit, QueueCommandKind.AttackBuilding })
+        {
+            var first = new QueueUnitIdentity(3, 30);
+            var second = new QueueUnitIdentity(4, 40);
+            var state = new TribeQueueState(70, 128, new[] { first, second },
+                ownerPlayerId: 2, cohortId: 9, boundTribeId: 7);
+            var move = new QueueCommand(QueueCommandKind.Move, 100, 101, 1);
+            var attack = new QueueCommand(kind, 8, 80);
+            var follow = new QueueCommand(QueueCommandKind.Move, 100, 101, 1);
+            Check(state.TryEnqueue(move) && state.TryEnqueue(attack) && state.TryEnqueue(follow),
+                "a return to the same tile is a separate order");
+            Check(state.TryActivateNext(out var start) && ReferenceEquals(start, move), "initial move");
+            state.CompleteActive();
+            Check(state.TryActivateNext(out var target) && ReferenceEquals(target, attack), "middle attack");
+            var branch = state.CloneForBranch(10, 8, 71, new[] { second });
+            Check(state.RemoveMember(second) && !state.RemoveMember(second), "split removes only one member");
+
+            // The runtime calls CompleteActive on target loss before any redispatch.
+            foreach (var queue in new[] { branch, state })
+            {
+                Check(ReferenceEquals(queue.Active, attack), "other branch retains its own attack");
+                queue.CompleteActive();
+                Check(!queue.ActiveNeedsRedispatch && queue.TryActivateNext(out var next)
+                    && ReferenceEquals(next, follow), "lost target preserves the return order exactly once");
+                Check(!queue.TryActivateNext(out _), "cannot start a second move");
+                queue.CompleteActive();
+                Check(queue.IsEmpty && !queue.TryActivateNext(out _), "no repeated attack or return");
+            }
+        }
     }
 
     private static void CheckAtomicCohortEnqueue()

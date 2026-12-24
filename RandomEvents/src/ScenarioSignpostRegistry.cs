@@ -37,6 +37,7 @@ namespace RandomEvents
         }
 
         public bool IsAvailable => slotsAddress != IntPtr.Zero;
+        public bool CanSelectSignposts => IsAvailable && (!eligibilityConfigured || eligibleBuildingIds.Count > 0);
         public string UnavailableReason => unavailableReason;
 
         public void ResetMapState()
@@ -181,12 +182,8 @@ namespace RandomEvents
             GameTileManagerAPI tiles = GameTileManagerAPI.Instance;
             Span<ushort> pathConnections = GamePathingManagerAPI.Instance.GetPathComponentGrid();
             HashSet<ushort> targetComponents = CollectTargetPlayerPathComponents(targetPlayerId, tiles, pathConnections);
-            if (targetComponents.Count == 0)
-            {
-                failure = $"target player {targetPlayerId} has no usable building- or Lord-connected path component.";
-                return false;
-            }
-
+            var wallApproaches = new Dictionary<ushort, bool>();
+            bool selectedRegular = false;
             int selectedTileId = -1;
             long bestDistanceSquared = long.MaxValue;
             if (!GameBuildingFootprint.TryGetBounds(signpost, out GameBuildingFootprintBounds footprint))
@@ -194,7 +191,7 @@ namespace RandomEvents
                 failure = $"signpost {target.BuildingId} has an invalid occupied-tile footprint.";
                 return false;
             }
-            // A signpost center is occupied. Case 148 uses the injected tile literally for every new unit.
+            // A signpost center is occupied. Use a free center for Vanilla's nearby spawn search.
             for (int y = footprint.MinY - 1; y <= footprint.MaxY + 1; y++)
             {
                 for (int x = footprint.MinX - 1; x <= footprint.MaxX + 1; x++)
@@ -210,19 +207,34 @@ namespace RandomEvents
                         continue;
 
                     ushort component = pathConnections[tileId];
-                    if (component == 0 || !targetComponents.Contains(component))
+                    if (component == 0)
+                        continue;
+                    bool regular = targetComponents.Contains(component);
+                    if (selectedRegular && !regular)
                         continue;
 
                     long deltaX = x - target.TileX;
                     long deltaY = y - target.TileY;
                     long distanceSquared = deltaX * deltaX + deltaY * deltaY;
-                    if (distanceSquared > bestDistanceSquared ||
-                        (distanceSquared == bestDistanceSquared && tileId >= selectedTileId))
+                    if (regular == selectedRegular &&
+                        (distanceSquared > bestDistanceSquared ||
+                         distanceSquared == bestDistanceSquared && tileId >= selectedTileId))
                     {
                         continue;
                     }
+                    if (!regular)
+                    {
+                        if (!wallApproaches.TryGetValue(component, out bool reachesWall))
+                        {
+                            reachesWall = FortificationApproach.TryFind(targetPlayerId, component, out _, out _);
+                            wallApproaches.Add(component, reachesWall);
+                        }
+                        if (!reachesWall)
+                            continue;
+                    }
 
                     selectedTileId = tileId;
+                    selectedRegular = regular;
                     bestDistanceSquared = distanceSquared;
                     sourceTileX = x;
                     sourceTileY = y;
@@ -503,7 +515,7 @@ namespace RandomEvents
                 (building->r_AliveState == AliveState.NeedsInit || building->r_AliveState == AliveState.IsAlive);
         }
 
-        private static bool TryGetPlayerAnchor(
+        internal static bool TryGetPlayerAnchor(
             int playerId,
             out double tileX,
             out double tileY,

@@ -5,7 +5,7 @@ ROOT=Path(__file__).resolve().parents[2]
 OUT=Path(__file__).resolve().parent
 inventory=json.loads((ROOT/'Shared/ScriptExtenderUpdate/mods.json').read_text())
 roots={ROOT/Path(m['Project'].replace('\\','/')).parent for m in inventory}
-roots.update(p.parent for p in (ROOT/'Testmods').glob('*/*.csproj') if p.stem==p.parent.name)
+roots.update(p.parent for folder in ('Testmods','Entwürfe') for p in (ROOT/folder).glob('*/*.csproj') if p.stem==p.parent.name)
 excluded={'bin','obj','BepInEx','tests','.inspect'}
 def source(path):return not any(x in excluded or x.endswith('.Tests') for x in path.parts)
 patches=[];contents=0;mutations=[];markers=[]
@@ -23,7 +23,7 @@ for root in sorted(roots):
     for path in root.rglob('*.cs'):
         if not source(path.relative_to(root)):continue
         text=path.read_text(encoding='utf-8-sig')
-        if pattern.search(text) and 'Testmods' in path.parts:
+        if pattern.search(text) and {'Testmods','Entwürfe'}.intersection(path.parts):
             mutations.append(dict(path=str(path.relative_to(ROOT)),
                 hits=[dict(line=i,text=line.strip()) for i,line in enumerate(text.splitlines(),1) if pattern.search(line)]))
         markers.extend(dict(path=str(path.relative_to(ROOT)),line=i,text=line.strip())

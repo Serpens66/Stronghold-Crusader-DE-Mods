@@ -666,4 +666,82 @@ namespace Pathfinding
         }
 
     }
+
+    // Synchronized unit fields a Stop gathering decision reads: tribe (+0x2D4), owner (+0x92) and
+    // the synchronized selection word (+0xAE, written by the Chore-16 handler 0x191250 as the player ID).
+    internal readonly struct QueueStopUnit
+    {
+        public QueueStopUnit(int unitId, uint globalId, int tribeId, int ownerPlayerId, int selectedBy, bool alive)
+        {
+            Identity = new QueueUnitIdentity(unitId, globalId);
+            TribeId = tribeId;
+            OwnerPlayerId = ownerPlayerId;
+            SelectedBy = selectedBy;
+            Alive = alive;
+        }
+
+        public QueueUnitIdentity Identity { get; }
+        public int TribeId { get; }
+        public int OwnerPlayerId { get; }
+        public int SelectedBy { get; }
+        public bool Alive { get; }
+    }
+
+    internal readonly struct QueueStopMove
+    {
+        public QueueStopMove(QueueUnitIdentity identity, int sourceTribeId)
+        {
+            Identity = identity;
+            SourceTribeId = sourceTribeId;
+        }
+
+        public QueueUnitIdentity Identity { get; }
+        public int SourceTribeId { get; }
+    }
+
+    // A plain selection keeps every queue running: Chore 16 (handler 0x10960 -> 0x191250) puts all units with
+    // +0xAE == player into one fresh tribe, and the queue then isolates its members again. The HUD Stop is the
+    // player's explicit "stop the queues" command: a Stop to a tribe made only of units selected by its owner
+    // first gathers the owner's other selected queue members into it, so Stop and every later command reach
+    // the whole selection. Only synchronized fields decide, never the local selection (multiplayer).
+    internal static class QueueStopSelectionGathering
+    {
+        public static bool TryPlan(
+            int targetTribeId,
+            int ownerPlayerId,
+            IReadOnlyList<QueueStopUnit> units,
+            Func<QueueUnitIdentity, bool> isQueued,
+            List<QueueStopMove> moves)
+        {
+            moves.Clear();
+            if (targetTribeId <= 0 || ownerPlayerId <= 0 || units == null || isQueued == null)
+                return false;
+
+            bool hasMember = false;
+            for (int index = 0; index < units.Count; index++)
+            {
+                QueueStopUnit unit = units[index];
+                if (!unit.Alive || unit.TribeId != targetTribeId)
+                    continue;
+                // An unselected member means the tribe is not the owner's selection (e.g. an AI or scripted Stop).
+                if (unit.SelectedBy != ownerPlayerId)
+                    return false;
+                hasMember = true;
+            }
+            if (!hasMember)
+                return false;
+
+            for (int index = 0; index < units.Count; index++)
+            {
+                QueueStopUnit unit = units[index];
+                if (unit.Alive && unit.TribeId > 0 && unit.TribeId != targetTribeId &&
+                    unit.OwnerPlayerId == ownerPlayerId && unit.SelectedBy == ownerPlayerId &&
+                    isQueued(unit.Identity))
+                    moves.Add(new QueueStopMove(unit.Identity, unit.TribeId));
+            }
+            // Deterministic order on every peer: ascending unit IDs.
+            moves.Sort((left, right) => QueueUnitIdentity.Compare(left.Identity, right.Identity));
+            return moves.Count != 0;
+        }
+    }
 }

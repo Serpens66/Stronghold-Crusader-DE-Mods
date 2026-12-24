@@ -47,6 +47,7 @@ namespace ImprovedHunters
                 })
             {
                 AcceptsOwnerRequests = isEnabled,
+                OriginalBuildingsOnly = true,
                 AllowSameTypeOwnerRequests = true
             };
             if (!BuildingStates.TryRegister(registration, out BuildingStateTable table, out string reason))

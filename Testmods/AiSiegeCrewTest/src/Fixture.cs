@@ -35,9 +35,15 @@ namespace AiSiegeCrewTest
         internal Fixture(string map, string scenario, Action<string> log)
         { this.map = map; this.scenario = scenario; this.log = log; }
         internal static bool Owns(string name) => name == "ready-cycles" || name == "slow-peasant" || name == "slow-engineer" || name == "control-peasant" ||
-            name == "save-before-on" || name == "save-before-off" || name == "save-happened-on" || name == "save-happened-off";
+            name == "save-before-on" || name == "save-before-off" || name == "save-happened-on" || name == "save-happened-off" ||
+            SiegeDirectionFixture.Owns(name);
         internal IEnumerable<AutomationStep> Steps()
         {
+            if (SiegeDirectionFixture.Owns(scenario))
+            {
+                foreach (var step in new SiegeDirectionFixture(map, scenario, log).Steps()) yield return step;
+                yield break;
+            }
             if (scenario.StartsWith("save-", StringComparison.Ordinal))
             {
                 yield return new AutomationStep("load-user-save", TimeSpan.FromSeconds(180), LoadSave);
@@ -220,7 +226,7 @@ namespace AiSiegeCrewTest
             {
                 int id = checked((int)GameUnitManagerAPI.Instance.CreateUnitLocal(owner, owner, x + n * 2, y, height, eChimps.CHIMP_TYPE_ENGINEER));
                 GameUnit* u = null;
-                Require(id > 0 && GameUnitManagerAPI.Instance.TryGetUnitById(id, out u) && u->r_GlobalId != 0, "Spawn failed");
+                Require(id > 0 && APIShared.UnitAccess.TryGetById(id, out u, out _) && u->r_GlobalId != 0, "Spawn failed");
                 ids.Add(id); globals.Add(u->r_GlobalId);
             }
         }
@@ -228,7 +234,7 @@ namespace AiSiegeCrewTest
         {
             foreach (int id in ids)
             {
-                Require(GameUnitManagerAPI.Instance.TryGetUnitById(id, out GameUnit* u) && u->r_GlobalId == globals[ids.IndexOf(id)], "Recruit identity changed");
+                Require(APIShared.UnitAccess.TryGetById(id, out GameUnit* u, out _) && u->r_GlobalId == globals[ids.IndexOf(id)], "Recruit identity changed");
                 int state = (ushort)Marshal.ReadInt16(Anchor(id), 0x918);
                 if (u->r_AliveState != AliveState.IsAlive || u->r_UnitChimp != eChimps.CHIMP_TYPE_ENGINEER ||
                     Marshal.ReadInt16(Anchor(id), 0x9CA) != 0 || state > 2 && state != 0x65 && state != 0x69) return false;
@@ -316,7 +322,9 @@ namespace AiSiegeCrewTest
                 Require(Marshal.ReadInt16(Anchor(id), 0x918) == 5 && Marshal.ReadInt16(Anchor(id), 0x9CA) == 0,
                     "Crew not bound after construction");
             }
-            GameUnitManagerAPI.Instance.KillUnit(device);
+            if (APIShared.UnitAccess.TryGetById(device, out _, out _))
+                GameUnitManagerAPI.Instance.KillUnit(device);
+            else throw new InvalidOperationException("Completed device is no longer available");
         }
         private void VerifyGone()
         {

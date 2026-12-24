@@ -716,29 +716,8 @@ namespace ImprovedHunters
 
             HunterPostShotContinuationCandidate candidate = observation.Candidate;
             string rejection = null;
-            GameUnit* hunter = null;
-            GameUnit* prey = null;
-            string validation = null;
-            if (observation.RecoveryAttempt >= MaximumRecoveryAttempts)
-                rejection = "recovery-attempt-budget-exhausted";
-            else if (!TryValidateCandidate(
-                    candidate,
-                    StateTen,
-                    allowReleasedStateZeroTransition: false,
-                    out hunter,
-                    out prey,
-                    out string identityValidation))
-                rejection = identityValidation;
-            else if (!tryValidateContinuation(
-                candidate.HunterUnitId,
-                candidate.PreyUnitId,
-                candidate.PreyGlobalId,
-                candidate.PreyType,
-                timestamp,
-                out validation))
-            {
-                rejection = validation ?? "runtime-policy-rejected";
-            }
+            if (!TryValidateStateTenContinuation(observation, timestamp, out GameUnit* hunter, out GameUnit* prey, out string validation))
+                rejection = validation;
 
             if (rejection != null)
             {
@@ -778,6 +757,50 @@ namespace ImprovedHunters
                 "registerOverride=RAX-query-result-only, behaviorMutation=True.");
         }
 
+        public bool TryGetStateTenContinuation(int hunterUnitId, long timestamp, out HunterPostShotContinuationCandidate candidate)
+        {
+            candidate = default;
+            if (!IsAvailable || !canRun())
+                return false;
+
+            ShotObservation observation;
+            lock (stateLock)
+            {
+                if (!activeShots.TryGetValue(hunterUnitId, out observation))
+                    return false;
+            }
+
+            if (!TryValidateStateTenContinuation(observation, timestamp, out _, out _, out _))
+                return false;
+
+            candidate = observation.Candidate;
+            return true;
+        }
+
+        private bool TryValidateStateTenContinuation(
+            ShotObservation observation, long timestamp, out GameUnit* hunter, out GameUnit* prey, out string validation)
+        {
+            hunter = null;
+            prey = null;
+            if (observation.RecoveryAttempt >= MaximumRecoveryAttempts)
+                return Reject("recovery-attempt-budget-exhausted", out validation);
+
+            var candidate = observation.Candidate;
+            if (!TryValidateCandidate(candidate, StateTen, allowReleasedStateZeroTransition: false,
+                out hunter, out prey, out validation))
+            {
+                return false;
+            }
+
+            if (tryValidateContinuation(candidate.HunterUnitId, candidate.PreyUnitId, candidate.PreyGlobalId,
+                candidate.PreyType, timestamp, out validation))
+            {
+                return true;
+            }
+
+            return Reject(validation ?? "runtime-policy-rejected", out validation);
+        }
+
         private bool TryValidateCandidate(
             HunterPostShotContinuationCandidate candidate,
             ushort requiredHunterState,
@@ -799,7 +822,8 @@ namespace ImprovedHunters
             if (!APIShared.UnitAccess.IsReallyAlive(hunter) || hunter->r_CurrentHealth == 0)
                 return Reject("hunter-not-live", out validation);
             if (hunter->r_GlobalId != candidate.HunterGlobalId ||
-                hunter->r_UnitChimp != eChimps.CHIMP_TYPE_HUNTER)
+                hunter->r_UnitChimp != eChimps.CHIMP_TYPE_HUNTER ||
+                !ImprovedHuntersRuntime.IsOriginalHunter(candidate.HunterUnitId, hunter))
                 return Reject("hunter-identity-changed", out validation);
 
             ushort actualState = *(ushort*)((byte*)hunter + HunterAiStateOffset);
@@ -809,7 +833,8 @@ namespace ImprovedHunters
                 return Reject("prey-not-found", out validation);
             if (!APIShared.UnitAccess.IsReallyAlive(prey) || prey->r_CurrentHealth == 0)
                 return Reject("prey-not-live", out validation);
-            if (prey->r_GlobalId != candidate.PreyGlobalId || prey->r_UnitChimp != candidate.PreyType)
+            if (prey->r_GlobalId != candidate.PreyGlobalId || prey->r_UnitChimp != candidate.PreyType ||
+                !ImprovedHuntersRuntime.AllowsPrey(candidate.HunterUnitId, candidate.PreyUnitId, candidate.PreyType))
                 return Reject("prey-identity-changed", out validation);
 
             byte* hunterBytes = (byte*)hunter;

@@ -1,0 +1,13 @@
+Windows-Speicherdiagnose 0.1.0
+
+1. Spiel schließen. Den Ordner BepInEx aus dem ZIP ins Spielverzeichnis
+   kopieren. In Steam findest du es über Verwalten → Lokale Dateien durchsuchen.
+2. Normal über Steam starten. Als Host 6.0.msv mit den gespeicherten
+   Modsettings laden. Für den Vergleich die Diagnose auf beiden PCs nutzen.
+3. Bei „Speicher steigt stark“ den Test normal beenden. Vom betroffenen PC
+   BepInEx/WindowsMemoryDiagnostics.csv und BepInEx/LogOutput.log sichern.
+   Für den Vergleich auch die CSV vom anderen PC sichern.
+
+Die Diagnose verändert weder die GC-Einstellungen noch den Spielstand.
+Beim nächsten Start wird die letzte CSV als WindowsMemoryDiagnostics.previous.csv
+behalten. Zum Entfernen BepInEx/plugins/WindowsMemoryDiagnostics_Serp löschen.

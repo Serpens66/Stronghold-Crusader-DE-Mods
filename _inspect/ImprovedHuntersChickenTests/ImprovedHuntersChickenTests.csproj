@@ -17,6 +17,7 @@
     <Compile Include="..\..\ImprovedHunters\src\HerdSettingsPolicy.cs" Link="HerdSettingsPolicy.cs" />
     <Compile Include="..\..\ImprovedHunters\src\WildlifeOriginTable.cs" Link="WildlifeOriginTable.cs" />
     <Compile Include="..\..\ImprovedHunters\src\HunterNativeStubs.cs" Link="HunterNativeStubs.cs" />
+    <Compile Include="..\..\ImprovedHunters\src\HunterEfficiency.cs" Link="HunterEfficiency.cs" />
   </ItemGroup>
   <ItemGroup>
     <Reference Include="Iced">

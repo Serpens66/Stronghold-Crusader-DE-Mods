@@ -27,7 +27,7 @@ foreach($relative in @('Shared/Tools/Paths/WorkPaths.ps1','Shared/Tools/ApiShare
 Put 'SerpsModsHost/BepInEx/plugins/SerpsMods_Serp/SerpsModsHost.dll' 'original fixture build'
 Put 'SerpsModsHost/Locales/en-US.txt' 'new localized host text'
 Put 'SerpsModsHost/BepInEx/plugins/SerpsMods_Serp/Locales/en-US.txt' 'old localized host text'
-Put 'ExtendedData/Patches/Assets/GUI/XAML/FrontendMenus.xaml' '<Patch />'
+Put 'Spectator/Patches/Assets/GUI/XAML/FrontendMenus.xaml' '<Patch />'
 Put 'Spectator/Override/Assets/GUI/Sprites/SpectatorOverview_CrownNormal.png' 'crown sprite'
 Put 'Pathfinding/Locales/en-US.txt' 'pathfinding locale'
 Put 'Pathfinding/Patches/Assets/GUI/XAMLResources/HUD.xaml' '<Patch />'
@@ -297,7 +297,7 @@ Remove-ModpackReleaseWorktree $shortRepo $shortSource
 Check (-not(Test-Path -LiteralPath $shortSource.Root)) 'Current allocated release worktree was retained'
 # New tracked resources and untracked build copies must be source-identical and frozen.
 Put 'SerpsModsHost/BepInEx/plugins/SerpsMods_Serp/Locales/en-US.txt' 'new localized host text'
-Put 'ExtendedData/BepInEx/plugins/ExtendedData_Serp/Patches/Assets/GUI/XAML/FrontendMenus.xaml' '<Patch />'
+Put 'Spectator/BepInEx/plugins/Spectator_Serp/Patches/Assets/GUI/XAML/FrontendMenus.xaml' '<Patch />'
 Put 'Spectator/BepInEx/plugins/Spectator_Serp/Override/Assets/GUI/Sprites/SpectatorOverview_CrownNormal.png' 'crown sprite'
 Put 'Pathfinding/BepInEx/plugins/Pathfinding_Serp/Locales/en-US.txt' 'pathfinding locale'
 Put 'Pathfinding/BepInEx/plugins/Pathfinding_Serp/Patches/Assets/GUI/XAMLResources/HUD.xaml' '<Patch />'
@@ -309,9 +309,9 @@ Assert-ModpackPreparedOutputs $root $outputs
 Put 'Pathfinding/BepInEx/plugins/Pathfinding_Serp/Locales/en-US.txt' 'tampered pathfinding locale'
 Reject {Get-ModpackDirtyOutputs $root}
 Put 'Pathfinding/BepInEx/plugins/Pathfinding_Serp/Locales/en-US.txt' 'pathfinding locale'
-Put 'ExtendedData/BepInEx/plugins/ExtendedData_Serp/Patches/Assets/GUI/XAML/FrontendMenus.xaml' '<Tampered />'
+Put 'Spectator/BepInEx/plugins/Spectator_Serp/Patches/Assets/GUI/XAML/FrontendMenus.xaml' '<Tampered />'
 Reject {Get-ModpackDirtyOutputs $root}
-Put 'ExtendedData/BepInEx/plugins/ExtendedData_Serp/Patches/Assets/GUI/XAML/FrontendMenus.xaml' '<Patch />'
+Put 'Spectator/BepInEx/plugins/Spectator_Serp/Patches/Assets/GUI/XAML/FrontendMenus.xaml' '<Patch />'
 Put 'SerpsModsHost/BepInEx/plugins/SerpsMods_Serp/Locales/en-US.txt' 'tampered locale'
 Reject {Assert-ModpackPreparedOutputs $root $outputs}
 Put 'SerpsModsHost/BepInEx/plugins/SerpsMods_Serp/Locales/en-US.txt' 'new localized host text'

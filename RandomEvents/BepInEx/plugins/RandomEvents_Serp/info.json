@@ -3,23 +3,51 @@
   "Author": "Serpens66",
   "Name": "Random Events",
   "Description": "Runs configurable Vanilla scenario events in skirmishes, Trail missions, and multiplayer games.",
-  "Version": "1.0.62",
+  "Version": "1.0.66",
   "Website": "https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/tree/main",
   "MinimumScriptExtenderVersion": "2.14.0",
   "MaximumScriptExtenderVersion": "",
   "Dependencies": [
     {
       "GUID": "APIShared_Serp",
-      "MinimumVersion": "0.65.0"
+      "MinimumVersion": "0.100.0"
     }
   ],
   "Manifest": 1,
   "NetworkMode": 1,
   "SerpChangelog": [
     {
+      "Version": "1.0.66",
+      "Changes": [
+        "Trail Maker locks Host/Player and Default inputs and restores Author values during editing. Requires APIShared 0.100.0."
+      ]
+    },
+    {
+      "Version": "1.0.65",
+      "Changes": [
+        "Choose Fixed, Host or Default for this mod or individual settings in the Trail Maker. Requires APIShared 0.99.0."
+      ]
+    },
+    {
+      "Version": "1.0.64",
+      "Changes": [
+        "Bandits can spawn when a player's fortifications block access to the castle. They march to reachable ground outside the defenses and stay aggressive.",
+        "Archer reinforcements and their monk can also spawn when the castle is sealed. If their march to the Keep fails, they head to reachable ground outside the defenses."
+      ]
+    },
+    {
+      "Version": "1.0.63",
+      "Changes": [
+        "Advance the event calendar even when no living player can receive an event, including spectator games with AI events disabled. Empty rounds do not consume random draws.",
+        "Keep the random state and cooldowns when loading an overdue event schedule. Resume at the next interval without replaying missed events."
+      ]
+    },
+    {
       "Version": "1.0.62",
       "Changes": [
-        "When loading a save, discard prepared direct events whose type or strength no longer matches the active Random Events settings."
+        "Added optional separate roll intervals for positive and negative events.",
+        "Added an optional quiet period at the start of a new game. The first roll comes after the delay plus one full interval, with separate delays available for positive and negative events.",
+        "Added a one-event limit per roll round for all events or one category. Eligible events are rolled in random order, and individual multiplayer rolls apply the limit per player."
       ]
     },
     {

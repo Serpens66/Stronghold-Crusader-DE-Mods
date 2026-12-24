@@ -32,16 +32,62 @@ namespace Pathfinding.UnitCommands
         {
             boundScope = null; group = default;
             if (!ExtensionsEnabled || template == null || !TryCaptureSelectedGroup(template.PlayerId, out int[] ids, out string token)) return false;
+            return TryQualifyCapturedGroupCursorRoute(template, ids, token, out boundScope, out group);
+        }
+
+        // Selection without the member rule and without a Vanilla digger (ObserveCursorTilePairFallbackSelection):
+        // only the slotless ladder ground witness, never the moat/traversal witness. Without active ladders it
+        // returns before capturing the selection, so such cursors stay Vanilla.
+        internal bool TryQualifySelectedLadderGroundRoute(AttackCursorPairScope template,
+            out AttackCursorPairScope boundScope, out CursorGroupRouteSummary group)
+        {
+            boundScope = null; group = default;
+            if (!ExtensionsEnabled || template == null || SlotlessLadderCandidate.Runtime?.HasActiveLadders != true ||
+                !TryCaptureSelectedGroup(template.PlayerId, out int[] ids, out string token)) return false;
             group.SelectionSignature = token;
-            if (ManualCommandsEnabled && TryQualifySameRegionSelection(template, ids, token, out boundScope, out group))
-                return true;
-            // This newly supported hover must not start a full path probe for every member.
-            // Other cursor kinds keep their existing exact and traversal-specific checks.
-            if (template.FriendlyGroundMove) return group.SelectedUnits > 0;
+            if (!TryQualifyLadderGroundWitness(template, ids, token, ref boundScope, ref group)) return false;
+            boundScope.LadderGroundOnly = true;
+            return true;
+        }
+
+        private bool TryQualifyCapturedGroupCursorRoute(AttackCursorPairScope template, int[] ids, string token,
+            out AttackCursorPairScope boundScope, out CursorGroupRouteSummary group)
+        {
+            boundScope = null;
+            group = default;
+            group.SelectionSignature = token;
+            // GRP-01: Move witnesses use exactly the click admission's member rule (ResolveMoveMember).
+            if (ManualCommandsEnabled && template.FallbackKind == CursorPairFallbackKind.DirectTile &&
+                TryCreateMoveRuleQuery(-1, template.PlayerId, template.TargetX, template.TargetY, null, out MoveRuleQuery query, out _))
+                return TryQualifyMoveWitness(template, ids, token, ref query, out boundScope, out group);
+            // Named exceptions (ManualCommandsDisabled, MoatTileTarget, InvalidTarget) keep the former witnesses below,
+            // exactly like the click admission keeps the former routing for them.
+            if (template.FriendlyGroundMove)
+            {
+                bool evaluated = TraversalEnabled &&
+                    Traversal.TryQualifySelectedGroupCursorRouteTraversal(template, ids, token, ref boundScope, out group);
+                if (group.AllowFallback) return true;
+                // The moat topology cannot witness a wall climb to an occupied tile.
+                // Keep ordinary members on the cheap path and look only for a climber.
+                if (ManualCommandsEnabled && TryQualifyNativeSelection(template, ids, token, out var climbScope, out var climbGroup) &&
+                    climbGroup.AllowFallback)
+                {
+                    boundScope = climbScope;
+                    group = climbGroup;
+                    return true;
+                }
+                // Without the member rule: a route over a slotless ladder, which the moat topology has no edge for.
+                if (TryQualifyLadderGroundWitness(template, ids, token, ref boundScope, ref group)) return true;
+                return evaluated || group.SelectedUnits > 0;
+            }
             if (ManualCommandsEnabled && TryQualifyNativeSelection(template, ids, token, out boundScope, out group) && group.AllowFallback)
                 return true;
-            if (!TraversalEnabled) return group.SelectedUnits > 0;
-            return Traversal.TryQualifySelectedGroupCursorRouteTraversal(template, ids, token, ref boundScope, out group);
+            bool qualified = TraversalEnabled
+                ? Traversal.TryQualifySelectedGroupCursorRouteTraversal(template, ids, token, ref boundScope, out group)
+                : group.SelectedUnits > 0;
+            // Without the member rule: a route over a slotless ladder, which the traversal witness has no edge for.
+            if (!group.AllowFallback && TryQualifyLadderGroundWitness(template, ids, token, ref boundScope, ref group)) return true;
+            return qualified;
         }
 
         internal static AttackCursorPairScope CreateCursorScopeForSnapshot(
@@ -83,7 +129,9 @@ namespace Pathfinding.UnitCommands
                 (!APIShared.UnitAccess.TryGetById(scope.FriendlyUnitId, out GameUnit* friendly, out _) ||
                  friendly == null || !APIShared.UnitAccess.IsReallyAlive(friendly) ||
                  friendly->r_GlobalId != scope.FriendlyUnitGlobalId ||
-                 friendly->r_ControllableForPlayerId != scope.PlayerId)) return false;
+                 (friendly->r_ControllableForPlayerId != scope.PlayerId &&
+                  (!IsFriendlyMoatGroundCursorTarget(scope.PlayerId, scope.TargetTileId) ||
+                   !IsAlliedGroundOccupant(scope.PlayerId, friendly->r_ControllableForPlayerId))))) return false;
             if (scope.FallbackKind == CursorPairFallbackKind.UnitApproach)
             {
                 return (scope.CursorPairTargetTileId == targetTileId ||
@@ -105,62 +153,35 @@ namespace Pathfinding.UnitCommands
             return scope.TargetTileId == targetTileId;
         }
 
-        private bool TryQualifySameRegionSelection(AttackCursorPairScope template, int[] ids, string token,
-            out AttackCursorPairScope bound, out CursorGroupRouteSummary group)
-        {
-            bound = null; group = default; group.SelectionSignature = token;
-            int target = template.TargetTileId;
-            if (!template.OrdinaryGroundMove || template.FallbackKind != CursorPairFallbackKind.DirectTile || !cursorGroundContractReady ||
-                !IsValidTileId(target) || IsCompletedMoatTile(target) ||
-                (tileFlags[target] & CursorSpecialStructureTileFlagMask) != 0 ||
-                unchecked((short)pathRegionGrid[target]) <= 0) return false;
-            foreach (int id in ids)
-            {
-                if (!APIShared.UnitAccess.TryGetById(id, out GameUnit* unit, out _) || unit == null ||
-                    !APIShared.UnitAccess.IsReallyAlive(unit) || unit->r_ControllableForPlayerId != template.PlayerId)
-                    continue;
-                group.SelectedUnits++;
-                if (CanDigMoat(unit)) group.DiggerUnits++;
-                int type = (int)unit->r_UnitChimp;
-                if (unit->N000000DB == 0 || type == (int)SHCDESE.Interop.eChimps.CHIMP_TYPE_ARAB_ASSASIN ||
-                    type == (int)SHCDESE.Interop.eChimps.CHIMP_TYPE_TREBUCHET ||
-                    type == (int)SHCDESE.Interop.eChimps.CHIMP_TYPE_MANGONEL ||
-                    type == (int)SHCDESE.Interop.eChimps.CHIMP_TYPE_BALLISTA ||
-                    TryRejectCursorNativeTarget(unit, template.TargetX, template.TargetY)) continue;
-                int current = unchecked((int)unit->r_CurrentPositionTileId);
-                if ((uint)unit->r_CurrentTilePositionX >= MapWidth || (uint)unit->r_CurrentTilePositionY >= MapWidth ||
-                    !IsValidTileId(current) || IsCompletedMoatTile(current) ||
-                    (tileFlags[current] & CursorSpecialStructureTileFlagMask) != 0 ||
-                    current != GameTileManagerAPI.Instance.GetTileId(unit->r_CurrentTilePositionX, unit->r_CurrentTilePositionY) ||
-                    pathRegionGrid[current] != pathRegionGrid[target]) continue;
-                GetNativeMovementStart(unit, out int x, out int y);
-                if ((uint)x >= MapWidth || (uint)y >= MapWidth) continue;
-                int source = GameTileManagerAPI.Instance.GetTileId(x, y);
-                if (!IsValidTileId(source) || IsCompletedMoatTile(source) ||
-                    (tileFlags[source] & CursorSpecialStructureTileFlagMask) != 0 ||
-                    pathRegionGrid[source] != pathRegionGrid[target]) continue;
-                // E2CA0 itself accepts equal PCLs without a tile search. Only positive,
-                // ordinary regions are used here; this never authorizes dispatch.
-                var snapshot = new SelectedCursorUnitSnapshot(id, x, y, source, CanDigMoat(unit));
-                bound = CreateCursorScopeForSnapshot(template, snapshot);
-                bound.GroupCursorAuthorized = true; bound.GroupSelectionSignature = token;
-                group.AllowFallback = true; group.LegallyReachableUnits = 1;
-                group.RepresentativeUnitId = id; group.RepresentativeStartX = x;
-                group.RepresentativeStartY = y; group.RepresentativeStartTileId = source;
-                group.RepresentativeCanDig = snapshot.CanDig;
-                Shared.DevDiag.Count("manual.cursor.sameRegionWitness");
-                return true;
-            }
-            return false;
-        }
+        internal static bool TryGetLivingControlledCursorUnit(int id, int playerId, out GameUnit* unit) =>
+            APIShared.UnitAccess.TryGetById(id, out unit, out _) && unit != null &&
+            APIShared.UnitAccess.IsReallyAlive(unit) && unit->r_ControllableForPlayerId == playerId;
 
-        private bool TryGetOwnCursorUnit(int player, uint rawId, int targetTile, out int id, out uint globalId)
+        internal static bool CanWitnessGroundMove(GameUnit* unit) =>
+            unit->N000000DB != 0 && !IsStationarySiege((int)unit->r_UnitChimp);
+
+        // 1811A0 and 11B520 skip types 0x28/0x29/0x3D (FORMATION_MOVEMENT_PERMISSION).
+        internal static bool IsStationarySiege(int type) =>
+            type == (int)eChimps.CHIMP_TYPE_TREBUCHET || type == (int)eChimps.CHIMP_TYPE_MANGONEL ||
+            type == (int)eChimps.CHIMP_TYPE_BALLISTA;
+
+        private bool IsFriendlyMoatGroundCursorTarget(int player, int tile) =>
+            ManualCommandsEnabled && TraversalEnabled && IsValidTileId(tile) && IsCompletedMoatTile(tile) &&
+            ResolveCompletedMoatRelationship(player, tile) == CompletedMoatRelationship.Friendly;
+
+        private static bool IsAlliedGroundOccupant(int player, int owner) =>
+            GamePlayerManagerAPI.Instance.IsPlayerIdValid(owner) && GamePlayerManagerAPI.Instance.IsPlayerAlliedTo(player, owner);
+
+        private bool TryGetFriendlyCursorUnit(int player, uint rawId, int targetTile, bool allowAllied,
+            out int id, out uint globalId)
         {
             id = rawId > 0 && rawId <= ManualRegionAdmissionBatch.Capacity ? (int)rawId :
                 GameTileManagerAPI.Instance.GetTileUnitId(targetTile);
             globalId = 0;
             if (id <= 0 || !APIShared.UnitAccess.TryGetById(id, out GameUnit* unit, out _) || unit == null ||
-                !APIShared.UnitAccess.IsReallyAlive(unit) || unit->r_ControllableForPlayerId != player) return false;
+                !APIShared.UnitAccess.IsReallyAlive(unit) ||
+                (unit->r_ControllableForPlayerId != player &&
+                 (!allowAllied || !IsAlliedGroundOccupant(player, unit->r_ControllableForPlayerId)))) return false;
             globalId = unit->r_GlobalId;
             return globalId != 0;
         }
@@ -169,11 +190,16 @@ namespace Pathfinding.UnitCommands
             int nativePermission, int commandMode, bool otherInteraction, out int id, out uint globalId)
         {
             id = 0; globalId = 0;
-            bool accepted = callSite == 0x8F325 && nativePermission != 0 &&
+            bool accepted = false;
+            if (callSite == 0x8F325 && nativePermission != 0 &&
                 commandMode == APIShared.Internal.GroundMovePreviewEligibility.OrdinaryMoveCommandMode && !otherInteraction &&
-                IsValidTileId(targetTile) && !IsCompletedMoatTile(targetTile) &&
-                (tileFlags[targetTile] & CursorSpecialStructureTileFlagMask) == 0 &&
-                TryGetOwnCursorUnit(player, rawId, targetTile, out id, out globalId);
+                IsValidTileId(targetTile) && (tileFlags[targetTile] & CursorSpecialStructureTileFlagMask) == 0)
+            {
+                bool wet = IsCompletedMoatTile(targetTile);
+                bool friendlyMoat = wet && IsFriendlyMoatGroundCursorTarget(player, targetTile);
+                accepted = (!wet || friendlyMoat) &&
+                    TryGetFriendlyCursorUnit(player, rawId, targetTile, friendlyMoat, out id, out globalId);
+            }
             Shared.DevDiag.Count(accepted ? "manual.cursor.friendlyCandidate" : "manual.cursor.friendlyRejected");
             return accepted;
         }

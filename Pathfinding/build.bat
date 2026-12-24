@@ -130,6 +130,9 @@ if not "%ERRORLEVEL%"=="0" goto failed
 rem Movement.Tests references the current main assembly as PathfindingModel. Branch
 rem dispatch may clean the package first, so compile that assembly before this suite.
 if "%NO_TESTS%"=="1" goto package_native_cores
+rem Executes the real spearman ladder defence stub of the compiled assembly on the copied native span.
+dotnet run --project "%PROJECT_DIR%tests\LadderDefense.Tests\LadderDefense.Tests.csproj" --configuration Release -p:PathfindingDir="%LOCAL_PLUGIN_DIR%" -p:ApiSharedDir="%API_SHARED_DIR%" -p:ExtenderDir="%EXTENDER_DIR%" -- "%GAME_DIR%\Stronghold Crusader Definitive Edition_Data\Plugins\x86_64\CrusaderDE.dll"
+if not "%ERRORLEVEL%"=="0" goto failed
 "%MSBUILD%" "%PROJECT_DIR%tests\Movement.Tests\Movement.Tests.csproj" /p:Configuration=Release /p:GameDir="%GAME_DIR%" /p:ExtenderDir="%EXTENDER_DIR%" /p:ApiSharedDir="%API_SHARED_DIR%" /nologo /v:minimal
 if not "%ERRORLEVEL%"=="0" goto failed
 "%PROJECT_DIR%tests\Movement.Tests\bin\Movement.Tests.exe"

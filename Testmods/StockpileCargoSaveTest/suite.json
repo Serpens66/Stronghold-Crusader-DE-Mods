@@ -1,0 +1,12 @@
+{
+  "suite": "StockpileCargoSaveTest",
+  "kind": "api",
+  "guid": "StockpileCargoSaveTest_Serp",
+  "tests": [
+    {
+      "id": "StockpileCargoSaveTest.stockpile-cargo-save",
+      "scenario": "stockpile-cargo-save",
+      "role": "sp"
+    }
+  ]
+}

@@ -35,7 +35,10 @@ namespace AiGroupAdmissionTest
         internal Fixture(string map, int speed, Guid runId, Action<string> log)
         { this.map = map; this.speed = speed; this.runId = runId; this.log = log; }
 
-        internal static bool Owns(string value) => value == Scenario || value == SiegeScenario || value == SiegeLordScenario;
+        internal static bool Owns(string value) => value == Scenario || value == SiegeScenario || value == SiegeLordScenario ||
+            value == EngageScenario || value == EngageMeleeScenario || value == EngageBlockedScenario || value == EngagePersistentScenario ||
+            value == EngageFixedScenario || value == EngageFixedSaveScenario || value == EngageWallControlScenario || value == EngageWallFixedScenario || value == EngageWallPhaseFourScenario ||
+            value == RaidMigrationScenario;
 
         private sealed class Probe
         {

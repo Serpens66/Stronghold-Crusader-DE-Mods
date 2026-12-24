@@ -21,6 +21,7 @@
     <Compile Include="../../src/VanillaPerformance/MeritDataLockOptimization.cs"/>
     <Compile Include="../../src/VanillaPerformance/MeritDataLockOptimization.DevDiag.cs" Condition="'$(SerpDevDiagnostics)'=='true'"/>
     <Compile Include="../../../Shared/Runtime/Diagnostics/DevDiag.cs"/>
+    <Compile Include="../../../Testmods/PerfProbe/src/PerfProbeNativeDurations.DevDiag.cs"/>
     <Compile Include="../../../Testmods/PerfProbe/src/PerfProbeRunTiming.DevDiag.cs"/>
     <Compile Include="../../../Testmods/PerfProbe/src/PerfProbeLockTiming.DevDiag.cs"/>
     <Compile Include="../../../Testmods/PerfProbe/src/PerfProbeLockHistory.DevDiag.cs"/>

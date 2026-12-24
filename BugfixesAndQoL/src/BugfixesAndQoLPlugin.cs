@@ -1,4 +1,5 @@
 using APIShared.ModSettings;
+using APIShared.Units.AiMilitary;
 // Feature: Plugin bootstrap for the Bugfixes and QoL mod.
 using BepInEx;
 using BepInEx.Bootstrap;
@@ -12,9 +13,10 @@ using System.Reflection;
 namespace BugfixesAndQoL
 {
     [BepInDependency(ScriptExtenderGuid, "2.14.4")]
-    [BepInDependency(ApiSharedGuid, "0.84.1")]
+    [BepInDependency(ApiSharedGuid, "0.101.0")]
     [BepInDependency("ActiveAIVDetector_Serp", BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("ExtraFeatures_Serp", BepInDependency.DependencyFlags.SoftDependency)]
+    [BepInDependency("PingTest_Serp", BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(LegacySomeSettingsGuid, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("fixes", BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("SavegameMissingMapFixTest_Serp", BepInDependency.DependencyFlags.SoftDependency)]
@@ -41,7 +43,7 @@ namespace BugfixesAndQoL
 
         public const string PluginGuid = "BugfixesAndQoL_Serp";
         public const string PluginName = "Bugfixes and QoL";
-        public const string PluginVersion = "1.0.246";
+        public const string PluginVersion = "1.0.273";
 
         private static DisplayResolutionPersistenceHook displayResolutionPersistenceHook;
         private static DamagedHealthBarsRuntime damagedHealthBarsRuntime;
@@ -77,12 +79,19 @@ namespace BugfixesAndQoL
         {
             Shared.DebugLogHelper.InitializeDiagnostics(Config, Logger);
             Shared.UnityMainThreadDispatch.InitializeForCurrentThread();
+
             APIShared.Multiplayer.SimulationAgreement.Register(PluginGuid, "keep-flag-rotation", true,
                 BugfixesAndQoLRuntime.IsKeepFlagCanonicalizationReady, BugfixesAndQoLRuntime.SetKeepFlagCanonicalizationActive);
             AreaDemolition.OccupiedWallDemolition.RegisterAgreement();
             AreaConstruction.AreaConstructionFeature.RegisterAgreement();
-            FixesCompatibility.FixesBuildingEntranceCorrection.RegisterAgreement();
+            AiEngagePhaseSixFixRuntime.RegisterAgreement();
+            AiRaidRetargetFixRuntime.RegisterAgreement();
+            BugfixesAndQoLRuntime.RegisterEngageWallAgreement();
+            BugfixesAndQoLRuntime.RegisterGatehouseCaptureAgreement();
+            FixesCompatibility.FixesSiegeCaptureAgreement.Register();
+            TrappedUnitRescue.TrappedUnitRescueFeature.RegisterAgreement();
             SiegeCrew.FixesSiegeTentDirectionCorrection.RegisterAgreement();
+            FixesCompatibility.FixesBuildingEntranceCorrection.RegisterAgreement();
             TrailCustomizationLaunchOriginApi.RegisterModeProvider();
             Shared.CrashBreadcrumbDiagnostics.Initialize(Logger, PluginGuid, PluginName, PluginVersion);
             var startupUiReadinessGuard = Config.Bind("Startup", "EnableStartupUiReadinessGuard", true,
@@ -109,6 +118,8 @@ namespace BugfixesAndQoL
                 message => Shared.DebugLogHelper.LogWarningLimited(Logger, "invite-blacklist-storage", message));
             Settings = new BugfixesAndQoLViewModel(legacySomeSettingsLoaded, steamInviteBlacklist, Logger,
                 startupUiReadinessGuard);
+            AiStableAccessRuntime.Initialize(Settings, Logger);
+            RegisterRaidTunnelers(Settings, Logger);
             Multiplayer.SaveLoading.IngameSaveLoadFeature.InitializeEarly(Logger, Settings);
             try { wallDeposits = new WallDeposits.DepositRestorationRuntime(Settings, Logger); }
             catch (Exception ex)
@@ -121,16 +132,19 @@ namespace BugfixesAndQoL
             catch (Exception ex) { Shared.DebugLogHelper.LogError(Logger, "Projectile trails could not register multiplayer admission. " + ex); }
             if (Chainloader.PluginInfos.TryGetValue("fixes", out PluginInfo fixes) && fixes.Instance != null)
             {
-                var settings = Settings;
-                FixesSuppressMessagesSync.SetEnabled(settings.KeepFixesSuppressMessagesLocal);
+                FixesSuppressMessagesSync.SetEnabled(Settings.KeepFixesSuppressMessagesLocal);
                 FixesSuppressMessagesSync.Initialize(Logger, fixes.Instance.GetType().Assembly);
+                var settings = Settings;
                 settings.SettingChanged += property =>
                 {
-                    if (string.IsNullOrEmpty(property) ||
-                        property == nameof(BugfixesAndQoLViewModel.KeepFixesSuppressMessagesLocal))
+                    if (property == nameof(BugfixesAndQoLViewModel.KeepFixesSuppressMessagesLocal))
                         FixesSuppressMessagesSync.SetEnabled(settings.KeepFixesSuppressMessagesLocal);
                 };
+                SiegeCrew.FixesHarassmentOrderCorrection.ApplyInitialSettings(fixes, Settings.FixesModCorrectionsEnabled, Logger);
                 SiegeCrew.FixesSiegeTentDirectionCorrection.Initialize(fixes, Logger);
+                FixesCompatibility.FixesCaptureTribeCorrection.Initialize(fixes.Instance.GetType().Assembly, Logger);
+                FixesCompatibility.FixesKeepLookupCorrection.Initialize(fixes.Instance.GetType().Assembly, Logger, Settings.FixesModCorrectionsEnabled);
+                FixesCompatibility.FixesSiegeCaptureAgreement.Configure(fixes);
             }
             LobbySaveLoadingFeature.Initialize(Logger, Settings);
             BuildPreview.BuildPreviewRuntime.Configure(Logger, Settings);
@@ -173,8 +187,20 @@ namespace BugfixesAndQoL
                 Shared.DebugLogHelper.LogErrorLimited(Logger, "BugfixesAndQoL/BugfixesAndQoLPlugin/Awake.display-resolution-persistence-could", $"Bugfixes and QoL display-resolution persistence could not be initialized; Vanilla behavior remains active: {ex}");
             }
             runtime = new BugfixesAndQoLRuntime(Logger, Settings);
+            ControlGroupOverlay.Start(Settings, Logger);
             CrusaderLibrary.Instance.LibraryLoaded += OnCrusaderLibraryLoaded;
         }
+
+        private static void RegisterRaidTunnelers(BugfixesAndQoLViewModel settings, BepInEx.Logging.ManualLogSource log)
+        {
+            if (!AiRaidAdmission.TryRegister(PluginGuid, "raid-tunnelers", SHCDESE.Interop.eChimps.CHIMP_TYPE_TUNNELER,
+                    AiRaidProfile.Melee, () => settings.EnableMod && settings.EnableAiRaidTunnelers, out string reason))
+                Shared.DebugLogHelper.LogError(log, "AI raid tunneler registration failed: " + reason);
+        }
+
+        // Optional integration for CastlePlanner's file-free built-in AIV preview.
+        public static short[] GetBuiltInAivCorrection(int lord, int variant) =>
+            BugfixesAndQoLRuntime.GetBuiltInAivCorrection(lord, variant);
 
         private void InitializePersistentUiAndMapCallbacks()
         {
@@ -229,12 +255,12 @@ namespace BugfixesAndQoL
             {
             // Load snapshot for the foreign-patch check of every hook (AGENTS/native-hooks.md#fremde-patches-erkennen).
             Shared.NativePatchGuard.Bind(context, Logger);
+            FixesCompatibility.FixesSiegeCaptureAgreement.Initialize(context, Logger);
             SubscribeNativePatchRecheck();
-            // Initial native installation window (see BugfixesHookInfrastructure.DetourBackend).
-            HookInstallPhase.InitialLibraryLoad = true;
+            // Initial native installation window (HookInstallPhase, AuditedEntryDetour): no thread suspension.
             bool completed;
-            try { completed = InitializeLibraryRuntime(context); }
-            finally { HookInstallPhase.InitialLibraryLoad = false; }
+            using (Shared.StartupPatchWindow.Open(Logger))
+                completed = InitializeLibraryRuntime(context);
             // A fail-closed stop inside the runtime initialization leaves the breadcrumb incomplete, as before.
             if (!completed) return;
             diagnostic.Complete();
@@ -266,14 +292,25 @@ namespace BugfixesAndQoL
         }
 
         // Runs inside the initial native installation window; false = stopped fail-closed.
-        public static short[] GetBuiltInAivCorrection(int lord, int variant) =>
-            BugfixesAndQoLRuntime.GetBuiltInAivCorrection(lord, variant);
-
         private bool InitializeLibraryRuntime(CrusaderLibraryLoadContext context)
         {
             if (!APIShared.Maps.MapLoadPolicy.TryRegister(PluginGuid, LongMapFileNames.Decide, out string mapPolicyReason) ||
                 !string.IsNullOrEmpty(mapPolicyReason))
                 Shared.DebugLogHelper.LogErrorLimited(Logger, "BugfixesAndQoL.MapLoadPolicy", mapPolicyReason);
+            try
+            {
+                // The remaining legacy packet IDs must be assigned before optional
+                // feature initialization or persisted settings can vary between peers.
+                APIShared.ApiShared.ForMod(PluginGuid).Network.ReservePacketTypes(
+                    typeof(QuarryPileRelocationPacket),
+                    typeof(MultiplayerGameSpeedChangePacket));
+            }
+            catch (Exception error)
+            {
+                Shared.DebugLogHelper.LogErrorLimited(Logger, "BugfixesAndQoL/network-reservation",
+                    "Bugfixes and QoL packet reservation failed; gameplay runtime stopped: " + error);
+                return false;
+            }
             // Register even when local controls or the optional native adapter are unavailable.
             AreaDemolition.AreaDemolitionFeature.RegisterNetwork();
             AreaConstruction.AreaConstructionFeature.RegisterNetwork();
@@ -281,6 +318,7 @@ namespace BugfixesAndQoL
             try
             {
                 runtime.InitializeNetwork();
+                runtime.InitializeMapPings(context);
                 runtime.InitializeSurrenderNetwork();
                 GameXAMLManagerAPI.Instance.RegisterBinding(
                     "BugfixesAndQoLAivSyncStatusHost",
@@ -414,7 +452,7 @@ namespace BugfixesAndQoL
             TroopPanelPageCountFix.Install(Logger, Settings);
             try
             {
-                EditorRegions.EditorRegionRefreshRuntime.Install(Logger, Settings);
+                EditorRegions.EditorRegionRefreshRuntime.Install(context, Logger, Settings);
             }
             catch (Exception ex)
             {

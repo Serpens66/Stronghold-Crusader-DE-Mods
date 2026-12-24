@@ -1,4 +1,4 @@
-# Build orchestration: explicit source selection wins; automated default is the working tree.
+﻿# Build orchestration: explicit source selection wins; automated default is the working tree.
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot '../Paths/WorkPaths.ps1')
 . (Join-Path $PSScriptRoot 'BuildRunLifecycle.ps1')
@@ -412,7 +412,7 @@ function New-LocalApiInspectionSource([string]$Repository, [string]$Destination)
 function Convert-BranchBatch([string]$Text, [string]$Relative, [string]$Suffix) {
     if ($Text.Contains('rem SHCDE_BUILD_PARAMETERS')) { return $Text }
     # Adapt the branch's own driver, never copy uncommitted build/project logic into it.
-    # Literal game targets include legacy cleanup and ExtendedData's pack/staging paths.
+    # Literal game targets include legacy cleanup and pack/staging paths.
     if ($Text -match 'Test-SharedBoundaries\.ps1"\s*\r?\n') {
         $modDirectory = $Relative.Replace('\','/') -replace '/build\.bat$', ''
         $Text = [regex]::Replace($Text, '(Test-SharedBoundaries\.ps1")\s*\r?\n', ('$1 -ModDirectory "' + $modDirectory + '"' + "`r`n"))
@@ -480,7 +480,7 @@ function Convert-BranchPowerShell([string]$Text, [string]$Relative, [string]$Suf
             $Text = $Text.Replace("-ne 'APIShared_Serp')", "-ne 'APIShared_Serp_dev')")
             $Text = $Text.Replace("Join-Path `$game 'BepInEx/tools/APISharedWorkshopPublisher'", "Join-Path `$game 'BepInEx/tools/APISharedWorkshopPublisher_dev'")
         }
-        'Testmods/OutpostTest/Build-OutpostTest.ps1' {
+        'Entwürfe/OutpostTest/Build-OutpostTest.ps1' {
             $Text = $Text.Replace("Join-Path `$game 'BepInEx\plugins\OutpostTest_Serp'", "Join-Path `$game 'BepInEx\plugins\OutpostTest_Serp_dev'")
         }
         'Pathfinding/tests/Install-Package.ps1' {
@@ -513,7 +513,7 @@ function Set-BranchBuildTools($Selection, [string]$ControllerRoot, [switch]$Api,
     $suffix = Get-BranchInstallSuffix $Selection.Branch $DriverArguments
     $overrides = @()
     $tracked = @(Invoke-BranchGit $Selection.Root @('-c','core.quotepath=false','ls-files'))
-    $installScripts = @('tools/Build.ps1','Testmods/OutpostTest/Build-OutpostTest.ps1','Pathfinding/tests/Install-Package.ps1',
+    $installScripts = @('tools/Build.ps1','Entwürfe/OutpostTest/Build-OutpostTest.ps1','Pathfinding/tests/Install-Package.ps1',
         'Testmods/DependencyBootstrapProbe/Build.ps1',
         'Testmods/PlagueHeightTest/verify-installed.ps1')
     foreach ($relative in $tracked) {
@@ -576,6 +576,12 @@ function Invoke-SelectedBranchBuild {
     try {
         $env:SHCDE_DEVDIAG = if ($devDiag) { '1' } else { $null }
         if ($devDiag) { Write-BranchMessage 'DEVDIAG: development measurement build (never a release).' }
+        # Isolated Pathfinding tests also audit the local Extender sources, which
+        # are a separate repository and therefore absent in a detached checkout.
+        if (-not $Api -and -not $direct -and -not $env:SHCDE_MODPACK_COORDINATOR -and
+            $Driver -match '^Pathfinding[\\/]build\.bat$') {
+            $env:SHCDE_MODPACK_COORDINATOR = $Repository
+        }
         $env:SHCDE_BRANCH_SOURCE_ROOT = $selection.Root
         $env:SHCDE_BUILD_ISOLATED = if ($direct) { '0' } else { '1' }
         $env:SHCDE_BRANCH_NAME = $Branch; $env:SHCDE_BRANCH_COMMIT = $selection.Commit

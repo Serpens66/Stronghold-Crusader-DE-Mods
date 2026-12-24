@@ -211,6 +211,10 @@ namespace CastlePlanner.AIVPlacement.Core
                 cancellationToken.ThrowIfCancellationRequested();
                 var candidates = new Dictionary<int, Plan[]>();
                 plans.Add(request.PlayerId, candidates);
+                // Lobby updates can temporarily leave a player without a unique keep.
+                // Keep the empty entry so the result below reports unknown geometry.
+                if (request.KeepSlotIndex < 0 || request.KeepSlotIndex >= MapKeepAnchors.SlotCount)
+                    continue;
                 MapKeepAnchorResult anchor = anchors.GetSlot(request.KeepSlotIndex);
                 if (anchor.Status != MapKeepAnchorStatus.Exact || !anchor.Coordinate.HasValue)
                     continue;

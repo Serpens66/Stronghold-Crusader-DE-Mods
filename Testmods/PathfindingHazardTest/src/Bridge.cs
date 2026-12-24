@@ -29,6 +29,10 @@ namespace PathfindingHazardTest
             Type type = provider.GetType();
             settings = type.GetField("settings", Instance) ?? throw new MissingFieldException(type.FullName, "settings");
             original = settings.GetValue(provider) ?? throw new InvalidOperationException("No engine options.");
+            Require(!(bool)Property(original, "AvoidFire").GetValue(original) &&
+                !(bool)Property(original, "AvoidPlague").GetValue(original) &&
+                !Value<bool>(provider, "fireRulesActive") && !Value<bool>(provider, "plagueRulesActive"),
+                "The production mission enabled fire or plague avoidance before the private test lease.");
             apply = Method(type, "ApplyMissionOptions", original.GetType());
             capture = Method(type, "CaptureMovementCases", typeof(Action<string, byte[]>));
             restore = Method(type, "RestoreMovementCases", typeof(IReadOnlyDictionary<string, byte[]>));

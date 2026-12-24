@@ -1,0 +1,12 @@
+{
+  "suite": "AiRaidRecruitmentTest",
+  "kind": "api",
+  "guid": "AiRaidRecruitmentTest_Serp",
+  "tests": [
+    {
+      "id": "AiRaidRecruitmentTest.raid-recruitment",
+      "scenario": "raid-recruitment",
+      "role": "sp"
+    }
+  ]
+}

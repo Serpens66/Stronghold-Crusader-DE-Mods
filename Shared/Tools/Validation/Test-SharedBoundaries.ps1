@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param([string]$Workspace, [string]$ModDirectory, [switch]$IndependentRuntime, [switch]$ConsumerOnly)
 $ErrorActionPreference = 'Stop'
 $preflightWatch = [Diagnostics.Stopwatch]::StartNew()
@@ -32,7 +32,7 @@ $projects = @(Get-ChildItem -LiteralPath $discoveryRoots -Recurse -File -Filter 
 })
 # Historical analysis directories contain intentionally incomplete prototypes.
 # The maintained inventory explicitly includes the active analysis-hosted regressions.
-$activeProjects = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'source-check-projects.txt') | Where-Object { $_ -and -not $_.StartsWith('#') }
+$activeProjects = Get-Content -Encoding UTF8 -LiteralPath (Join-Path $PSScriptRoot 'source-check-projects.txt') | Where-Object { $_ -and -not $_.StartsWith('#') }
 if ($modRoot) {
     $activeProjects = @($activeProjects | Where-Object {
         $candidate = [IO.Path]::GetFullPath((Get-BoundaryInventoryPath $_))
@@ -164,10 +164,18 @@ foreach ($file in $apiOwnershipFiles) {
 Write-Host '[Preflight] Checking JSON, lifecycle and persistent runtime call paths...'
 $inventory = Get-Content -Raw -LiteralPath (Join-Path $Workspace 'Shared\Tools\ScriptExtenderUpdate\mods.json') | ConvertFrom-Json
 foreach ($mod in $inventory) {
-    if ($modRoot -and $projects.FullName -notcontains [IO.Path]::GetFullPath((Join-Path $Workspace ([string]$mod.Project)))) { continue }
-    Assert-SERuntimeModPreflight $mod $Workspace
+    $projectPath = [IO.Path]::GetFullPath((Get-BoundaryInventoryPath ([string]$mod.Project)))
+    if ($modRoot -and $projects.FullName -notcontains $projectPath) { continue }
+    # Evaluate the same SDK project whose parser binding and lifetime we audit.
+    if ($env:SHCDE_BRANCH_API_ROOT -and $mod.Project -match '^APIShared[\\/](.+)$') {
+        $selected = $mod.PSObject.Copy()
+        $selected.Project = $Matches[1]
+        Assert-SERuntimeModPreflight $selected $apiRoot
+    } else {
+        Assert-SERuntimeModPreflight $mod $Workspace
+    }
 }
-foreach ($project in $projects | Where-Object { $_.FullName -match '[\\/]Testmods[\\/]' -and  ('\' + (Get-BoundaryRelativePath $_.FullName)) -notmatch '[\\/](tests|[^\\/]*\.Tests)[\\/]|\.PolicyTests\.csproj$' }) {
+foreach ($project in $projects | Where-Object { $_.FullName -match '[\\/](Testmods|Entwürfe)[\\/]' -and  ('\' + (Get-BoundaryRelativePath $_.FullName)) -notmatch '[\\/](tests|[^\\/]*\.Tests)[\\/]|\.PolicyTests\.csproj$' }) {
     $plugin = @(Get-ChildItem -LiteralPath $project.Directory.FullName -Recurse -File -Filter '*.cs' | Where-Object FullName -NotMatch '[\\/](bin|obj|tests|BepInEx)[\\/]' |
         Select-String -Pattern '\bclass\s+\w+\s*:\s*(?:BepInEx\.)?BaseUnityPlugin\b' | Select-Object -First 1)
     if ($plugin) {
@@ -207,9 +215,12 @@ if ($ConsumerOnly) {
     }
 }
 if ($needsUnitChecks) {
-    & (Join-Path $PSScriptRoot 'Test-UnitAccess.ps1') -ModDirectory $ModDirectory -SkipPermanentHooks
+    & (Join-Path $PSScriptRoot 'Test-UnitAccess.ps1') -ModDirectory $ModDirectory -ConsumerOnly:$ConsumerOnly -SkipPermanentHooks
     if (-not $?) { throw 'UnitAccess contract preflight failed.' }
 } else { Write-Host '[Preflight] No unit access in the scoped runtime sources; unit behavior suite not applicable.' }
+if (!$IndependentRuntime) {
+    & (Join-Path $PSScriptRoot 'Test-SaveContracts.ps1') -Workspace $Workspace -ModDirectory $ModDirectory -ConsumerOnly:$ConsumerOnly
+}
 $preflightWatch.Stop()
 Write-Host ('[Preflight] Completed in {0:N1}s.' -f $preflightWatch.Elapsed.TotalSeconds)
 

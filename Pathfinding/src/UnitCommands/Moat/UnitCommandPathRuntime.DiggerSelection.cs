@@ -28,7 +28,9 @@ namespace Pathfinding.UnitCommands
         // Mirrors the per-unit switch in Vanilla's DigMoatTileId (command 6) handler.
         // There is no generic capability field in that command path.
         internal bool CanDigMoat(GameUnit* unit) =>
-            (ExtensionsEnabled || (settings.EnableMod && (settings.EnableImprovedMoatFilling || settings.EnableLadderAttackPathfindingFix))) && unit != null && CanDigMoat(unit->r_UnitChimp);
+            // The removed ladder attack setting was part of this disjunction; ladder attacks are now a base
+            // capability, so the term is true whenever the mod runs (former default unchanged).
+            (ExtensionsEnabled || settings.EnableMod) && unit != null && CanDigMoat(unit->r_UnitChimp);
 
         internal static bool CanDigMoat(eChimps type)
         {

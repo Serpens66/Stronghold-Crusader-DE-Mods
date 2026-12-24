@@ -23,7 +23,9 @@ namespace BugfixesAndQoL.GatehouseLivingCapture
         private readonly CaptureCallback rootedCallback;
         private HookTransaction transaction;
         private bool published;
-        private int active, confirmed, errorLogged;
+        private ulong referenceAddress;
+        private Func<bool> hookIntegrity;
+        private int requested, multiplayerMode, active, confirmed, errorLogged;
 
         internal CaptureRuntime(ManualLogSource log)
         {
@@ -33,7 +35,6 @@ namespace BugfixesAndQoL.GatehouseLivingCapture
 
         internal void Install(CrusaderLibraryLoadContext context, bool enableMod, bool enableFix)
         {
-            NativeDefinition.ValidateLayout();
             string path = Path.Combine(Paths.GameRootPath,
                 "Stronghold Crusader Definitive Edition_Data", "Plugins", "x86_64", "CrusaderDE.dll");
             string hash = Shared.DebugLogHelper.GetFileSha256(path);
@@ -41,6 +42,9 @@ namespace BugfixesAndQoL.GatehouseLivingCapture
                 throw new InvalidOperationException("Unknown native field/layout contract: " + hash);
             if (context == null || context.ModuleHandle == IntPtr.Zero)
                 throw new InvalidOperationException("Native library context is unavailable.");
+            NativeDefinition.ValidateCode(context.Memory, NativeDefinition.HookRva);
+            referenceAddress = unchecked((ulong)context.ModuleHandle.ToInt64()) + NativeDefinition.HookRva;
+            NativeDefinition.ValidateLayout();
             var resolved = Shared.NativePatternResolver.ResolveUnique(context.Memory, NativeDefinition.Pattern,
                 NativeDefinition.HookRva, true, "gatehouse living capture filter", log);
             NativeDefinition.ValidateCode(context.Memory, resolved.Rva);
@@ -64,6 +68,7 @@ namespace BugfixesAndQoL.GatehouseLivingCapture
                     captureHook.Hook.TargetAddress != target)
                     throw new InvalidOperationException("Capture hook transaction/committed span failed: " + result);
                 ValidateCommittedPatch(target);
+                hookIntegrity = Shared.NativePatchGuard.CaptureIntegrity(new[] { captureHook.Hook }, "Gatehouse living capture fix");
                 // Publication happens only after the exact committed hook has been validated.
                 published = true;
                 SetEnabled(enableMod, enableFix);
@@ -132,8 +137,52 @@ namespace BugfixesAndQoL.GatehouseLivingCapture
             catch { /* Logging is observational only. */ }
         }
 
-        internal void SetEnabled(bool enableMod, bool enableFix) =>
-            Volatile.Write(ref active, published && CaptureDecision.IsEnabled(enableMod, enableFix) ? 1 : 0);
+        internal bool IsReady => published && hookIntegrity?.Invoke() == true && HasOriginalBranch();
+
+        internal string ValidateAdmission(bool selected)
+        {
+            if (IsReady || (!selected && HasVanillaCode())) return null;
+            Shared.NativePatchGuard.Recheck();
+            return selected ? "The agreed gatehouse capture hook is unavailable."
+                : "Cannot verify the original gatehouse capture code for the common fallback.";
+        }
+
+        private bool HasOriginalBranch()
+        {
+            if (referenceAddress == 0) return false;
+            byte* branch = (byte*)referenceAddress + NativeDefinition.HookLength;
+            return branch[0] == 0x74 && branch[1] == 0x63;
+        }
+
+        private bool HasVanillaCode()
+        {
+            if (!HasOriginalBranch()) return false;
+            byte* code = (byte*)referenceAddress;
+            for (int i = 0; i < NativeDefinition.HookLength; i++)
+                if (code[i] != NativeDefinition.Original[i]) return false;
+            return true;
+        }
+
+        internal void Admit(bool selected)
+        {
+            Volatile.Write(ref multiplayerMode, selected ? 2 : 1);
+            RefreshActivation();
+        }
+
+        internal void Retire()
+        {
+            Volatile.Write(ref multiplayerMode, 0);
+            RefreshActivation();
+        }
+
+        internal void SetEnabled(bool enableMod, bool enableFix)
+        {
+            Volatile.Write(ref requested, CaptureDecision.IsEnabled(enableMod, enableFix) ? 1 : 0);
+            RefreshActivation();
+        }
+
+        private void RefreshActivation() => Volatile.Write(ref active,
+            published && Volatile.Read(ref requested) != 0 && Volatile.Read(ref multiplayerMode) != 1 ? 1 : 0);
 
         private void LogInfo(string message, [System.Runtime.CompilerServices.CallerFilePath] string callerFile = "", [System.Runtime.CompilerServices.CallerLineNumber] int callerLine = 0) => Shared.DebugLogHelper.LogDebugLimited(log, callerFile + ":" + callerLine, message);
         private void TryLogError(string message)

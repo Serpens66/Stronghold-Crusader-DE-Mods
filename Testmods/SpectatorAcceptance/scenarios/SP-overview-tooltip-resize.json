@@ -1,0 +1,374 @@
+{
+  "enabled": true,
+  "series": "SP-overview-tooltip-resize",
+  "role": "sp",
+  "steps": [
+    {
+      "id": "menu",
+      "do": "WaitMainMenu",
+      "timeoutMs": 180000,
+      "stopOnFail": true,
+      "allowErrors": true
+    },
+    {
+      "id": "defaults",
+      "do": "ModSettingsDefaults",
+      "args": [
+        "000shcdese",
+        "APIShared_Serp",
+        "InGameTestFramework_Serp",
+        "fixes"
+      ],
+      "timeoutMs": 90000,
+      "stopOnFail": true
+    },
+    {
+      "id": "no-random",
+      "do": "RandomEvents",
+      "args": [
+        "off"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "overview-client",
+      "do": "SetModSetting",
+      "args": [
+        "Spectator.SpectatorPlugin::processRoot.Settings",
+        "EnableClientFeatures",
+        "true"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "overview-on",
+      "do": "SetModSetting",
+      "args": [
+        "Spectator.SpectatorPlugin::processRoot.Settings",
+        "EnableLordOverview",
+        "true"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "load",
+      "do": "LoadSave",
+      "args": [
+        "test_dustynoattack.sav"
+      ],
+      "timeoutMs": 120000,
+      "stopOnFail": true
+    },
+    {
+      "id": "resolution-4k",
+      "do": "Resolution",
+      "args": [
+        "3840",
+        "2160",
+        "set"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "crown-4k",
+      "do": "Spectator.TooltipPixels",
+      "args": [
+        "side:Lord overview \u00b7 Right-click: settings",
+        "14",
+        "hover",
+        "crown"
+      ],
+      "timeoutMs": 15000
+    },
+    {
+      "id": "blueprints-4k",
+      "do": "Spectator.TooltipPixels",
+      "args": [
+        "side:Blueprints",
+        "14",
+        "hover",
+        "blueprints"
+      ],
+      "timeoutMs": 15000
+    },
+    {
+      "id": "resolution-1080",
+      "do": "Resolution",
+      "args": [
+        "1920",
+        "1080",
+        "set"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "crown-1080",
+      "do": "Spectator.TooltipPixels",
+      "args": [
+        "side:Lord overview \u00b7 Right-click: settings",
+        "14",
+        "hover",
+        "crown"
+      ],
+      "timeoutMs": 15000
+    },
+    {
+      "id": "blueprints-1080",
+      "do": "Spectator.TooltipPixels",
+      "args": [
+        "side:Blueprints",
+        "14",
+        "hover",
+        "blueprints"
+      ],
+      "timeoutMs": 15000
+    },
+    {
+      "id": "size0",
+      "do": "Resolution",
+      "args": [
+        "3840",
+        "2160",
+        "set"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "settle0",
+      "do": "Wait",
+      "args": [
+        "900"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "verify0",
+      "do": "Resolution",
+      "args": [
+        "3840",
+        "2160"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "click0",
+      "do": "Spectator.TooltipPixels",
+      "args": [
+        "side:Lord overview \u00b7 Right-click: settings",
+        "14",
+        "hover-right"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "verify-tip0",
+      "do": "Spectator.TooltipPixels",
+      "args": [
+        "overview:Choose the statistics layout. All designs share the selected values and sorting.",
+        "14",
+        "hover",
+        "overview0"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "close0",
+      "do": "Spectator.OverviewRows",
+      "args": [
+        "close"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "size1",
+      "do": "Resolution",
+      "args": [
+        "1920",
+        "1080",
+        "set"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "settle1",
+      "do": "Wait",
+      "args": [
+        "900"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "verify1",
+      "do": "Resolution",
+      "args": [
+        "1920",
+        "1080"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "click1",
+      "do": "Spectator.TooltipPixels",
+      "args": [
+        "side:Lord overview \u00b7 Right-click: settings",
+        "14",
+        "hover-right"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "verify-tip1",
+      "do": "Spectator.TooltipPixels",
+      "args": [
+        "overview:Choose the statistics layout. All designs share the selected values and sorting.",
+        "14",
+        "hover",
+        "overview1"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "close1",
+      "do": "Spectator.OverviewRows",
+      "args": [
+        "close"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "size2",
+      "do": "Resolution",
+      "args": [
+        "3840",
+        "2160",
+        "set"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "settle2",
+      "do": "Wait",
+      "args": [
+        "900"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "verify2",
+      "do": "Resolution",
+      "args": [
+        "3840",
+        "2160"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "click2",
+      "do": "Spectator.TooltipPixels",
+      "args": [
+        "side:Lord overview \u00b7 Right-click: settings",
+        "14",
+        "hover-right"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "verify-tip2",
+      "do": "Spectator.TooltipPixels",
+      "args": [
+        "overview:Choose the statistics layout. All designs share the selected values and sorting.",
+        "14",
+        "hover",
+        "overview2"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "close2",
+      "do": "Spectator.OverviewRows",
+      "args": [
+        "close"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "size3",
+      "do": "Resolution",
+      "args": [
+        "1920",
+        "1080",
+        "set"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "settle3",
+      "do": "Wait",
+      "args": [
+        "900"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "verify3",
+      "do": "Resolution",
+      "args": [
+        "1920",
+        "1080"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "click3",
+      "do": "Spectator.TooltipPixels",
+      "args": [
+        "side:Lord overview \u00b7 Right-click: settings",
+        "14",
+        "hover-right"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "verify-tip3",
+      "do": "Spectator.TooltipPixels",
+      "args": [
+        "overview:Choose the statistics layout. All designs share the selected values and sorting.",
+        "14",
+        "hover",
+        "overview3"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "close3",
+      "do": "Spectator.OverviewRows",
+      "args": [
+        "close"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "quit",
+      "do": "QuitToMenu",
+      "timeoutMs": 60000
+    }
+  ]
+}

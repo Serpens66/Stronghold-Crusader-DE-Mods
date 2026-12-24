@@ -173,14 +173,14 @@ namespace ExtraFeatures
                 bool localAction = packet.PlayerId == ControlledPlayer.GetId();
                 if (packet.Action == KnightTransformationPacket.CancelAllAction)
                 {
+                    RestoreReservations();
                     CancelAllPending("multiplayer-cancel-all", refundGold: true, releaseReservedHorse: true);
-                    if (localAction)
-                        ScheduleDeferredSaveCompletion();
                     return;
                 }
 
                 if (packet.Action == KnightTransformationPacket.CancelSelectedAction)
                 {
+                    RestoreReservations();
                     CancelPendingByGlobalIds(packet.PlayerId, packet.UnitGlobalIds, "multiplayer-stop");
                     return;
                 }
@@ -235,7 +235,7 @@ namespace ExtraFeatures
 
                 int unitId = resolvedIds[globalId];
                 if (unitId <= 0 || !APIShared.UnitAccess.TryGetById(unitId, out GameUnit* unit, out _) ||
-                    !IsOwnAliveUnit(unit, playerId, expectedType))
+                    !IsOwnAliveUnit(unitId, unit, playerId, expectedType, simulation: true))
                 {
                     continue;
                 }

@@ -10,6 +10,8 @@
 
 In the lobby, CastlePlanner shows whether the selected AI castles fit on the chosen map, with details for their possible rotations. Hover over a result for warnings about overlaps, elevated moats or drawbridges, and uncertain placement. Results that cannot be evaluated stay marked as unknown; they are not a guarantee that a castle will build successfully. The host can disable these checks in the mod settings.
 
+When BugfixesAndQoL's Snake2 stockpile fix is enabled, placement checks and castle selection use the corrected Snake2 plan.
+
 When the host enables the **Snake2 stockpile** fix in BugfixesAndQoL, the default built-in Snake2 castle preview and placement use a second stockpile that touches the starting stockpile. Custom castle files and explicit castle selections keep their priority.
 
 ## AI castle plan for spectators
@@ -18,6 +20,8 @@ Multiplayer spectators can view the accepted AI castle plan of the player they a
 
 ## Compatibility
 
-This mod requires the Script Extender and **APIShared 0.26.0 or newer**. Subscribe to APIShared separately when using the Steam modpack. Mod settings indicate when gameplay changes are inactive for a direct mission or Trail launch. Use **Customize** where available to start with those changes; edits made while inactive are saved for later games. Blueprints remain available during those direct launches.
+This mod requires the Script Extender and **APIShared 0.100.0 or newer**. Subscribe to APIShared separately when using the Steam modpack. Mod settings indicate when gameplay changes are inactive for a direct mission or Trail launch. Use **Customize** where available to start with those changes; edits made while inactive are saved for later games. Blueprints remain available during those direct launches.
 
 All multiplayer participants need matching modpack and APIShared versions. Castle spawning applies to new games; loading a saved game does not spawn the chosen castle again.
+
+In the [Trail Maker](../Guides/ExtendedData/Custom%20Trail%20Mod%20Settings.md#english), choose **Author** to save the current value, **Host/Player** to use the player’s or host’s setting, or **Default** for the mod default. The top selector changes the whole mod. Select Author to edit a locked value. Your last author value is remembered until you close the mission.

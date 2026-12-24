@@ -104,6 +104,8 @@ namespace BugfixesAndQoL
         private bool enableAiDefensePatrolFix = true;
         private bool enableAiOutpostRetargetFix = true;
         private bool enableAiRaidRetargetFix = true;
+        private bool enableAiEngageTargetFix = true;
+        private bool enableAiRaidTunnelers = true;
         private bool enableMoatTerrainRestoration = true;
         private bool enableWallDepositRestoration = true;
         private bool alignExistingCrenelsInEditor;
@@ -158,6 +160,7 @@ namespace BugfixesAndQoL
         private bool preventAIPause = true;
         private bool preventEmergencyDemolition = true;
         private bool preventHovelDeletion = true;
+        private bool allowAiStablesWithoutAccess = true;
         private int inaccessibleAIBuildingDemolitionProtection =
             TemporaryGateBlockagePolicy.ImprovedReachabilityMode;
         private MultiplayerTimeControlPermission enableMultiplayerGameSpeedChanges =
@@ -199,6 +202,8 @@ namespace BugfixesAndQoL
         private const int DefaultArabianIdleSoundVolumePercent = 25;
         private int arabianIdleSoundVolumePercent = DefaultArabianIdleSoundVolumePercent;
         private bool enableImprovedBuildPreview = true;
+        private bool enableControlGroupOverlay = true;
+        private bool enableMapPings = true;
         private bool enablePitchMoatLines = true;
         private bool enableAreaDemolition = true;
         private bool enableAreaConstruction = true;
@@ -544,6 +549,8 @@ namespace BugfixesAndQoL
         public string PreventEmergencyDemolitionHelpText => SerpLocalization.Get(SerpLocalization.PreventEmergencyDemolitionHelp);
         public string PreventHovelDeletionText => SerpLocalization.Get(SerpLocalization.PreventHovelDeletion);
         public string PreventHovelDeletionHelpText => SerpLocalization.Get(SerpLocalization.PreventHovelDeletionHelp);
+        public string AllowAiStablesWithoutAccessText => SerpLocalization.Get(SerpLocalization.AllowAiStablesWithoutAccess);
+        public string AllowAiStablesWithoutAccessHelpText => SerpLocalization.Get(SerpLocalization.AllowAiStablesWithoutAccessHelp);
         public string InaccessibleAIBuildingDemolitionProtectionText => SerpLocalization.Get(SerpLocalization.InaccessibleAIBuildingDemolitionProtection);
         public string InaccessibleAIBuildingDemolitionProtectionHelpText => SerpLocalization.Get(SerpLocalization.InaccessibleAIBuildingDemolitionProtectionHelp);
         public string InaccessibleAIBuildingDemolitionProtectionValueText
@@ -567,8 +574,12 @@ namespace BugfixesAndQoL
         public string EnableAiSellThresholdFixText => SerpLocalization.Get("BugfixesAndQoL.EnableAiSellThresholdFix");
         public string EnableAiSellThresholdFixHelpText => SerpLocalization.Get("BugfixesAndQoL.EnableAiSellThresholdFixHelp");
         public string EnableAiStoneReserveFixHelpText => SerpLocalization.Get(SerpLocalization.EnableAiStoneReserveFixHelp);
+        public string EnableAiRaidTunnelersText => SerpLocalization.Get("BugfixesAndQoL.EnableAiRaidTunnelers");
+        public string EnableAiRaidTunnelersHelpText => SerpLocalization.Get("BugfixesAndQoL.EnableAiRaidTunnelersHelp");
         public string EnableAiRaidRetargetFixText => SerpLocalization.Get("BugfixesAndQoL.EnableAiRaidRetargetFix");
         public string EnableAiRaidRetargetFixHelpText => SerpLocalization.Get("BugfixesAndQoL.EnableAiRaidRetargetFixHelp");
+        public string EnableAiEngageTargetFixText => SerpLocalization.Get("BugfixesAndQoL.EnableAiEngageTargetFix");
+        public string EnableAiEngageTargetFixHelpText => SerpLocalization.Get("BugfixesAndQoL.EnableAiEngageTargetFixHelp");
         public string EnableAiDefensePatrolFixText => SerpLocalization.Get("BugfixesAndQoL.EnableAiDefensePatrolFix");
         public string EnableAiOutpostRetargetFixText => SerpLocalization.Get("BugfixesAndQoL.EnableAiOutpostRetargetFix");
         public string EnableAiDefensePatrolFixHelpText => SerpLocalization.Get("BugfixesAndQoL.EnableAiDefensePatrolFixHelp");
@@ -947,6 +958,26 @@ namespace BugfixesAndQoL
         {
             get => enableImprovedBuildPreview;
             set => SetSetting(ref enableImprovedBuildPreview, value, nameof(EnableImprovedBuildPreview));
+        }
+
+        public string EnableControlGroupOverlayText => SerpLocalization.Get("BugfixesAndQoL.EnableControlGroupOverlay");
+        public string EnableControlGroupOverlayHelpText => SerpLocalization.Get("BugfixesAndQoL.EnableControlGroupOverlayHelp");
+
+        [PresetLocal]
+        public bool EnableControlGroupOverlay
+        {
+            get => enableControlGroupOverlay;
+            set => SetSetting(ref enableControlGroupOverlay, value, nameof(EnableControlGroupOverlay));
+        }
+
+        public string EnableMapPingsText => SerpLocalization.Get("BugfixesAndQoL.EnableMapPings");
+        public string EnableMapPingsHelpText => SerpLocalization.Get("BugfixesAndQoL.EnableMapPingsHelp");
+
+        [PresetLocal]
+        public bool EnableMapPings
+        {
+            get => enableMapPings;
+            set => SetSetting(ref enableMapPings, value, nameof(EnableMapPings));
         }
 
         [APIShared.ModSettings.PresetLocal]
@@ -1357,6 +1388,20 @@ namespace BugfixesAndQoL
         }
 
         [SyncHostOnly]
+        public bool EnableAiRaidTunnelers
+        {
+            get => enableAiRaidTunnelers;
+            set => SetSetting(ref enableAiRaidTunnelers, value, nameof(EnableAiRaidTunnelers));
+        }
+
+        [SyncHostOnly]
+        public bool EnableAiEngageTargetFix
+        {
+            get => enableAiEngageTargetFix;
+            set => SetSetting(ref enableAiEngageTargetFix, value, nameof(EnableAiEngageTargetFix));
+        }
+
+        [SyncHostOnly]
         public bool EnableAiRaidRetargetFix
         {
             get => enableAiRaidRetargetFix;
@@ -1657,6 +1702,13 @@ namespace BugfixesAndQoL
         }
 
         [SyncHostOnly]
+        public bool AllowAiStablesWithoutAccess
+        {
+            get => allowAiStablesWithoutAccess;
+            set => SetSetting(ref allowAiStablesWithoutAccess, value, nameof(AllowAiStablesWithoutAccess));
+        }
+
+        [SyncHostOnly]
         public int InaccessibleAIBuildingDemolitionProtection
         {
             get => inaccessibleAIBuildingDemolitionProtection;
@@ -1926,8 +1978,11 @@ namespace BugfixesAndQoL
                 EnableAiDefensePatrolFix = true;
                 EnableAiOutpostRetargetFix = true;
                 EnableAiRaidRetargetFix = true;
+                EnableAiEngageTargetFix = true;
+                EnableAiRaidTunnelers = true;
                 EnableMoatTerrainRestoration = true;
                 EnableWallDepositRestoration = true;
+                FixDiagonalCrenelHeights = true;
                 EnableCrenelCheckerboard = true;
                 EnableCrenelCheckerboardAI = false;
                 AlignExistingCrenelsInEditor = false;
@@ -1937,6 +1992,7 @@ namespace BugfixesAndQoL
                 EmptyStockpileLimit = StorageEmptyLimitPolicy.Vanilla;
                 EmptyGranaryArmouryLimit = StorageEmptyLimitPolicy.Vanilla;
                 EnablePitchStairsFix = true;
+                EnableTrappedUnitRescue = true;
                 EnableDrawbridgeDestructionFix = true;
                 EnableSiegeCrewDuplicationFix = true;
                 EnableSiegeCrewFireLossFix = true;
@@ -1963,6 +2019,7 @@ namespace BugfixesAndQoL
                 PreventAIPause = true;
                 PreventEmergencyDemolition = true;
                 PreventHovelDeletion = true;
+                AllowAiStablesWithoutAccess = true;
                 InaccessibleAIBuildingDemolitionProtection =
                     TemporaryGateBlockagePolicy.ImprovedReachabilityMode;
                 EnableLordReturnTeleportFix = true;
@@ -2027,8 +2084,10 @@ namespace BugfixesAndQoL
             EnableEnemyProximityBulldozeCursorFix = true;
             EnableIngameSteamInvitePrompt = true;
             ShowSelectedUnitHealth = true;
+            EnableControlGroupOverlay = true;
             ShowForeignTroopHud = true;
             EnableImprovedBuildPreview = true;
+            EnableMapPings = true;
             EnablePitchMoatLines = true;
             EnableAreaDemolition = true;
             EnableAreaConstruction = true;

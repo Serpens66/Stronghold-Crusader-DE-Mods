@@ -22,7 +22,8 @@ namespace BugfixesAndQoL
             Func<bool> customTrailHandler,
             Func<bool> coopTrailHandler)
         {
-            if (!string.Equals(id, SupportedProviderId, StringComparison.Ordinal) ||
+            if ((!string.Equals(id, SupportedProviderId, StringComparison.Ordinal) &&
+                 !string.Equals(id, "APIShared_Serp", StringComparison.Ordinal)) ||
                 apiVersion != ApiVersion || enabled == null ||
                 customTrailHandler == null || coopTrailHandler == null)
             {

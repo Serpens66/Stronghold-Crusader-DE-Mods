@@ -23,9 +23,21 @@ Complete AI starting castles use the configured "Both" production choices for th
 ### Complete storage sections in prebuilt AI castles
 In new games with complete AI starting castles, Vanilla leaves out some stockpile, granary, and armoury sections planned in the AIV. This enabled-by-default host fix adds them once the neighbouring storage section is ready, using the normal placement rules; blocked spots stay empty. Loaded games and storage buildings destroyed later are not affected.
 
+### Snake2 stockpile
+
+Moves the second stockpile in the built-in Snake2 castle one tile so it touches the starting stockpile and can be built. The fix is on by default. The host can toggle it under **AIV Fixes** and the change takes effect in the next game.
+
+### Keep AI Engage groups attacking reachable targets
+
+When an AI melee Engage group cannot reach its chosen building in the final stage of a siege, it can try another building. This also works in multiplayer. The host can control this behavior with **Keep AI Engage groups attacking reachable targets**.
+
 ### Skip inaccessible AI raid targets
 
 This enabled-by-default host fix makes AI melee raiding groups try another building when Vanilla finds no usable melee attack position for their selected target. It preserves Vanilla's building priorities and does not add proximity scoring. Reachable granaries remain valid targets. Manual attack orders are unchanged.
+
+### Let AI tunnelers join raids
+
+When an AI lord recruits tunnelers for raids, they join the group and fight above ground. Siege tunnelers still dig tunnels. If there is no tunneler guild, the AI can recruit the next available unit in its raid lineup. The host option is on by default.
 
 ### Restore the tannery rack fade
 The enabled-by-default host fix makes the tannery rack animation fade in smoothly instead of remaining almost invisible during its first phase.
@@ -45,6 +57,10 @@ The demolition cursor changes to the blocked icon when an enemy is close enough 
 
 ### Restore HD-style minimap controls
 Left-clicking the minimap can move the camera even while a building is selected for placement, without cancelling that building. While the minimap is dragged, the camera also follows the mouse position directly instead of retaining an unwanted offset. Together, these changes restore the convenient and precise minimap navigation known from the HD version.
+
+### Fix the Attack Here command mode
+
+An accepted attack order closes Attack Here targeting. Click **Attack Here** again to close targeting while the unit keeps its order. **Stop** closes targeting and stops the order. The unit stays selected.
 
 ### Cancel building placement without moving troops
 In DE control mode, right-clicking while any building is selected for placement only cancels the placement. Selected troops, including engineers placing siege tents and tunnelers placing tunnels, are not ordered to move to the clicked location.
@@ -68,11 +84,19 @@ When a wall or stair is removed or destroyed, this fix reveals the stone or iron
 
 Older walls need deposit data recorded when they were built. Saves and editor maps created with the former Deposit Restoration test mod can still use that data. Saving with this option turned off clears the recorded deposits in the new file.
 
+### Fix diagonal crenel rows
+
+In Vanilla, crenels along a diagonal wall look as if they alternate between high and low, but the game treats every one of them as high. Ladders cannot be placed against them, Assassins cannot climb them and siege towers cannot unload onto them, so such walls cannot be stormed. With this fix, diagonal crenel rows really alternate between high and low, and attackers can use the low ones.
+
+The fix applies to all players, including the AI, in every game mode and in the map editor. It also corrects diagonal crenels in existing savegames and maps when they are loaded. The host option **Fix diagonal crenel rows** is enabled by default under **Host → Gates and siege rules → Fixes**. It works independently of **Keep crenels crossable**. All players in a multiplayer match need the mod.
+
 ### Keep crenels crossable
 
-In Vanilla, crenels on corners, junctions, wall ends and double rows often end up high. High crenels cannot be climbed with ladders, entered by Assassins or reached from siege towers, so such walls can become impossible to storm. With this fix, crenels built by players or the AI alternate between high and low in a fixed checkerboard pattern in every shape, including diagonal walls. Attackers always find low crenels, and units on a wall can step diagonally from one low crenel to the next. Low crenels are drawn as normal straight crenels, so corners and wall ends look clean.
+In Vanilla, crenels on corners, junctions, wall ends and double rows often end up high. High crenels cannot be climbed with ladders, entered by Assassins or reached from siege towers, so such walls can become impossible to storm. When enabled for the wall's owner, the fix makes newly built crenels alternate between high and low, including on diagonal walls. Attackers can find low crenels, and units on a wall can step diagonally from one low crenel to the next. Low crenels are drawn as normal straight crenels, so corners and wall ends look clean.
 
-The host option is enabled by default under **Host → Gates and siege rules → Fixes**; all players in a multiplayer match need the mod. Walls that already exist in a map or savegame stay as they are, unless the host switches on one of the options under **Also align existing crenels**: when loading a map in the editor, when loading a savegame, or when starting a map with pre-placed walls. Crenels changed this way keep their new heights even if the option is switched off again later. Changes apply to the next match.
+Under **Host → Gates and siege rules → Fixes**, **Human** is on by default and **AI (+Editor)** is off. All walls in the map editor use **AI (+Editor)**, regardless of player color. All players in a multiplayer match need the mod.
+
+The options under **Also align existing crenels** apply the pattern to walls in the selected owner groups when opening a map in the editor, loading a savegame or starting a map with pre-placed walls. Aligned crenels keep their new heights after the option is switched off. Settings apply from the next match or editor session.
 
 ### Keep stairs behind pitch fields accessible
 
@@ -114,12 +138,17 @@ Preplaced buildings on maps belonging to an AI can wrongly delay an AI's castle 
 ### Fix AI tower rebuilding
 When an AI tries to rebuild a tower from its castle plan, its own tower ruin can block the placement forever. The fix safely removes only the matching ruin owned by that AI; human, enemy, unrelated, and non-tower ruins remain untouched. (vanilla was only able to remove ruins within close range to the keep)
 
+### Allow AI stables in inaccessible areas
+AI lords can build, rebuild and keep stables without a route to their keep. This also applies when starting a match with completed castles. The host can toggle this option under **Host Options → AI, castle building and economy protection → Fixes**. It is on by default.
+
 ### Better AI overbuild rules
 Stockpiles, markets, granaries, and armouries can clear ordinary obstacles while an AI builds its castle, matching the special placement behavior already used by hovels and recruitment buildings. Protected buildings and their reserved yards are preserved where AI castles overlap. If one AI demolishes a building that another AI immediately rebuilds, the repeated conflict is detected and further demolition is stopped without blocking the first legitimate overbuild attempt.
 
 ### Prevent AI overbuying
 
 AI Lords can keep an outdated purchase request after receiving goods from another source, wasting gold on excess purchases and later sales. The enabled-by-default **Prevent AI overbuying** host option under **Host → AI → Fixes** adjusts these outstanding requests.
+
+You can save while an AI switches from buying stone for siege ammunition to buying building materials. Earlier ammunition orders no longer prevent saving.
 
 For example, if an AI orders five weapons and receives one before its market purchase, only four remain to buy, even if it has already used the delivered weapon. The intended purchase batch is preserved; construction-material requests instead follow the current building requirement. Partly fulfilled requests retain their progress when saving and loading.
 
@@ -161,6 +190,10 @@ This enabled-by-default host fix keeps connected drawbridges intact when a stone
 
 Gatehouses can be captured while dead units are still visible on top. Dead attackers and defenders do not count; living defenders still block capture. This host setting is enabled by default.
 
+### Rescue units trapped by construction
+
+Soldiers and siege engines can recover when newly built moats, walls or drawbridges strand them. This host option works in singleplayer, multiplayer and the map editor. Multiplayer resync preserves pending rescues. Trapped peasants and economic workers are removed through the game's normal cleanup and can lose carried goods. The temporary Fixes correction for mounted units stuck at the keep also requires **Fixes mod corrections** and the corresponding Fixes option.
+
 ### Gate distance from center
 Gatehouses measure the distance to enemies from their center instead of from one of the gates, so the closing distance is the same from every side.
 
@@ -170,20 +203,21 @@ In Vanilla, the two nervous messages of Custom Lords without their own voice fil
 ### Restore moat banks under rubble
 The local graphics fix draws the missing bank under demolished buildings along moats, including after loading a save.
 
-### Exit Attack Here after an order
-The target cursor resets after an accepted attack on a building or wall, or when you give the Stop command.
-
 ### Keep multiplayer demolitions and autosaves in sync
 An overlapping single demolition and area demolition now give both players the same result. With the multiplayer autosave fix enabled, a paused game waits until play resumes before requesting an autosave.
 
 ### Corrections for Fixes 1.31.1
-The host option **Corrections for the Fixes mod** keeps building entrances, worker assignments and respawning oxen consistent between players. It also corrects the direction used to find AI siege tent sites. The corresponding options in Fixes 1.31.1 must be enabled.
+The host option **Corrections for the Fixes mod** keeps building entrances, worker assignments and respawning oxen consistent between players. It also corrects the direction used to find AI siege tent sites and prevents a needless error log entry when the unit that captured a gatehouse no longer exists. The corresponding options in Fixes 1.31.1 must be enabled.
 
 ## Quality-of-life features
 
 ### Place buildings by dragging
 
 Select a building, hold the left mouse button on the map and drag to preview several buildings. Release to build the valid, affordable placements. Red previews are skipped. Most buildings are laid out in rows two buildings wide with room for walking. Farms and killing pits fill the area without gaps. Storage sections must connect to each other, and a drag places up to four quarries with room around the block for walking.
+
+You can also drag to place siege tents and dig tunnels. Select your engineers or tunnelers and choose the construction command from the troop panel. The previews show what you can build with your available resources and selected crew. Each tunnel needs one tunneler. Siege engines need one to four engineers depending on the type.
+
+Placeable siege tent previews show your player colour. Release a drag to hear one placement sound for the group and, for siege tents, one engineer acknowledgement. Single placements keep their usual sounds.
 
 **Area construction** is on by default under **Client Options → Camera, building and controls → QoL**, next to **Area demolition**. The option controls your own input. In multiplayer, everyone needs the same Bugfixes and QoL version, and each player can choose whether to drag. If you installed the earlier AreaConstructionTest, remove it before loading this version.
 
@@ -235,7 +269,9 @@ The map editor's Load Map dialog includes a **Show Vanilla maps** checkbox. When
 Its **#** column shows each map's maximum player count and can be clicked to sort the list in either direction.
 The Load Map and Save Map dialogs also include a **Delete Map** button. It asks for confirmation and can delete only maps stored directly in your user `Maps` folder. Vanilla maps and Steam Workshop maps are always protected from deletion.
 
-### Delete savegames from the Load Game dialog
+### See map names and delete saves in the Load Game dialog
+With **Extended map, save and trail dialogs** enabled, the selected savegame's map name appears above the map preview when available.
+
 Select a savegame and click **Delete Save** to remove it after confirmation. This works in singleplayer and multiplayer, including co-op and visible quicksaves. The next savegame is selected automatically afterward.
 
 ### Delete local Trails from the Import Trail dialog
@@ -326,6 +362,14 @@ During a stalled multiplayer resynchronization, the host is shown the human play
 ### Return everyone to a multiplayer lobby after the game
 After a normal multiplayer match, the host prepares a replacement lobby based on the original lobby. Every participant who is still connected joins it when leaving the final statistics with Exit, allowing the group to set up the next game together.
 
+### Keep track of control groups
+Select troops and open the usual control group panel. The two buttons on its right work independently. A green icon means the option is on.
+
+- **Pin** keeps a read-only list of occupied groups at the bottom left. Each framed troop icon has its count underneath. Wider numbers take only the extra space they need. A plus sign shows how many other troops are in the group. The sixth occupied group starts a second column. You can leave the pin on with no groups assigned.
+- **#** shows a white group number with a black outline above each of your grouped units. When a health bar is visible, the number appears above it.
+
+Both displays hide with the HUD and start off each time you launch the game. To remove the buttons, turn off **Control group buttons** in the local quality-of-life display settings.
+
 ### Show selected-unit health in the troop HUD
 The troop HUD displays current and maximum health for the selected units. Health is combined separately for each visible troop type and the current value is colored green, yellow, or red according to the remaining proportion.
 
@@ -347,6 +391,10 @@ Adds more zoom levels (with game setting Extra Zoom enabled) which allows the sa
 ### Team Markers in Statistic
 The statistics screen shows team markers next to the colour shields.  
 
+### Map pings
+
+Choose **Send Ping** in chat or beside the minimap, then click the world or minimap. Hold Shift to place several pings. In multiplayer, pings follow your chat recipient selection and mute settings. In singleplayer and the map editor, pings are local. The **Map pings** setting is on by default.
+
 ### Compact lobby chat
 The enabled-by-default local **Compact lobby chat** QoL option shows the shield, sender and message on the same line in multiplayer Skirmish lobbies and all four Coop Trail chats. Long messages wrap automatically. Each player chooses the layout independently of the host; switching the option preserves the current history. Find it under local client options, Menus/Lobby. The in-game chat is unchanged.
 
@@ -362,6 +410,8 @@ Adds "Customize" Button to custom and coop trails. Allows to use custom AI as Al
 
 ## Compatibility
 
-This mod requires **Script Extender 2.14.4 or newer** and **APIShared 0.73.2 or newer**. Subscribe to APIShared separately when using the Steam modpack.
+This mod requires **Script Extender 2.14.4 or newer** and **APIShared 0.101.0 or newer**. Subscribe to APIShared separately when using the Steam modpack.
 
 All multiplayer participants need matching modpack and APIShared versions. Gameplay timing follows the match's simulation time, keeping movement and other timed features consistent between players with different frame rates.
+
+In the [Trail Maker](../Guides/ExtendedData/Custom%20Trail%20Mod%20Settings.md#english), choose **Author** to save the current value, **Host/Player** to use the player’s or host’s setting, or **Default** for the mod default. The top selector changes the whole mod. Select Author to edit a locked value. Your last author value is remembered until you close the mission.

@@ -48,7 +48,7 @@ echo [%date% %time%] Test mode: %BUILD_TEST_MODE%
 if "%BUILD_TEST_MODE%"=="none" goto build_setup
 echo [%date% %time%] Workspace source and runtime preflight
 call :step_start "tests" "01-Test-SharedBoundaries.ps1"
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\Shared\Tools\Validation\Test-SharedBoundaries.ps1" -ModDirectory BugfixesAndQoL
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\Shared\Tools\Validation\Test-SharedBoundaries.ps1" -ModDirectory BugfixesAndQoL -ConsumerOnly
 call :step_end %ERRORLEVEL%
 if not "%ERRORLEVEL%"=="0" exit /b 1
 :build_setup
@@ -143,10 +143,33 @@ dotnet build "%PROJECT_DIR%..\Shared\Tests\CoopAiStart.Tests\Shared.CoopAiStart.
 if not "%ERRORLEVEL%"=="0" goto build_failed_popd
 "%PROJECT_DIR%..\Shared\Tests\CoopAiStart.Tests\bin\Release\net481\Shared.CoopAiStart.Tests.exe"
 if not "%ERRORLEVEL%"=="0" goto build_failed_popd
+call :step_start "tests" "MapPings.Tests"
+dotnet run --project "%PROJECT_DIR%tests\MapPings.Tests\MapPings.Tests.csproj" --configuration Release
+call :step_end %ERRORLEVEL%
+if not "%ERRORLEVEL%"=="0" goto build_failed_popd
+rem Crenel rules: checkerboard and diagonal-fix gates, neighbour adoption, release (offline).
+call :step_start "tests" "Crenels.Tests"
+dotnet run --project "%PROJECT_DIR%tests\Crenels.Tests\Crenels.Tests.csproj" --configuration Release
+call :step_end %ERRORLEVEL%
+if not "%ERRORLEVEL%"=="0" goto build_failed_popd
 rem Shared foreign-patch guard used by every native hook of this mod, on the installed RedBird.
 dotnet build "%PROJECT_DIR%..\Shared\Tests\NativePatchGuard.Tests\Shared.NativePatchGuard.Tests.csproj" -c Release "-p:GameDir=%GAME_DIR%" "-p:ExtenderDir=%EXTENDER_DIR%"
 if not "%ERRORLEVEL%"=="0" goto build_failed_popd
 "%PROJECT_DIR%..\Shared\Tests\NativePatchGuard.Tests\bin\Release\net481\Shared.NativePatchGuard.Tests.exe"
+if not "%ERRORLEVEL%"=="0" goto build_failed_popd
+rem Rescue kernel and mounted dispatch contracts run against the explicitly selected SDK pair.
+call :step_start "tests" "TrappedUnitRescue.Tests build"
+"%MSBUILD%" "%PROJECT_DIR%tests\TrappedUnitRescue.Tests\TrappedUnitRescue.Tests.csproj" /p:Configuration=Release /nologo /verbosity:minimal "/p:GameDir=%GAME_DIR%" "/p:ExtenderDir=%EXTENDER_DIR%" "/p:ApiSharedDir=%API_SHARED_DIR%"
+call :step_end %ERRORLEVEL%
+if not "%ERRORLEVEL%"=="0" goto build_failed_popd
+call :step_start "tests" "TrappedUnitRescue.Tests execution"
+"%PROJECT_DIR%tests\TrappedUnitRescue.Tests\bin\BugfixesAndQoL.TrappedUnitRescue.Tests.exe" "%API_SHARED_DIR%"
+call :step_end %ERRORLEVEL%
+if not "%ERRORLEVEL%"=="0" goto build_failed_popd
+rem Validate retained passive rescue evidence with a fresh Windows PowerShell process.
+call :step_start "tests" "TrappedUnitRescue performance log contracts"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%PROJECT_DIR%tests\TrappedUnitRescue.Performance\tests\Test-PerformanceLog.ps1"
+call :step_end %ERRORLEVEL%
 if not "%ERRORLEVEL%"=="0" goto build_failed_popd
 rem Source-aware AI demand contracts use production sources and the installed native backend.
 call :step_start "tests" "AiMarket.Logic.Tests"
@@ -233,7 +256,7 @@ call :step_end %ERRORLEVEL%
 if not "%ERRORLEVEL%"=="0" goto build_failed_popd
 echo [%date% %time%] PowerShell checks / build step
 call :step_start "tests" "19-Test-AiRaidApiContracts.ps1"
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%PROJECT_DIR%Test-AiRaidApiContracts.ps1"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%PROJECT_DIR%Test-AiRaidApiContracts.ps1" -GameDir "%GAME_DIR%" -ExtenderDir "%EXTENDER_DIR%"
 call :step_end %ERRORLEVEL%
 if not "%ERRORLEVEL%"=="0" goto build_failed_popd
 echo [%date% %time%] PowerShell checks / build step
@@ -243,7 +266,7 @@ call :step_end %ERRORLEVEL%
 if not "%ERRORLEVEL%"=="0" goto build_failed_popd
 echo [%date% %time%] PowerShell checks / build step
 call :step_start "tests" "21-Run.ps1"
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%PROJECT_DIR%tests\AiRaidRetarget.Tests\Run.ps1"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%PROJECT_DIR%tests\AiRaidRetarget.Tests\Run.ps1" -GameDir "%GAME_DIR%" -ExtenderDir "%EXTENDER_DIR%" -ApiSharedDir "%API_SHARED_DIR%"
 call :step_end %ERRORLEVEL%
 if not "%ERRORLEVEL%"=="0" goto build_failed_popd
 echo [%date% %time%] PowerShell checks / build step
@@ -521,7 +544,7 @@ dotnet run --project "%PROJECT_DIR%tests\PitchMoatLines.Native.Tests\PitchMoatLi
 call :step_end %ERRORLEVEL%
 if not "%ERRORLEVEL%"=="0" goto build_failed_popd
 call :step_start "tests" "AreaConstruction.AreaGrid.Tests"
-dotnet run --project "%PROJECT_DIR%tests\AreaConstruction\AreaGrid.Tests.csproj" --configuration Release
+dotnet run --project "%PROJECT_DIR%tests\AreaConstruction\AreaGrid.Tests.csproj" --configuration Release --property:ExtenderDir="%EXTENDER_DIR%"
 call :step_end %ERRORLEVEL%
 if not "%ERRORLEVEL%"=="0" goto build_failed
 call :step_start "tests" "AreaDemolition.Native.Tests"
@@ -543,7 +566,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%PROJECT_DIR%Test-Modse
 call :step_end %ERRORLEVEL%
 if not "%ERRORLEVEL%"=="0" goto build_failed_popd
 call :step_start "tests" "LordTeleportGuard.Tests build"
-"%MSBUILD%" "%PROJECT_DIR%tests\LordTeleportGuard.Tests\LordTeleportGuard.Tests.csproj" /p:Configuration=Release /p:GameDir="%GAME_DIR%" /p:ExtenderDir="%EXTENDER_DIR%" %SHCDE_BRANCH_MSBUILD_API%
+"%MSBUILD%" "%PROJECT_DIR%tests\LordTeleportGuard.Tests\LordTeleportGuard.Tests.csproj" /p:Configuration=Release /p:GameDir="%GAME_DIR%" /p:ExtenderDir="%EXTENDER_DIR%" %SHCDE_BRANCH_MSBUILD_API% "/p:ApiSharedDir=%API_SHARED_DIR%"
 call :step_end %ERRORLEVEL%
 if not "%ERRORLEVEL%"=="0" goto build_failed
 call :step_start "tests" "LordTeleportGuard.Tests execution"

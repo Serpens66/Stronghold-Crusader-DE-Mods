@@ -6,6 +6,7 @@
 // native special tile predicate (0x107160) is called directly. Single-threaded (simulation thread).
 #include <cstdint>
 #include <cstring>
+#include <algorithm>
 #include <vector>
 #include <new>
 
@@ -255,6 +256,14 @@ struct GroupField {
 GroupField* groupFields[MaxGroupFields];
 int nextGroupHandle = 1; uint64_t groupClock = 0;
 
+struct CursorField {
+    int anchor = -1;
+    size_t head = 0;
+    std::vector<uint8_t> seen = std::vector<uint8_t>(CoordinateCount, 0);
+    std::vector<int> queue;
+};
+CursorField* cursorField;
+
 // Settles nodes in nondecreasing distance until `node` is settled, nothing is queued, or an edge cost does not fit
 // the ring. Every edge costs at least the cardinal movement (> 0), so a settled distance is exact, every node with a
 // smaller distance is settled before it.
@@ -359,7 +368,56 @@ bool ValidRequest(const BfqAssassinTables* tables, const BfqAssassinRequest* req
 }
 
 extern "C" {
-__declspec(dllexport) int bfq_assassin_contract() { return 0x01000003; }
+__declspec(dllexport) int bfq_assassin_contract() { return 0x01000004; }
+
+// Reverse reachability for the cursor only. A complete search disproves every
+// unseen start against this target, without invalidating the simulation's fields.
+__declspec(dllexport) int bfq_assassin_cursor_reaches(const BfqAssassinTables* tables,
+    const BfqAssassinRequest* request, int restart) {
+    if (!ValidRequest(tables, request)) return -1;
+    try {
+        if (!scratch) scratch = new Scratch();
+        if (!cursorField) cursorField = new CursorField();
+        CursorField& field = *cursorField;
+        Search search{ *tables, *request, *scratch, NextGeneration(*scratch) };
+        if (!search.ValidCoordinate(request->startX, request->startY) ||
+            !search.ValidCoordinate(request->targetX, request->targetY)) return -1;
+        int start = request->startY * MapWidth + request->startX;
+        int anchor = request->targetY * MapWidth + request->targetX;
+        if (restart || field.anchor != anchor) {
+            field.anchor = anchor;
+            field.head = 0;
+            field.queue.clear();
+            std::fill(field.seen.begin(), field.seen.end(), uint8_t{0});
+            field.queue.push_back(anchor);
+            field.seen[anchor] = 1;
+        }
+        while (!field.seen[start] && field.head < field.queue.size()) {
+            int current = field.queue[field.head++];
+            int x = current % MapWidth, y = current / MapWidth;
+            int tile = search.TileId(x, y);
+            if (!Search::NativeTile(tile)) continue;
+            for (int direction = 0; direction < 8; ++direction) {
+                int fromX = x - DirectionX[direction], fromY = y - DirectionY[direction];
+                if (!search.ValidCoordinate(fromX, fromY)) continue;
+                int from = fromY * MapWidth + fromX;
+                if (field.seen[from]) continue;
+                int fromTile = search.TileId(fromX, fromY);
+                if (!Search::NativeTile(fromTile)) continue;
+                int32_t cost;
+                bool climb;
+                if (!search.Edge(fromTile, tables->tileFlags[fromTile], direction, tile, cost, climb)) continue;
+                field.queue.push_back(from);
+                field.seen[from] = 1;
+            }
+        }
+        return field.seen[start] ? 1 : 0;
+    }
+    catch (const std::bad_alloc&) {
+        if (cursorField) cursorField->anchor = -1;
+        return -2;
+    }
+}
 
 // Starts a group field towards the request's target (start fields are ignored) in a free or the least recently
 // used slot and returns its handle (> 0). Negative on invalid arguments, allocation failure, or movement costs

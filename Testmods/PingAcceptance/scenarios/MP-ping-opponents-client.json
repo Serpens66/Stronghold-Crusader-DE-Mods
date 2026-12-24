@@ -1,0 +1,28 @@
+{
+  "enabled": true,
+  "quitWhenDone": true,
+  "series": "MP-ping-opponents",
+  "role": "client",
+  "relay": [
+    {"from":"host","step":"teams","checkpoint":"host-teams-configured"},
+    {"from":"host","step":"leave","checkpoint":"host-left"}
+  ],
+  "steps": [
+    {"id":"menu","do":"WaitMainMenu","timeoutMs":180000,"stopOnFail":true},
+    {"id":"bugfixes","do":"ExpectPlugin","args":["BugfixesAndQoL_Serp","present"],"stopOnFail":true},
+    {"id":"old-ping-test","do":"ExpectPlugin","args":["PingTest_Serp","absent"],"stopOnFail":true},
+    {"id":"require-client-features","do":"ExpectModSetting","args":["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings","EnableClientFeatures","true"],"stopOnFail":true},
+    {"id":"require-pings","do":"ExpectModSetting","args":["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings","EnableMapPings","true"],"stopOnFail":true},
+    {"id":"join","do":"Mp.Follow","args":["lobby"],"timeoutMs":300000,"stopOnFail":true},
+    {"id":"host-teams-configured","do":"Paired.WaitCheckpoint","args":["host-teams-configured"],"timeoutMs":60000,"stopOnFail":true},
+    {"id":"ready","do":"Mp.Ready","timeoutMs":180000,"stopOnFail":true,"allowErrors":true},
+    {"id":"play","do":"Mp.Follow","args":["mission"],"timeoutMs":240000,"stopOnFail":true},
+    {"id":"real-mp","do":"Mp.ExpectRealMultiplayer","stopOnFail":true},
+    {"id":"ticks","do":"WaitTicks","args":["120"],"timeoutMs":60000,"stopOnFail":true},
+    {"id":"live-teams","do":"PingTest.ExpectTeams","args":["false"],"stopOnFail":true},
+    {"id":"center","do":"PingTest.Center","args":["519","389"],"timeoutMs":20000,"stopOnFail":true},
+    {"id":"included","do":"PingTest.Expect","args":["524","385","1","ping-opponents-client-included"],"timeoutMs":9000,"stopOnFail":true},
+    {"id":"host-left","do":"Paired.WaitCheckpoint","args":["host-left"],"timeoutMs":60000,"stopOnFail":true},
+    {"id":"leave","do":"QuitToMenu","timeoutMs":50000,"stopOnFail":true}
+  ]
+}

@@ -92,13 +92,35 @@ namespace UnitCosts
         {
             CostEntries = CreateCostEntriesWithCallback(unitCosts);
             ExtraCostHeaders = CreateExtraCostHeaders();
-            ExtraCostEntries = CreateExtraCostEntriesWithCallback(humanExtraUnitCosts);
+            extraCostEntries = CreateExtraCostEntriesWithCallback(humanExtraUnitCosts);
             RefreshCostEntryToolTips();
             ResetToDefaultCommand = new RelayCommand(ResetToDefault);
         }
 
         public IReadOnlyList<CostEntryViewModel> CostEntries { get; }
-        public IReadOnlyList<ExtraCostEntryViewModel> ExtraCostEntries { get; }
+        private readonly IReadOnlyList<ExtraCostEntryViewModel> extraCostEntries;
+        private int variantRows;
+
+        public IReadOnlyList<ExtraCostEntryViewModel> ExtraCostEntries
+        {
+            get
+            {
+                var catalog = APIShared.Units.UnitCatalog.Entries;
+                if (variantRows == catalog.Count) return extraCostEntries;
+                var rows = (List<ExtraCostEntryViewModel>)extraCostEntries;
+                var saved = ParseSerializedExtraCosts(humanExtraUnitCosts);
+                foreach (var variant in catalog)
+                {
+                    var order = variant.Order;
+                    if (!rows.Exists(row => row.Key == order.Key))
+                        rows.Add(new ExtraCostEntryViewModel(order.Key, order.ToString(), eChimps.CHIMP_TYPE_NULL,
+                            null, saved.TryGetValue(order.Key, out var value) ? value : CreateEmptyExtraCosts(),
+                            () => CanMutateSetting(nameof(HumanExtraUnitCosts)), OnExtraEntryChanged));
+                }
+                variantRows = catalog.Count;
+                return extraCostEntries;
+            }
+        }
         public IReadOnlyList<ExtraCostHeaderViewModel> ExtraCostHeaders { get; }
         public RelayCommand ResetToDefaultCommand { get; }
         public string EnableModText => SerpLocalization.Get(SerpLocalization.EnableMod);
@@ -407,7 +429,7 @@ namespace UnitCosts
             return result;
         }
 
-        private static Dictionary<string, UnitExtraCostValues> ParseSerializedExtraCosts(string text)
+        internal static Dictionary<string, UnitExtraCostValues> ParseSerializedExtraCosts(string text)
         {
             Dictionary<string, UnitExtraCostValues> result = new Dictionary<string, UnitExtraCostValues>(StringComparer.OrdinalIgnoreCase);
             if (string.IsNullOrWhiteSpace(text))
@@ -440,7 +462,7 @@ namespace UnitCosts
                     }
 
                     eGoods good = HumanExtraCostGoods[i];
-                    costs[good] = UnitExtraCostValues.ClampCost(good, amount);
+                    costs[good] = UnitExtraCostValues.ClampCost(good, keyValue[0].Trim().StartsWith("uv.", StringComparison.OrdinalIgnoreCase) ? Math.Max(0, amount) : amount);
                 }
 
                 string unitKey = keyValue[0].Trim();
@@ -473,8 +495,8 @@ namespace UnitCosts
             {
                 foreach (CostEntryViewModel entry in CostEntries)
                 {
-                    if (values.TryGetValue(entry.Key, out UnitCostValues value))
-                        entry.SetCostsFromOwner(value);
+                    entry.SetCostsFromOwner(values.TryGetValue(entry.Key, out UnitCostValues value)
+                        ? value : new UnitCostValues(-1));
                 }
             }
             finally
@@ -496,6 +518,8 @@ namespace UnitCosts
                 {
                     if (values.TryGetValue(entry.Key, out UnitExtraCostValues value))
                         entry.SetCostsFromOwner(value);
+                    else
+                        entry.SetCostsFromOwner(CreateEmptyExtraCosts());
                 }
             }
             finally
@@ -561,8 +585,10 @@ namespace UnitCosts
         {
             StringBuilder builder = new StringBuilder("# 0 = no extra cost; order is ");
             AppendExtraCostHeaderComment(builder);
+            var retained = ParseSerializedExtraCosts(humanExtraUnitCosts);
             foreach (ExtraCostEntryViewModel entry in ExtraCostEntries)
             {
+                retained.Remove(entry.Key);
                 builder.AppendLine();
                 builder.Append(entry.Key);
                 builder.Append('=');
@@ -574,6 +600,13 @@ namespace UnitCosts
                 }
                 builder.Append(',');
                 builder.Append(entry.RequiresHorse ? '1' : '0');
+            }
+            foreach (var pair in retained)
+            {
+                if (!pair.Key.StartsWith("uv.", StringComparison.Ordinal)) continue;
+                builder.AppendLine().Append(pair.Key).Append('=');
+                foreach (var good in HumanExtraCostGoods) builder.Append(pair.Value.GetCost(good)).Append(',');
+                builder.Append('0');
             }
 
             return builder.ToString();
@@ -953,7 +986,7 @@ namespace UnitCosts
                         good,
                         values.GetCost(good),
                         canEdit,
-                        OnCellChanged));
+                        OnCellChanged, key.StartsWith("uv.", StringComparison.Ordinal)));
             }
 
             public string Key { get; }
@@ -1044,14 +1077,17 @@ namespace UnitCosts
 
             public event PropertyChangedEventHandler PropertyChanged;
 
+            private readonly bool variant;
+
             public ExtraCostCellViewModel(
                 eGoods good,
                 int amount,
                 Func<bool> canEdit = null,
-                Action changed = null)
+                Action changed = null, bool variant = false)
             {
                 Good = good;
                 this.canEdit = canEdit;
+                this.variant = variant;
                 this.amount = ClampAmount(amount);
                 toolTip = GetGoodOptionDisplayName(good);
                 this.changed = changed;
@@ -1126,6 +1162,7 @@ namespace UnitCosts
 
             private int ClampAmount(int value)
             {
+                if (variant && value < 0) return 0;
                 if (Good == eGoods.STORED_GOLD)
                 {
                     if (value < -10000)

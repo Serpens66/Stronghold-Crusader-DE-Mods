@@ -37,6 +37,8 @@ internal static class Program
 
     private static int Main()
     {
+        // The detour cases use NativeDetourBackend.Instance (thread suspension); bind RedBird's imports first.
+        RedBirdPatchBinding.PrelinkThreadPatchImports();
         IntPtr page = VirtualAlloc(IntPtr.Zero, (UIntPtr)PageSize, 0x3000, 0x40);
         if (page == IntPtr.Zero) { Console.Error.WriteLine("FAIL: VirtualAlloc"); return 1; }
         ulong image = unchecked((ulong)page.ToInt64());

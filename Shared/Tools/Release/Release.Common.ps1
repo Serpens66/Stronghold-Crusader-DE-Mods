@@ -1,4 +1,4 @@
-Set-StrictMode -Version Latest
+﻿Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 function Get-ReleaseRoot {
@@ -175,7 +175,7 @@ function Get-ApiSharedConsumerMinimum {
     }
     $directory = Get-ReleaseProjectDirectory -Config $Config -Project $ModName
     if (-not (Test-Path -LiteralPath (Join-Path $Config.Root $directory))) {
-        $candidates = @(@("Helpers\$ModName", "Testmods\$ModName") | Where-Object { Test-Path -LiteralPath (Join-Path $Config.Root $_) })
+        $candidates = @(@("Helpers\$ModName", "Testmods\$ModName", "Entwürfe\$ModName") | Where-Object { Test-Path -LiteralPath (Join-Path $Config.Root $_) })
         if ($candidates.Count -eq 1) { $directory = $candidates[0] }
     }
     $infoPath = Join-Path (Join-Path $Config.Root $directory) 'info.json'

@@ -30,7 +30,7 @@ namespace Pathfinding.UnitCommands
             RedBirdDetour<HasFillMoatApproachDelegate> pendingFillApproach = null;
             try
             {
-                if (regionPairReachabilityDetour == null || originalRegionPairReachability == null ||
+                if (!SharedRegionPairReachabilityReady ||
                     regionReachabilityDetour == null || originalRegionReachability == null)
                 {
                     throw new InvalidOperationException(
@@ -92,7 +92,7 @@ namespace Pathfinding.UnitCommands
             {
                 if (IsPublished(pendingTransaction))
                 {
-                    disposed = true;
+                    DisableSharedPathfindingCallbacks();
                     TryLogDiagnosticFailure("published-command-initialization", new InvalidOperationException("Published hooks retained; command extensions disabled."));
                     return;
                 }

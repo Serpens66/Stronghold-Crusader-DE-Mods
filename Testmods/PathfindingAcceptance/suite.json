@@ -1,0 +1,977 @@
+{
+  "suite": "PathfindingAcceptance",
+  "kind": "framework",
+  "modules": [
+    "SpectatorAcceptance",
+    "AttackHereAcceptance",
+    "MultiplayerAcceptance"
+  ],
+  "actions": [
+    "AiGateCapture.Arm",
+    "AiGateCapture.Configure",
+    "AiGateCapture.Expect",
+    "Budget.Observe",
+    "DiagonalTowerAi.Fortify",
+    "DiagonalTowerAi.Observe",
+    "DiagonalTowerMp.Arm",
+    "DiagonalTowerMp.Observe",
+    "Economy.ArmRepair",
+    "Economy.Breach",
+    "Economy.CaptureGate",
+    "Economy.Check",
+    "Economy.Compare",
+    "Economy.Load",
+    "Economy.Save",
+    "Economy.VerifyRepair",
+    "Formation.ArmRepair",
+    "Formation.CheckReload",
+    "Formation.CheckRepair",
+    "Formation.ExpectLarge",
+    "Gate.ArmPaired",
+    "Gate.Click",
+    "Gate.ExpectButton",
+    "Gate.ExpectManual",
+    "Gate.ExpectNoButton",
+    "Gate.ExpectPairedManual",
+    "Gate.ObservePaired",
+    "Gate.Place",
+    "Gate.SelectPaired",
+    "Gate.SpectatorOwner",
+    "GateCapture.Arm",
+    "GateCapture.Expect",
+    "GateCapture.ExpectReload",
+    "PathfindingAttackMatrix.BlockedGroundControl",
+    "PathfindingAttackMatrix.FortificationPriority",
+    "PathfindingAttackMatrix.PrepareEnemyMoatIsland",
+    "PathfindingAttackMatrix.RangedOverMoat",
+    "PathfindingAttackMatrix.Reset",
+    "PathfindingAttackMatrix.RoofDefenderLog",
+    "PathfindingAttackMatrix.TargetLifecycle",
+    "PathfindingBaseline.CandidateSnapshot",
+    "PathfindingBaseline.PreservedTargetTransition",
+    "PathfindingBaseline.SpearmanProvenance",
+    "PathfindingDiagonalTower.Cleanup",
+    "PathfindingDiagonalTower.ClimbCrenels",
+    "PathfindingDiagonalTower.Deploy",
+    "PathfindingDiagonalTower.Disembark",
+    "PathfindingDiagonalTower.ExpectCrenelHeights",
+    "PathfindingDiagonalTower.Kill",
+    "PathfindingDiagonalTower.LoadFixture",
+    "PathfindingDiagonalTower.Remove",
+    "PathfindingDiagonalTower.SaveFixture",
+    "PathfindingDiagonalTower.SaveReload",
+    "PathfindingDiagonalTower.Views",
+    "PathfindingEditorGroups.ExpectAiSelection",
+    "PathfindingEditorGroups.Island",
+    "PathfindingEditorGroups.MoatClick",
+    "PathfindingEditorGroups.Prepare",
+    "PathfindingEditorGroups.Restore",
+    "PathfindingEditorLadders.Author",
+    "PathfindingEditorLadders.DeleteNativeFixture",
+    "PathfindingEditorLadders.ExpectConverted",
+    "PathfindingEditorLadders.OpenNativeFixture",
+    "PathfindingEditorLadders.Reload",
+    "PathfindingEditorLadders.Save",
+    "PathfindingFormation.Input",
+    "PathfindingG14.HudMeleeBlocked",
+    "PathfindingG14.HudRangedOrdinary",
+    "PathfindingG14.HudRangedTower",
+    "PathfindingG14.MixedBuildingAttack",
+    "PathfindingG14.PlaceRangedTargets",
+    "PathfindingG14.RequireHooks",
+    "PathfindingG14.WallAttack",
+    "PathfindingGroupEdges.AssassinSlotDiagnosis",
+    "PathfindingGroupEdges.AttackUnit",
+    "PathfindingGroupEdges.DamagedCrest",
+    "PathfindingGroupEdges.Move",
+    "PathfindingGroupEdges.Reset",
+    "PathfindingGroupEdges.TypeSweep",
+    "PathfindingGroupPatrol.Once",
+    "PathfindingGroupPatrol.Patrol",
+    "PathfindingGroupPatrol.Reload",
+    "PathfindingGroupPatrol.Save",
+    "PathfindingGroupPatrol.Skipped",
+    "PathfindingGroupPatrol.VerifyReloaded",
+    "PathfindingGroupPerf.ClimberSlots",
+    "PathfindingGroupPerf.DiggerCursor",
+    "PathfindingGroupPerf.DiggerRing",
+    "PathfindingGroupPerf.LadderTraffic",
+    "PathfindingGroupRules.AttackUnit",
+    "PathfindingGroupRules.DeploySiegeTower",
+    "PathfindingGroupRules.Move",
+    "PathfindingGroupRules.PrepareRoof",
+    "PathfindingGroupRules.ResetFixture",
+    "PathfindingGroupRules.SecondLadder",
+    "PathfindingGroupRules.StartupLogScan",
+    "PathfindingGroupRules.SurveyMap",
+    "PathfindingHover.ClosedWallFixture",
+    "PathfindingHover.ExtremeTroops",
+    "PathfindingHover.Fixture",
+    "PathfindingHover.GroundBehindWall",
+    "PathfindingHover.KeepMoat",
+    "PathfindingHover.KeepWallMoat",
+    "PathfindingHover.Measure",
+    "PathfindingHover.MeasureDispatch",
+    "PathfindingHover.MeasureStress",
+    "PathfindingHover.PortalFixture",
+    "PathfindingHover.ShiftWall",
+    "PathfindingHover.Stress800",
+    "PathfindingHover.TraceNative",
+    "PathfindingIsland.CheckGroupSlots",
+    "PathfindingIsland.ClickMoatMixed",
+    "PathfindingIsland.CrossCohort",
+    "PathfindingIsland.Move",
+    "PathfindingIsland.PrepareCohorts",
+    "PathfindingIsland.RepeatedCrossing",
+    "PathfindingIsland.ShiftBlocked",
+    "PathfindingIsland.ShiftCrossing",
+    "PathfindingManualAssassin.Compare",
+    "PathfindingManualAssassin.KeepOrder",
+    "PathfindingManualAssassin.ParkLord",
+    "PathfindingManualMass.AttackBuilding",
+    "PathfindingManualMass.ClimbGroup",
+    "PathfindingManualMass.ClimberMoves",
+    "PathfindingManualMass.Fixture",
+    "PathfindingManualMass.Ladders",
+    "PathfindingManualMass.Move",
+    "PathfindingManualMass.Tower",
+    "PathfindingManualMoatLadder.Command",
+    "PathfindingManualMoatLadder.Fixture",
+    "PathfindingManualMoatLadder.LoadEditorMap",
+    "PathfindingManualMoatLadder.Restore",
+    "PathfindingManualMoatLadder.StopMarkers",
+    "PathfindingQueue.Case",
+    "PathfindingQueue.Replay",
+    "PathfindingRally.Cleanup",
+    "PathfindingRally.Control",
+    "PathfindingRally.PlaceFlag",
+    "PathfindingRally.Prepare",
+    "PathfindingRally.Recruit",
+    "PathfindingRally.UnreachableRecruit",
+    "PathfindingRegression.ArmPairedTargetLadder",
+    "PathfindingRegression.AttachLadder",
+    "PathfindingRegression.AttackBuildingBehindWall",
+    "PathfindingRegression.AttackTargetChangingRegion",
+    "PathfindingRegression.AttackUnitBehindWall",
+    "PathfindingRegression.BuildingBeyondMoat",
+    "PathfindingRegression.ClosedWall",
+    "PathfindingRegression.ClosedWallNearOwnKeep",
+    "PathfindingRegression.DetachLadder",
+    "PathfindingRegression.ElevatedAttackTarget",
+    "PathfindingRegression.FortificationPriority",
+    "PathfindingRegression.HudGroundAttack",
+    "PathfindingRegression.IsolateWallApproach",
+    "PathfindingRegression.LadderAttack",
+    "PathfindingRegression.LadderBuildingAttack",
+    "PathfindingRegression.LadderMove",
+    "PathfindingRegression.MeasureMoatLadderAttack",
+    "PathfindingRegression.MeasureMovingAttack",
+    "PathfindingRegression.MoveAcrossLadderBarrier",
+    "PathfindingRegression.MovingAttackTarget",
+    "PathfindingRegression.PrepareLadderBarrier",
+    "PathfindingRegression.PrepareLadderBuildingAttack",
+    "PathfindingRegression.PrepareTargetLadder",
+    "PathfindingRegression.ShiftAfterBlockedBuildingAttack",
+    "PathfindingRegression.TargetLadderReference",
+    "PathfindingRegression.WaitPairedTargetLadder",
+    "PathfindingReq.AssassinGroup",
+    "PathfindingReq.AssassinInterrupt",
+    "PathfindingReq.AssassinVerifyReloaded",
+    "PathfindingReq.Drawbridge",
+    "PathfindingReq.ExpectSettings",
+    "PathfindingReq.GateClosing",
+    "PathfindingReq.GatePassage",
+    "PathfindingReq.HazardLock",
+    "PathfindingReq.MixedMarch",
+    "PathfindingReq.MoatWork",
+    "PathfindingReq.MountedStockpile",
+    "PathfindingReq.ReloadClimb",
+    "PathfindingReq.World",
+    "PathfindingRouteChain.Courtyard",
+    "PathfindingRouteChain.Gate",
+    "PathfindingRouteChain.GateMoat",
+    "PathfindingRouteChain.LadderCapacity",
+    "PathfindingRouteChain.Move",
+    "PathfindingRouteChain.PlaceLadder",
+    "PathfindingRouteChain.Reset",
+    "PathfindingRouteChain.Ring",
+    "PathfindingRouteChain.Teams",
+    "PathfindingSettings.ClimbReload",
+    "PathfindingSettings.ClimbSave",
+    "PathfindingSettings.ClimbVerify",
+    "PathfindingSettings.ExpectEffective",
+    "PathfindingSettings.ExpectLadderModel",
+    "PathfindingSettings.ImportRetiredPreset",
+    "PathfindingSettings.LadderInfoEntry",
+    "PathfindingSettings.LadderMove",
+    "PathfindingSettings.LadderReorder",
+    "PathfindingSettings.ModOffAttack",
+    "PathfindingSettings.SimSnapshot",
+    "PathfindingTestMap.Fixture",
+    "PathfindingTestMap.Ladder",
+    "PathfindingTestMap.SiegeTower",
+    "PathfindingTestMap.Survey",
+    "PathfindingVariants.Check",
+    "PathfindingVariants.Pace",
+    "PathfindingVariants.Range",
+    "PathfindingVariants.Register",
+    "PathfindingVariants.Reload",
+    "PathfindingVariants.Save",
+    "Recruit.Batch",
+    "Variants.Huts",
+    "Variants.ConfigureOrders",
+    "Variants.Defaults"
+  ],
+  "tests": [
+    {
+      "id": "MP-ai-gate-capture-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-ai-gate-capture-host",
+      "role": "host",
+      "client": "MP-ai-gate-capture-client.json",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "MP-ai-gate-repair-window-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-ai-gate-repair-window-host",
+      "role": "host",
+      "client": "MP-ai-gate-repair-window-client.json",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "MP-building-pause-gate-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-building-pause-gate-host",
+      "role": "host",
+      "client": "MP-building-pause-gate-client.json"
+    },
+    {
+      "id": "MP-diagonal-tower-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-diagonal-tower-host",
+      "role": "host",
+      "client": "MP-diagonal-tower-client.json",
+      "mods": [
+        "BugfixesAndQoL",
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "MP-gate-capture-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-gate-capture-host",
+      "role": "host",
+      "client": "MP-gate-capture-client.json",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "MP-gatehouse-automation-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-gatehouse-automation-host",
+      "role": "host",
+      "client": "MP-gatehouse-automation-client.json"
+    },
+    {
+      "id": "MP-large-formation-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-large-formation-host",
+      "role": "host",
+      "client": "MP-large-formation-client.json",
+      "mods": [
+        "BugfixesAndQoL",
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "MP-pathfinding-target-ladder-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-pathfinding-target-ladder-host",
+      "role": "host",
+      "client": "MP-pathfinding-target-ladder-client.json",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "MP-portal-resync-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-portal-resync-host",
+      "role": "host",
+      "client": "MP-portal-resync-client.json",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "MP-rule-anchor-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-rule-anchor-host",
+      "role": "host",
+      "client": "MP-rule-anchor-client.json",
+      "mods": [
+        "BugfixesAndQoL",
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "MP-rule-obstacle-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-rule-obstacle-host",
+      "role": "host",
+      "client": "MP-rule-obstacle-client.json",
+      "mods": [
+        "BugfixesAndQoL",
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "MP-rule-pilot-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-rule-pilot-host",
+      "role": "host",
+      "client": "MP-rule-pilot-client.json",
+      "mods": [
+        "BugfixesAndQoL",
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "MP-split-formation-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-split-formation-host",
+      "role": "host",
+      "client": "MP-split-formation-client.json",
+      "mods": [
+        "BugfixesAndQoL",
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-active-economy",
+      "role": "sp",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "SP-bfqol-diagonal-crenel-fix",
+      "role": "sp",
+      "mods": [
+        "BugfixesAndQoL",
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-gate-automation",
+      "role": "sp",
+      "mods": [
+        "Spectator"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-attack-matrix",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-attack-pace",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-attack-unit-ladder-transition",
+      "role": "sp"
+    },
+    {
+      "id": "SP-pathfinding-attack-unit-targets",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-baseline-building-orders",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-baseline-candidate-snapshot",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-baseline-ladder-defense",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-baseline-moving-target",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-building-behind-wall",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-building-via-ladder",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-building-via-moat-and-ladder",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-climb-group",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-climb-resave",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-command-regression-repeats",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-command-regressions",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-diagonal-tower-ai-siege",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-diagonal-tower-ai",
+      "role": "sp",
+      "mods": [
+        "BugfixesAndQoL",
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-diagonal-tower-saveload",
+      "role": "sp",
+      "mods": [
+        "BugfixesAndQoL",
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-diagonal-tower",
+      "role": "sp",
+      "mods": [
+        "BugfixesAndQoL",
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-editor-groups",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-editor-ladders",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-editor-placement",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-fortification-and-moat-repeats",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-fortification-and-moat",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-gate-then-ladder",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-gates-assassins-troops",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-group-edges",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-group-g14-ec",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-group-g15-g18",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-group-patrol",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-group-perf-estimates",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-group-regression-smoke",
+      "role": "sp",
+      "mods": [
+        "BugfixesAndQoL",
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-hud-fortifications-shift",
+      "role": "sp",
+      "mods": [
+        "BugfixesAndQoL",
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-hud-fortifications",
+      "role": "sp",
+      "mods": [
+        "BugfixesAndQoL",
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-hud-ground-attack",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-island-off",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-island-on",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-keep-hover-800",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-keep-hover",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-keep-moat",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-keep-wall-moat",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-ladder-attack-control",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-ladder-attack-native-control",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-ladder-loss",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-manual-assassin",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-manual-mass",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-manual-moat-ladder",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-map-survey",
+      "role": "sp"
+    },
+    {
+      "id": "SP-pathfinding-march-pace",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-mass-authored-ladders",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-mass-building-attack",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-moat-cohorts",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-moat-ladder-perf",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-moat-occupied-island",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-moat-ownership",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-moat-then-ladder",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-moving-attack-perf",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-moving-rider-ladder-control",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-native-hover-800",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-perf-2501",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-queue-formation",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-rally-recruits",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-repeat-fixed-wall",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-repeat-island",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-route-chains",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-settings-lifecycle",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-shift-blocked-attack",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-shift-island",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-shift-wall",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding-spearman-provenance",
+      "role": "sp"
+    },
+    {
+      "id": "SP-pathfinding-testmap",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-pathfinding",
+      "role": "sp"
+    },
+    {
+      "id": "SP-pending-economy",
+      "role": "sp",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "SP-portal-economy",
+      "role": "sp",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "SP-queue-active-target",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-recruit-batch-bows",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-recruit-batch-gold",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-shared-presentation-formation",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-terrain-broker-moat",
+      "role": "sp"
+    },
+    {
+      "id": "SP-unit-orders-modpack",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-unit-variants-modpack",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-7-bfqol-movemode",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-7b-vanilla-control",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    }
+  ]
+}

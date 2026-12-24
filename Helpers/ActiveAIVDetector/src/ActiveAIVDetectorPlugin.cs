@@ -88,7 +88,9 @@ namespace ActiveAIVDetector
                     return;
                 }
 
-                runtime.Install(context, referenceHashMatches);
+                // Synchronous LibraryLoaded run: the detours are written without thread suspension.
+                using (Shared.StartupPatchWindow.Open(Logger))
+                    runtime.Install(context, referenceHashMatches);
                 libraryLoadedHandled = true;
             }
             catch (Exception ex)

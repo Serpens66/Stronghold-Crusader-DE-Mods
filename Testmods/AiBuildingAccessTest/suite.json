@@ -1,0 +1,62 @@
+{
+  "suite": "AiBuildingAccessTest",
+  "kind": "api",
+  "guid": "AiBuildingAccessTest_Serp",
+  "tests": [
+    {
+      "id": "AiBuildingAccessTest.fresh-all",
+      "scenario": "fresh-all",
+      "role": "sp"
+    },
+    {
+      "id": "AiBuildingAccessTest.fresh-off",
+      "scenario": "fresh-off",
+      "role": "sp"
+    },
+    {
+      "id": "AiBuildingAccessTest.fresh-on",
+      "scenario": "fresh-on",
+      "role": "sp"
+    },
+    {
+      "id": "AiBuildingAccessTest.godfrey-all",
+      "scenario": "godfrey-all",
+      "role": "sp"
+    },
+    {
+      "id": "AiBuildingAccessTest.godfrey-off",
+      "scenario": "godfrey-off",
+      "role": "sp"
+    },
+    {
+      "id": "AiBuildingAccessTest.godfrey-on",
+      "scenario": "godfrey-on",
+      "role": "sp"
+    },
+    {
+      "id": "AiBuildingAccessTest.prebuilt-all",
+      "scenario": "prebuilt-all",
+      "role": "sp"
+    },
+    {
+      "id": "AiBuildingAccessTest.prebuilt-off",
+      "scenario": "prebuilt-off",
+      "role": "sp"
+    },
+    {
+      "id": "AiBuildingAccessTest.prebuilt-on",
+      "scenario": "prebuilt-on",
+      "role": "sp"
+    },
+    {
+      "id": "AiBuildingAccessTest.stable-access-all",
+      "scenario": "stable-access-all",
+      "role": "sp"
+    },
+    {
+      "id": "AiBuildingAccessTest.stable-access-extended",
+      "scenario": "stable-access-extended",
+      "role": "sp"
+    }
+  ]
+}

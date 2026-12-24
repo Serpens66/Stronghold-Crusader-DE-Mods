@@ -3,19 +3,57 @@
   "Author": "Serpens66",
   "Name": "Extra Features",
   "Description": "Optional gameplay additions and economy customization for Stronghold Crusader Definitive Edition.",
-  "Version": "1.0.141",
+  "Version": "1.0.147",
   "Website": "https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/tree/main",
   "MinimumScriptExtenderVersion": "2.14.0",
   "MaximumScriptExtenderVersion": "",
   "Dependencies": [
     {
       "GUID": "APIShared_Serp",
-      "MinimumVersion": "0.73.0"
+      "MinimumVersion": "0.100.0"
     }
   ],
   "Manifest": 1,
   "NetworkMode": 1,
   "SerpChangelog": [
+    {
+      "Version": "1.0.147",
+      "Changes": [
+        "New mount, dismount and Stop commands now account for orders loaded before the first simulation tick."
+      ]
+    },
+    {
+      "Version": "1.0.146",
+      "Changes": [
+        "Saving during mounting or dismounting now keeps progress, paid gold and horse reservations."
+      ]
+    },
+    {
+      "Version": "1.0.145",
+      "Changes": [
+        "Trail Maker locks Host/Player and Default inputs and restores Author values during editing. Requires APIShared 0.100.0."
+      ]
+    },
+    {
+      "Version": "1.0.144",
+      "Changes": [
+        "Choose Fixed, Host or Default for this mod or individual settings in the Trail Maker. Requires APIShared 0.99.0.",
+        "Import older enemy proximity and kill reward rules into the current settings when editing Maps and Trails."
+      ]
+    },
+    {
+      "Version": "1.0.143",
+      "Changes": [
+        "Leave gate timing available to other mods at default settings. Apply knight dismounting and church-specific settings only to the original types."
+      ]
+    },
+    {
+      "Version": "1.0.142",
+      "Changes": [
+        "After a multiplayer resync, AI castle defences keep the host's rebuild targets, delays and damage history.",
+        "Fix a startup error when ExtraFeatures is installed together with an older BugfixesAndQoL version that still owns the multiplayer moat correction."
+      ]
+    },
     {
       "Version": "1.0.141",
       "Changes": [

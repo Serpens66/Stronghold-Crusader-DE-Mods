@@ -1,0 +1,483 @@
+{
+  "enabled": true,
+  "series": "SP-settings-search-catalog",
+  "role": "sp",
+  "quitWhenDone": true,
+  "steps": [
+    {
+      "id": "0-WaitMainMenu",
+      "do": "WaitMainMenu",
+      "timeoutMs": 80000,
+      "stopOnFail": true,
+      "allowErrors": true
+    },
+    {
+      "id": "defaults",
+      "do": "ModSettingsDefaults",
+      "args": [
+        "000shcdese",
+        "APIShared_Serp",
+        "InGameTestFramework_Serp",
+        "fixes"
+      ],
+      "timeoutMs": 90000,
+      "stopOnFail": true
+    },
+    {
+      "id": "1-Skirmish.Open",
+      "do": "Skirmish.Open",
+      "timeoutMs": 13000,
+      "stopOnFail": true
+    },
+    {
+      "id": "2-InvokeCommand",
+      "do": "InvokeCommand",
+      "timeoutMs": 13000,
+      "stopOnFail": true,
+      "args": [
+        "SHCDESE.BepInEx.Bootstrap.Plugin::ModSettingsHubViewModel.ToggleWindowCommand"
+      ]
+    },
+    {
+      "id": "tab-BugfixesAndQoL",
+      "do": "ModSettings.SelectTab",
+      "timeoutMs": 13000,
+      "stopOnFail": false,
+      "args": [
+        "BugfixesAndQoL_Serp"
+      ]
+    },
+    {
+      "id": "wait-BugfixesAndQoL",
+      "do": "Wait",
+      "timeoutMs": 13000,
+      "stopOnFail": true,
+      "args": [
+        "950"
+      ]
+    },
+    {
+      "id": "capture-BugfixesAndQoL",
+      "do": "Screenshot",
+      "timeoutMs": 13000,
+      "stopOnFail": false,
+      "args": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "find-BugfixesAndQoL_Serp",
+      "do": "ModSettings.SearchCatalog",
+      "args": [
+        "BugfixesAndQoL_Serp"
+      ],
+      "timeoutMs": 30000,
+      "stopOnFail": false
+    },
+    {
+      "id": "tab-Pathfinding",
+      "do": "ModSettings.SelectTab",
+      "timeoutMs": 13000,
+      "stopOnFail": false,
+      "args": [
+        "Pathfinding_Serp"
+      ]
+    },
+    {
+      "id": "wait-Pathfinding",
+      "do": "Wait",
+      "timeoutMs": 13000,
+      "stopOnFail": true,
+      "args": [
+        "950"
+      ]
+    },
+    {
+      "id": "capture-Pathfinding",
+      "do": "Screenshot",
+      "timeoutMs": 13000,
+      "stopOnFail": false,
+      "args": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "find-Pathfinding_Serp",
+      "do": "ModSettings.SearchCatalog",
+      "args": [
+        "Pathfinding_Serp"
+      ],
+      "timeoutMs": 30000,
+      "stopOnFail": false
+    },
+    {
+      "id": "tab-BuildingCosts",
+      "do": "ModSettings.SelectTab",
+      "timeoutMs": 13000,
+      "stopOnFail": false,
+      "args": [
+        "BuildingCosts_Serp"
+      ]
+    },
+    {
+      "id": "wait-BuildingCosts",
+      "do": "Wait",
+      "timeoutMs": 13000,
+      "stopOnFail": true,
+      "args": [
+        "950"
+      ]
+    },
+    {
+      "id": "capture-BuildingCosts",
+      "do": "Screenshot",
+      "timeoutMs": 13000,
+      "stopOnFail": false,
+      "args": [
+        "BuildingCosts"
+      ]
+    },
+    {
+      "id": "find-BuildingCosts_Serp",
+      "do": "ModSettings.SearchCatalog",
+      "args": [
+        "BuildingCosts_Serp"
+      ],
+      "timeoutMs": 30000,
+      "stopOnFail": false
+    },
+    {
+      "id": "tab-BuildingLimit",
+      "do": "ModSettings.SelectTab",
+      "timeoutMs": 13000,
+      "stopOnFail": false,
+      "args": [
+        "BuildingLimit_Serp"
+      ]
+    },
+    {
+      "id": "wait-BuildingLimit",
+      "do": "Wait",
+      "timeoutMs": 13000,
+      "stopOnFail": true,
+      "args": [
+        "950"
+      ]
+    },
+    {
+      "id": "capture-BuildingLimit",
+      "do": "Screenshot",
+      "timeoutMs": 13000,
+      "stopOnFail": false,
+      "args": [
+        "BuildingLimit"
+      ]
+    },
+    {
+      "id": "find-BuildingLimit_Serp",
+      "do": "ModSettings.SearchCatalog",
+      "args": [
+        "BuildingLimit_Serp"
+      ],
+      "timeoutMs": 30000,
+      "stopOnFail": false
+    },
+    {
+      "id": "tab-ExtraFeatures",
+      "do": "ModSettings.SelectTab",
+      "timeoutMs": 13000,
+      "stopOnFail": false,
+      "args": [
+        "ExtraFeatures_Serp"
+      ]
+    },
+    {
+      "id": "wait-ExtraFeatures",
+      "do": "Wait",
+      "timeoutMs": 13000,
+      "stopOnFail": true,
+      "args": [
+        "950"
+      ]
+    },
+    {
+      "id": "capture-ExtraFeatures",
+      "do": "Screenshot",
+      "timeoutMs": 13000,
+      "stopOnFail": false,
+      "args": [
+        "ExtraFeatures"
+      ]
+    },
+    {
+      "id": "find-ExtraFeatures_Serp",
+      "do": "ModSettings.SearchCatalog",
+      "args": [
+        "ExtraFeatures_Serp"
+      ],
+      "timeoutMs": 30000,
+      "stopOnFail": false
+    },
+    {
+      "id": "tab-RandomEvents",
+      "do": "ModSettings.SelectTab",
+      "timeoutMs": 13000,
+      "stopOnFail": false,
+      "args": [
+        "RandomEvents_Serp"
+      ]
+    },
+    {
+      "id": "wait-RandomEvents",
+      "do": "Wait",
+      "timeoutMs": 13000,
+      "stopOnFail": true,
+      "args": [
+        "950"
+      ]
+    },
+    {
+      "id": "capture-RandomEvents",
+      "do": "Screenshot",
+      "timeoutMs": 13000,
+      "stopOnFail": false,
+      "args": [
+        "RandomEvents"
+      ]
+    },
+    {
+      "id": "find-RandomEvents_Serp",
+      "do": "ModSettings.SearchCatalog",
+      "args": [
+        "RandomEvents_Serp"
+      ],
+      "timeoutMs": 30000,
+      "stopOnFail": false
+    },
+    {
+      "id": "tab-CastlePlanner",
+      "do": "ModSettings.SelectTab",
+      "timeoutMs": 13000,
+      "stopOnFail": false,
+      "args": [
+        "CastlePlanner_Serp"
+      ]
+    },
+    {
+      "id": "wait-CastlePlanner",
+      "do": "Wait",
+      "timeoutMs": 13000,
+      "stopOnFail": true,
+      "args": [
+        "950"
+      ]
+    },
+    {
+      "id": "capture-CastlePlanner",
+      "do": "Screenshot",
+      "timeoutMs": 13000,
+      "stopOnFail": false,
+      "args": [
+        "CastlePlanner"
+      ]
+    },
+    {
+      "id": "find-CastlePlanner_Serp",
+      "do": "ModSettings.SearchCatalog",
+      "args": [
+        "CastlePlanner_Serp"
+      ],
+      "timeoutMs": 30000,
+      "stopOnFail": false
+    },
+    {
+      "id": "tab-StartConditions",
+      "do": "ModSettings.SelectTab",
+      "timeoutMs": 13000,
+      "stopOnFail": false,
+      "args": [
+        "StartConditions_Serp"
+      ]
+    },
+    {
+      "id": "wait-StartConditions",
+      "do": "Wait",
+      "timeoutMs": 13000,
+      "stopOnFail": true,
+      "args": [
+        "950"
+      ]
+    },
+    {
+      "id": "capture-StartConditions",
+      "do": "Screenshot",
+      "timeoutMs": 13000,
+      "stopOnFail": false,
+      "args": [
+        "StartConditions"
+      ]
+    },
+    {
+      "id": "find-StartConditions_Serp",
+      "do": "ModSettings.SearchCatalog",
+      "args": [
+        "StartConditions_Serp"
+      ],
+      "timeoutMs": 30000,
+      "stopOnFail": false
+    },
+    {
+      "id": "tab-UnitCosts",
+      "do": "ModSettings.SelectTab",
+      "timeoutMs": 13000,
+      "stopOnFail": false,
+      "args": [
+        "UnitCosts_Serp"
+      ]
+    },
+    {
+      "id": "wait-UnitCosts",
+      "do": "Wait",
+      "timeoutMs": 13000,
+      "stopOnFail": true,
+      "args": [
+        "950"
+      ]
+    },
+    {
+      "id": "capture-UnitCosts",
+      "do": "Screenshot",
+      "timeoutMs": 13000,
+      "stopOnFail": false,
+      "args": [
+        "UnitCosts"
+      ]
+    },
+    {
+      "id": "find-UnitCosts_Serp",
+      "do": "ModSettings.SearchCatalog",
+      "args": [
+        "UnitCosts_Serp"
+      ],
+      "timeoutMs": 30000,
+      "stopOnFail": false
+    },
+    {
+      "id": "tab-UnitLimit",
+      "do": "ModSettings.SelectTab",
+      "timeoutMs": 13000,
+      "stopOnFail": false,
+      "args": [
+        "UnitLimit_Serp"
+      ]
+    },
+    {
+      "id": "wait-UnitLimit",
+      "do": "Wait",
+      "timeoutMs": 13000,
+      "stopOnFail": true,
+      "args": [
+        "950"
+      ]
+    },
+    {
+      "id": "capture-UnitLimit",
+      "do": "Screenshot",
+      "timeoutMs": 13000,
+      "stopOnFail": false,
+      "args": [
+        "UnitLimit"
+      ]
+    },
+    {
+      "id": "find-UnitLimit_Serp",
+      "do": "ModSettings.SearchCatalog",
+      "args": [
+        "UnitLimit_Serp"
+      ],
+      "timeoutMs": 30000,
+      "stopOnFail": false
+    },
+    {
+      "id": "tab-Spectator",
+      "do": "ModSettings.SelectTab",
+      "timeoutMs": 13000,
+      "stopOnFail": false,
+      "args": [
+        "Spectator_Serp"
+      ]
+    },
+    {
+      "id": "wait-Spectator",
+      "do": "Wait",
+      "timeoutMs": 13000,
+      "stopOnFail": true,
+      "args": [
+        "950"
+      ]
+    },
+    {
+      "id": "capture-Spectator",
+      "do": "Screenshot",
+      "timeoutMs": 13000,
+      "stopOnFail": false,
+      "args": [
+        "Spectator"
+      ]
+    },
+    {
+      "id": "find-Spectator_Serp",
+      "do": "ModSettings.SearchCatalog",
+      "args": [
+        "Spectator_Serp"
+      ],
+      "timeoutMs": 30000,
+      "stopOnFail": false
+    },
+    {
+      "id": "tab-ImprovedHunters",
+      "do": "ModSettings.SelectTab",
+      "timeoutMs": 13000,
+      "stopOnFail": false,
+      "args": [
+        "ImprovedHunters_Serp"
+      ]
+    },
+    {
+      "id": "wait-ImprovedHunters",
+      "do": "Wait",
+      "timeoutMs": 13000,
+      "stopOnFail": true,
+      "args": [
+        "950"
+      ]
+    },
+    {
+      "id": "capture-ImprovedHunters",
+      "do": "Screenshot",
+      "timeoutMs": 13000,
+      "stopOnFail": false,
+      "args": [
+        "ImprovedHunters"
+      ]
+    },
+    {
+      "id": "find-ImprovedHunters_Serp",
+      "do": "ModSettings.SearchCatalog",
+      "args": [
+        "ImprovedHunters_Serp"
+      ],
+      "timeoutMs": 30000,
+      "stopOnFail": false
+    },
+    {
+      "id": "6-Trail.Selectors",
+      "do": "Trail.Selectors",
+      "timeoutMs": 13000,
+      "stopOnFail": true,
+      "args": [
+        "hidden"
+      ]
+    }
+  ]
+}

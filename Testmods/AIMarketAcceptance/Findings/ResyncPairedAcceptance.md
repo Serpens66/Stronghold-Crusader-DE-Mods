@@ -1,9 +1,8 @@
 # Gemeinsame Resync-Abnahme auf zwei Rechnern
 
-Stand: 23.11.2026. Dies ist ein auszuführender Abnahmeablauf, kein bestandener
-Multiplayertest. Der dokumentierte Client-Logpfad war auch außerhalb der Sandbox
-nicht erreichbar. Ein vorhandener Hostprozess, ein lokaler Komponentenlauf oder
-zwei simulierte Peers ersetzen die folgenden Versuche nicht.
+Stand: 12.12.2026. Dies ist ein auszuführender Abnahmeablauf. Ein vorhandener
+Hostprozess, ein lokaler Komponentenlauf oder zwei simulierte Peers ersetzen die
+folgenden Versuche nicht.
 
 ## Vorbereitung
 
@@ -51,26 +50,28 @@ Kachel-/Gebäude-/Spielerreparatur.
 
 ## Markt- und Abschlussgrenzen
 
-Die bestehende MakeDesync-Ausgabe prüft Lord und einen Vorkommenseintrag. Für die
-folgenden Aussagen ist vor der Zwei-Rechner-Abnahme eine **externe** Testbeobachtung
-zu ergänzen, beispielsweise im vorhandenen AIMarketAcceptance-Testmod. Keine
-zusätzlichen Testszenarien in APIShared oder dem Handelsfix einbauen.
+Die externe MakeDesync-Sonde kopiert die nativen Kaufzellen und privaten
+Gutschriften unmittelbar vor und nach den Markt-Callbacks bei `Started` und
+`Completed`. Die Beobachter laufen beiderseits der Marktregistrierung mit
+Ordnung −100 unter dem Engine-Monitor und führen keine Käufe oder Schreibzugriffe aus.
 
-- Vor und nach dem Markt-Reset bei `Started` sowie vor und nach dem Markt-Reset bei
-  `Completed` die nativen Kaufzellen und privaten Zuordnungen unter dem Engine-Monitor
-  kopieren. Beobachter vor/nach der Marktregistrierung mit Ordnung−100 registrieren;
-  zur zusätzlichen Deposit-Prüfung muss der späte Beobachter auch deren Ordnung0
-  überschreiten. Die Testbeobachter selbst schreiben weder Kaufzellen noch Ledger.
-- Innerhalb **jeder einzelnen Callbackgrenze** müssen die nativen Kaufzellen
-  unverändert bleiben. Nicht den Clientbestand vor der gesamten Reparatur mit dem
-  danach vergleichen: Vanilla darf während der Reparatur Host-Spielerrecords übernehmen.
-- Nach beiden Markt-Resets müssen alle privaten Auftragszuordnungen leer sein. Während
-  der Reparatur bleiben die Marktwriter gesperrt; erst nach erfolgreichem Abschluss
-  sind die technisch verfügbaren, gemeinsam zugelassenen Gates wieder aktiv.
-  Ein Rest4 darf durch den Reset selbst weder auf5 steigen noch auf0 fallen.
-- Nach `Completed` ist die frühere Liefergutschrift absichtlich verworfen. Neue
-  bestätigte native Quellen dürfen anschließend eine neue Zuordnung öffnen. Diesen
-  akzeptierten Neustart nicht als Erhalt der alten Gutschrift bewerten.
+- Je Callbackgrenze müssen beide Logs `pendingUnchanged=True` und
+  `creditsUnchanged=True` ausweisen. Vanilla darf zwischen den beiden Grenzen
+  Spielerrecords vom Host übernehmen. Erst danach wird der vorbereitete Hostbestand
+  vor dem frühen `Completed`-Beobachter veröffentlicht.
+- Bei `Started` sind die Writer anschließend gesperrt. Bei `Completed` werden die
+  zugelassenen Writer wieder aktiv. Rest 4 darf durch die Callbacks weder auf 5
+  steigen noch auf 0 fallen.
+- In der vorbereiteten Partie muss `stage=start` auf beiden Peers mindestens eine
+  passende Teilgutschrift zeigen. Für denselben Reparaturversuch muss `stage=complete`
+  auf beiden Peers `pass=True`, positive `partialBefore`, `partialAfter` und
+  `retainedFromStart` liefern. Die erwarteten `partialSlots` müssen denselben
+  Spieler und dieselbe Ware bezeichnen, berechnet als `Spieler * Goods + Ware`.
+  Der Probe-Eintrag setzt das ursprüngliche Paket 5, nativen Rest 4,
+  Liefergutschrift 1 und Bestand 0 voraus.
+- Nach Freigabe den tatsächlichen Kauf der verbleibenden vier Waren getrennt
+  beobachten. Ein später neu eröffneter Auftrag zählt nicht als Nachweis des
+  fortgesetzten Fünferauftrags.
 - Am frühen Abschlussbeobachter muss die Deposit-Historie bereits übernommen und
   gegen die reparierte Karte gefiltert sein. Der späte Beobachter bestätigt die
   wieder aktivierten Deposit-Writer. Host und Client protokollieren SHA-256 ihrer
@@ -90,6 +91,43 @@ erfüllt keinen der nativen oder Zwei-Rechner-Abnahmepunkte dieses Dokuments.
 | Abbruch/Teilnehmerverlust | In einem separaten Wegwerfversuch den Client während einer nachgewiesenen laufenden Übertragung manuell trennen. Host muss den Teilnehmerwechsel erkennen und darf den nativen Abschluss nicht durch eine synthetische Bestätigung freigeben. Keine erfolgreiche Abschlussmeldung auf dem überlebenden Peer. Dieser Fall ersetzt den Anbieterfehlertest nicht. |
 
 ## Nachweise und Ergebnisentscheidung
+
+Paarlauf 224 vom 13. Dezember 2026 erreichte auf beiden PCs das gleiche
+KI-Profil, die aktive Mission und das synchronisierte Startbudget.
+Der Host bestätigte die Test-Waffenkammer und löste den nativen
+Verbündeten-Transfer über einen Speer aus. Anschließend beobachteten beide Seiten
+einen erfolgreichen nativen Speerkauf vor Freigabe des Vierer-Restkaufs.
+Der Test endete beim Nachweis des Teilauftrags vor der angeforderten
+Reparatur. Kaufmenge, Gold, physischer Speerbestand und die zugeordnete
+Auftragsquelle waren in diesem Lauf noch nicht im Fehlerpfad erfasst.
+Die Testbeobachtung gibt diese Werte beim nächsten vorzeitigen Kauf aus.
+Lauf 225 protokollierte anschließend auf beiden PCs denselben nativen Kauf.
+Die KI hatte bereits 1979 Gold. Der Kauf von vier Speeren für 80 Gold erhöhte
+den Bestand auf fünf. Ein Speer war als Geschenk verbucht. Die Fixture hatte
+noch keine Rekrutierung beobachtet. `0x40597` war direkt vor dem Kauf im
+zugehörigen privaten Tracker gespeichert. Der Lauf endete vor dem Resync.
+Die Testwelt hält das rekrutierungsfähige Budget bis zum Reparaturabschluss
+jetzt auf beiden Peers begrenzt und berücksichtigt dabei auch vorgemerktes
+Gold. Die Testbegrenzung endet mit der Freigabe des Vierer-Kaufs.
+
+In Lauf 226 wurde der geschenkte Speer verbraucht. Auf beiden PCs protokollierte
+die Sonde auf Tick 6616 am Anfang und am Ende derselben echten Reparatur
+denselben Auftragsdatensatz `94:40597:40D62:33:5:4:1:0`. Der Client hatte seinen
+Teilnachweis nach 63 Sekunden erreicht und löste die Einheitenreparatur aus.
+Der Host-Schritt war nach 60 Sekunden abgelaufen. Dadurch fehlte die Freigabe
+für den tatsächlichen Kauf der vier offenen Speere. Der Paarlauf verlangt
+nun den Teilnachweis des Hosts und des Clients vor der Reparatur und lässt
+beiden dafür dasselbe Zeitfenster.
+
+Lauf 227 bestand die vollständige Abnahme des Vierer-Restkaufs. Beide Peers
+bestätigten Einheit 160, dieselbe Quelle und den Stand `5/4/1/0` vor dem
+Start. Auf Tick 6416 blieb der Datensatz `94:40597:40D62:33:5:4:1:0`
+an beiden Reparaturgrenzen gleich. Beide Peers beendeten diese native
+Reparatur mit 20 übereinstimmenden Provider-Records und 0 übertragenen
+Bytes. Nach gemeinsamer Budgetfreigabe bestätigten beide Peers auf Tick
+10754 denselben nativen Kauf von vier Speeren, mit vier verbuchten Waren
+und dem passenden Goldabzug. Dieser Lauf belegt die Fortsetzung eines
+übereinstimmenden Marktauftrags über die native Reparatur hinweg.
 
 Pro Versuch beide BepInEx-Logs und die zugehörigen nativen Reparaturaufnahmen sichern.
 Mindestens `MAKE_DESYNC_READY`, `MAKE_DESYNC_ARMED`, `MAKE_DESYNC_APPLIED`,

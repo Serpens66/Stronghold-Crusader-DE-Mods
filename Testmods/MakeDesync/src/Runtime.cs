@@ -40,6 +40,7 @@ namespace MakeDesync
         }
 
         private readonly ManualLogSource log;
+        private readonly ManualLogSource marketEvidenceLog = BepInEx.Logging.Logger.CreateLogSource("MarketRepairProbe");
         private ModNetworkClient presentation;
         private IMissionLifecycleCapability missions;
         private object engineGate;
@@ -76,7 +77,7 @@ namespace MakeDesync
                 if (!MultiplayerResyncEvents.TryRegister(Plugin.Guid, "observe", RepairStarted, RepairCompleted, out string reason, order: 100) ||
                     !SimulationTickEvents.TryRegister(Plugin.Guid, "apply", OnTick, out reason))
                     throw new InvalidOperationException(reason);
-                MarketRepairProbe.Register(engineGate, () => missions.Current?.Mode.IsRealMultiplayer == true, Info);
+                MarketRepairProbe.Register(engineGate, () => missions.Current?.Mode.IsRealMultiplayer == true, Info, MarketEvidence);
                 inputSubscription = InputR3EventHooks.OnKeyDown.Observable.Subscribe(KeyDown);
                 Info("MAKE_DESYNC_READY keys=Ctrl+Shift+F8/F9/F10/F11");
             }
@@ -270,14 +271,15 @@ namespace MakeDesync
             catch { return "unknown"; } // Diagnostic failure must not fault the world.
         }
 
-        private void Info(string message) => Write(LogLevel.Info, message);
-        private void Error(string message) => Write(LogLevel.Error, message);
+        private void Info(string message) => Write(log, LogLevel.Info, message);
+        private void Error(string message) => Write(log, LogLevel.Error, message);
+        private void MarketEvidence(string message) => Write(marketEvidenceLog, LogLevel.Info, message);
 
-        private void Write(LogLevel level, string message)
+        private void Write(ManualLogSource target, LogLevel level, string message)
         {
             string line = $"[{DateTime.Now:HH:mm:ss.fff}] {message}";
-            if (presentation == null) log.Log(level, line);
-            else presentation.TryPostPresentation(() => log.Log(level, line));
+            if (presentation == null) target.Log(level, line);
+            else presentation.TryPostPresentation(() => target.Log(level, line));
         }
     }
 }

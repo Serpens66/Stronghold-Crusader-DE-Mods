@@ -1,0 +1,27 @@
+{
+  "enabled": true,
+  "quitWhenDone": true,
+  "series": "MP-gate-native-admission",
+  "role": "host",
+  "relay": [{"from":"client","step":"retry-real","checkpoint":"peer-verified"}],
+  "steps": [
+    {"id":"menu","do":"WaitMainMenu","timeoutMs":180000,"stopOnFail":true},
+    {"id":"no-recovery-save","do":"SetModSetting","args":["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings","EnableConnectionRecoverySave","false"],"timeoutMs":30000,"stopOnFail":true},
+    {"id":"host","do":"Mp.Host","args":["DoHostDefault","private"],"timeoutMs":70000,"stopOnFail":true},
+    {"id":"map","do":"Lobby.SelectMap","args":["4spielerkarte.map"],"timeoutMs":30000,"stopOnFail":true},
+    {"id":"members","do":"Mp.WaitMembers","args":["2"],"timeoutMs":300000,"stopOnFail":true},
+    {"id":"arm","do":"GateAdmission.Arm","timeoutMs":30000,"stopOnFail":true},
+    {"id":"ready","do":"Mp.Ready","args":["after-peers"],"timeoutMs":180000,"stopOnFail":true,"allowErrors":true},
+    {"id":"play-denied","do":"GateAdmission.Play","timeoutMs":30000,"stopOnFail":true,"allowErrors":true},
+    {"id":"rejection","do":"GateAdmission.ExpectRejection","timeoutMs":75000,"stopOnFail":true,"allowErrors":true},
+    {"id":"to-menu","do":"QuitToMenu","timeoutMs":30000,"stopOnFail":true},
+    {"id":"retry-host","do":"Mp.Host","args":["DoHostDefault","private"],"timeoutMs":70000,"stopOnFail":true},
+    {"id":"retry-map","do":"Lobby.SelectMap","args":["4spielerkarte.map"],"timeoutMs":30000,"stopOnFail":true},
+    {"id":"retry-members","do":"Mp.WaitMembers","args":["2"],"timeoutMs":300000,"stopOnFail":true},
+    {"id":"retry-ready","do":"Mp.Ready","args":["after-peers"],"timeoutMs":180000,"stopOnFail":true,"allowErrors":true},
+    {"id":"retry-play","do":"Lobby.Play","timeoutMs":240000,"stopOnFail":true},
+    {"id":"retry-real","do":"Mp.ExpectRealMultiplayer","timeoutMs":30000,"stopOnFail":true},
+    {"id":"peer-verified","do":"Paired.WaitCheckpoint","args":["peer-verified"],"timeoutMs":50000,"stopOnFail":true},
+    {"id":"leave","do":"QuitToMenu","timeoutMs":50000,"stopOnFail":true}
+  ]
+}

@@ -48,6 +48,10 @@ namespace Pathfinding.UnitCommands
                     "Cursor region rejection reuse unavailable; full native probes retained: " + exception);
             }
         }
+        // A foreign transform can depend on live state omitted from the native region key.
+        private bool CanUseVanillaRegionRejection()
+            => !APIShared.Pathfinding.PclReachabilityBroker.HasRegisteredForeignUnrestrictedTransform(PathfindingPlugin.PluginGuid);
+
         private CursorRejectScope BeginCursorRejectBatch(bool enabled, int selectionCount = 0)
         {
             var scope = new CursorRejectScope { Parent = cursorRejectBatch, Pool = cursorRejectPool };
@@ -55,7 +59,7 @@ namespace Pathfinding.UnitCommands
             try
             {
                 if (enabled && cursorRejectContractReady && (cursorGroundContractReady ||
-                    (regionPairReachabilityDetour != null && originalRegionPairReachability != null)))
+                    (SharedRegionPairObservationReady && CanUseVanillaRegionRejection())))
                     scope.Value = cursorRejectPool.Rent(this, mapEpoch, CaptureCurrentGameTick(), placementRevision, cursorDiplomacy);
                 if (scope.Value != null) scope.Value.SelectionCount = selectionCount;
             }
@@ -74,8 +78,10 @@ namespace Pathfinding.UnitCommands
         }
         private bool CursorOrdinaryProbeContext(GameUnit* unit, int x, int y, int tick)
         {
+            // Assassin mode can bypass the ordinary region gate and its ground search.
+            // A companion's negative result does not apply to a climbing probe.
             if (!cursorRejectContractReady || disposed || nativeManualProbe || nativeProbeBatchDepth <= 0 ||
-                !CursorRejectContextMatches(cursorRejectBatch, tick) || !APIShared.UnitAccess.IsReallyAlive(unit) ||
+                !CursorRejectContextMatches(cursorRejectBatch, tick) || !APIShared.UnitAccess.IsReallyAlive(unit) || CanUseAssassinClimb(unit) ||
                 (uint)x >= MapWidth || (uint)y >= MapWidth ||
                 (uint)unit->r_CurrentTilePositionX >= MapWidth || (uint)unit->r_CurrentTilePositionY >= MapWidth ||
                 !IsValidTileId(unchecked((int)unit->r_CurrentPositionTileId)) ||
@@ -83,21 +89,30 @@ namespace Pathfinding.UnitCommands
                 (unit->r_CurrentTilePositionX == x && unit->r_CurrentTilePositionY == y)) return false;
             return true;
         }
-        private bool TryGetCursorRejectKey(GameUnit* unit, int x, int y, int tick, out CursorRegionRejectKey key)
+        private bool TryGetCursorRejectKey(GameUnit* unit, int x, int y, int tick, out CursorRegionRejectKey key,
+            int movementStart = -1)
         {
             key = default;
-            if (!CursorOrdinaryProbeContext(unit, x, y, tick) || regionPairReachabilityDetour == null || originalRegionPairReachability == null) return false;
-            int start = GameTileManagerAPI.Instance.GetTileId(unit->r_CurrentTilePositionX, unit->r_CurrentTilePositionY);
+            if (!SharedRegionPairObservationReady || !CanUseVanillaRegionRejection() ||
+                !CursorOrdinaryProbeContext(unit, x, y, tick)) return false;
+            int start = movementStart >= 0 ? movementStart :
+                GameTileManagerAPI.Instance.GetTileId(unit->r_CurrentTilePositionX, unit->r_CurrentTilePositionY);
             int target = GameTileManagerAPI.Instance.GetTileId(x, y);
-            if (!IsValidTileId(start) || !IsValidTileId(target)) return false;
+            if (!IsValidTileId(start) || !IsValidTileId(target) || IsCompletedMoatTile(start)) return false;
             int sourcePcl = unchecked((short)pathRegionGrid[start]), targetPcl = unchecked((short)pathRegionGrid[target]);
             if (sourcePcl == targetPcl) return false;
             key = new CursorRegionRejectKey(unchecked((short)unit->r_ControllableForPlayerId), sourcePcl, targetPcl,
                 unchecked((short)unit->r_PathConnectionMode));
             return true;
         }
-        private bool ProbeCursorWithRegionReject(int id, GameUnit* unit, int x, int y, int tick)
+        private bool ProbeCursorWithRegionReject(int id, GameUnit* unit, int x, int y, int tick) =>
+            ProbeCursorWithRegionReject(id, unit, x, y, tick, -1, out _);
+
+        private bool ProbeCursorWithRegionReject(int id, GameUnit* unit, int x, int y, int tick,
+            int movementStart, out bool usedLadder)
         {
+            usedLadder = false;
+            bool fromMovementStart = movementStart >= 0;
             CursorRegionRejectPool.Batch batch = cursorRejectBatch;
             bool eligible = false;
             bool groundEligible = false;
@@ -105,9 +120,10 @@ namespace Pathfinding.UnitCommands
             CursorRegionRejectKey key = default;
             try
             {
-                if (TryRejectCursorNativeTarget(unit, x, y)) return false;
-                eligible = TryGetCursorRejectKey(unit, x, y, tick, out key);
-                groundEligible = TryGetCursorGroundInputs(unit, x, y, tick, out ground);
+                // The ground proof helpers read Current. A member rule probe can start at Next2.
+                if (!fromMovementStart && TryRejectCursorNativeTarget(unit, x, y)) return false;
+                eligible = TryGetCursorRejectKey(unit, x, y, tick, out key, movementStart);
+                groundEligible = !fromMovementStart && TryGetCursorGroundInputs(unit, x, y, tick, out ground);
             }
             catch (Exception) { if (batch != null) batch.Disabled = true; eligible = groundEligible = false; }
             if (eligible && batch.Rejections.ContainsKey(key)) { return false; }
@@ -118,7 +134,7 @@ namespace Pathfinding.UnitCommands
             cursorRejectObservation = eligible ? new CursorRejectObservation { Batch = batch, Key = key } : default;
             cursorGroundObservation = groundEligible ? ground : default;
             bool completed = false, reachable = false;
-            try { reachable = ProbeNativeManualPath(id, x, y); completed = true; return reachable; }
+            try { reachable = ProbeNativeManualPath(id, x, y, out usedLadder, fromMovementStart); completed = true; return reachable; }
             finally
             {
                 CursorRejectObservation observed = cursorRejectObservation;

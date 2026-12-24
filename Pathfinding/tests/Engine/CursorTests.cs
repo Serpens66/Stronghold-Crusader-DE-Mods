@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.IO;
 using Iced.Intel;
+using APIShared.Pathfinding;
 
 namespace EngineHarness
 {
@@ -50,7 +51,6 @@ namespace EngineHarness
                 var adapter=new Assembler(64); EmitSelectionCallAdapter(adapter,instructions.ToArray(),0x123456789ABCDEF0,sites[site]);
                 using var buffer=new MemoryStream(); adapter.Assemble(new StreamCodeWriter(buffer),stub);
                 var emittedBytes=buffer.ToArray();
-                File.WriteAllBytes(Path.Combine(root,"_inspect","MoatMove",$"se26-selection-{sites[site]:X}.bin"),emittedBytes);
                 var outputDecoder=Decoder.Create(64,new ByteArrayCodeReader(emittedBytes)); outputDecoder.IP=stub;
                 var emittedInstructions=new List<Instruction>();
                 while(outputDecoder.IP<stub+(uint)emittedBytes.Length) { outputDecoder.Decode(out var i); Check(i.Code!=Code.INVALID,"selection adapter decode"); emittedInstructions.Add(i); }
@@ -74,6 +74,263 @@ namespace EngineHarness
                 }
             }
             Console.WriteLine("PASS: six actual SE selection adapters assembled; live call, branches and RIP addresses preserved.");
+            RunManualActionMachineContract(library, stub);
+        }
+
+        private static void RunManualActionMachineContract(ulong library, ulong stub)
+        {
+            const ulong callback = 0x123456789ABCDEF0;
+            ulong skipMember = library + 0x120344;
+            ulong ground = library + 0x8EF81;
+            Instruction[] roof = DecodeCommands(0x8E207, "80BC24E8000000004C63F00F859D000000",
+                (asm, original) => EmitFortificationChoice(asm, original, callback, ground));
+            Check(roof.Any(i => i.IsJmpShortOrNear && i.NearBranchTarget == ground) &&
+                roof.Any(i => i.IsJccShortOrNear && i.NearBranchTarget == library + 0x8E2B5) &&
+                roof.Any(i => i.Mnemonic == Mnemonic.Mov && i.Op0Register == Register.EDX && i.Op1Register == Register.EAX),
+                "roof priority preserves both the native object route and the native ground route");
+
+            // BEF-07 wall crest (0x8E8A8): the accepted member jumps to 0x8EF78 (Vanilla's successful mode-0
+            // query continuation); otherwise the representative type gate runs unchanged (JA 0x8E8C7, resume 0x8E8B7).
+            ulong wallMove = library + 0x8EF78;
+            Instruction[] wallGate = DecodeCommands(0x8E8A8, "4A0FBF8426E60600006683F83B7710",
+                (asm, original) => EmitWallMoveChoice(asm, original, callback, wallMove));
+            Check(wallGate.Any(i => i.IsJmpShortOrNear && i.NearBranchTarget == wallMove) &&
+                wallGate.Any(i => i.IsJccShortOrNear && i.NearBranchTarget == library + 0x8E8C7) &&
+                wallGate.Any(i => i.Mnemonic == Mnemonic.Movsx && i.Op0Register == Register.RAX && i.MemoryBase == Register.RSI &&
+                    i.MemoryIndex == Register.R12 && i.MemoryDisplacement64 == 0x6E6) &&
+                wallGate.Any(i => i.Mnemonic == Mnemonic.Cmp && i.Op0Register == Register.AX && i.Immediate16 == 0x3B) &&
+                wallGate.Any(i => i.Mnemonic == Mnemonic.Movzx && i.Op0Register == Register.ECX && i.Op1Register == Register.CL) &&
+                wallGate.Any(i => i.Mnemonic == Mnemonic.Movzx && i.Op0Register == Register.EDX && i.Op1Register == Register.DL) &&
+                wallGate.Any(i => i.Mnemonic == Mnemonic.Mov && i.Op0Register == Register.R8D && i.Op1Register == Register.R14D) &&
+                wallGate.Any(i => i.Mnemonic == Mnemonic.Pushfq) && wallGate.Any(i => i.Mnemonic == Mnemonic.Popfq),
+                "wall priority passes overTopHalf, Ctrl and the representative and keeps both native continuations");
+            // Vanilla's wall gate for a single-unit selection (0x8E82E..0x8E8CD): ladder-capable types (0x32BDB0)
+            // unless Ctrl off the upper half; other types only outside the mask with Ctrl up over the upper half.
+            for (int type = 0; type < 0x60; type++)
+                foreach (bool ladder in new[] { false, true })
+                    foreach (bool top in new[] { false, true })
+                        foreach (bool ctrl in new[] { false, true })
+                        {
+                            bool masked = type == 0x1C || type == 0x27 || type == 0x28 || type == 0x3A || type == 0x3B;
+                            bool expected = ladder ? top || !ctrl : top && !ctrl && !masked;
+                            Check(PassesWallTypeGateAlone(type, ladder, top, ctrl) == expected, "wall type gate as a single unit");
+                        }
+
+            // GRP-01 deferred move (+0x748): loop 1 saves the dword before the native clear; only a member skip
+            // of the mod writes it back, from the member's own slot into its own row.
+            const ulong saves = 0x1122334455667700;
+            Instruction[] buildingSave = DecodeCommands(0x11FCC9, "89B41F480700000FBF841FE6060000",
+                (asm, original) => EmitAttackDeferredMoveSave(asm, original, saves, AssemblerRegisters.rdi, AssemblerRegisters.r8));
+            CheckDeferredMoveSave(buildingSave, Register.RDI, Register.R8, Register.EAX, "building loop 1");
+            Instruction[] wallSave = DecodeCommands(0x1203FF, "89B419480700004C8D1DF3FBEDFF",
+                (asm, original) => EmitAttackDeferredMoveSave(asm, original, saves, AssemblerRegisters.rcx, AssemblerRegisters.rbp));
+            CheckDeferredMoveSave(wallSave, Register.RCX, Register.RBP, Register.R11, "wall loop 1");
+            Check(wallSave.Last().Mnemonic == Mnemonic.Lea && wallSave.Last().IsIPRelativeMemoryOperand &&
+                wallSave.Last().IPRelativeMemoryAddress == library,
+                "the wall save adapter replays the RIP-relative image-base LEA unchanged");
+
+            Instruction[] choice = DecodeCommands(0x1201F4, "49636FFC85ED0F8444010000490FBF9468A4E2AA03",
+                (asm, original) => EmitManualBuildingAttackChoice(asm, original, callback, skipMember, saves));
+            Check(choice.Any(i => i.IsJmpShortOrNear && i.NearBranchTarget == skipMember) &&
+                choice.Any(i => i.IsJccShortOrNear && i.NearBranchTarget == skipMember) &&
+                choice.Any(i => i.Mnemonic == Mnemonic.Lea && i.Op0Register == Register.R15 &&
+                    i.MemoryBase == Register.RSP && i.MemoryDisplacement64 == 0x144),
+                "building dispatch preserves native rejection and publishes an accepted pair on the current stack");
+            Check(CountDeferredMoveRestores(choice, Register.R12) == 1,
+                "only the excluded building member (callback -1) gets its deferred move back before the next member");
+
+            Instruction[] mode = DecodeCommands(0x12027E, "E89D75FFFF85C0B8010000007408",
+                (asm, original) => EmitManualBuildingAttackMode(asm, original));
+            Check(mode.Any(i => i.Code == Code.Call_rel32_64 && i.NearBranchTarget == library + 0x117820) &&
+                mode.Any(i => i.IsJccShortOrNear && i.NearBranchTarget == library + 0x120294),
+                "ordinary building dispatch keeps the native climb mode call and both native continuations");
+
+            Instruction[] next = DecodeCommands(0x120344, "488BAC24D0000000488B442440448B642448",
+                (asm, original) => EmitManualBuildingAttackNextMember(asm, original));
+            Check(next.Any(i => i.Mnemonic == Mnemonic.Lea && i.Op0Register == Register.RAX &&
+                    i.MemoryBase == Register.RSP && i.MemoryDisplacement64 == 0x88) &&
+                next.Any(i => i.Mnemonic == Mnemonic.Mov && i.Op0Register == Register.R15 && i.MemoryBase == Register.RAX),
+                "only the synthesized pair continuation restores the saved native iterator");
+
+            // G14: the Attack Here gate passes RSI/RBP, lowers only via Vanilla's distance-fail continuation
+            // and otherwise replays 18DCD0, the siege branch to 8E0D7 and the damageability type load.
+            ulong hudReject = library + 0x8E130;
+            Instruction[] hud = DecodeCommands(0x8E0B1, "498BC9E817FC0F0085C0751A480FBF843E2E010000",
+                (asm, original) => EmitHudBuildingAttackCursor(asm, original, callback, hudReject));
+            Check(hud.Any(i => i.IsJmpShortOrNear && i.NearBranchTarget == hudReject) &&
+                hud.Any(i => i.Code == Code.Call_rel32_64 && i.NearBranchTarget == library + 0x18DCD0) &&
+                hud.Any(i => i.IsJccShortOrNear && i.NearBranchTarget == library + 0x8E0D7) &&
+                hud.Any(i => i.Mnemonic == Mnemonic.Mov && i.Op0Register == Register.RCX && i.Op1Register == Register.RSI) &&
+                hud.Any(i => i.Mnemonic == Mnemonic.Mov && i.Op0Register == Register.RDX && i.Op1Register == Register.RBP) &&
+                hud.Any(i => i.Mnemonic == Mnemonic.Movsx && i.Op0Register == Register.RAX &&
+                    i.MemoryBase == Register.RSI && i.MemoryIndex == Register.RDI && i.MemoryDisplacement64 == 0x12E),
+                "Attack Here building gate keeps the native siege, damageability and distance-fail continuations");
+            // 11E960 command 36 member roles (FBCB9319 tables 121FD0, 12202C, 122060).
+            Check(ClassifyHudBuildingAttackMember(eChimps.CHIMP_TYPE_ARCHER, eStructs.STRUCT_TOWER3, false) == HudBuildingAttackRole.Direct &&
+                ClassifyHudBuildingAttackMember(eChimps.CHIMP_TYPE_ARCHER, eStructs.STRUCT_GATE_WOOD, false) == HudBuildingAttackRole.Direct &&
+                ClassifyHudBuildingAttackMember(eChimps.CHIMP_TYPE_XBOWMAN, eStructs.STRUCT_GATEHOUSE, false) == HudBuildingAttackRole.Approach &&
+                ClassifyHudBuildingAttackMember(eChimps.CHIMP_TYPE_ARAB_HORSEMAN, eStructs.STRUCT_TOWER, false) == HudBuildingAttackRole.Approach &&
+                ClassifyHudBuildingAttackMember(eChimps.CHIMP_TYPE_MANGONEL, eStructs.STRUCT_GATEHOUSE, false) == HudBuildingAttackRole.Direct &&
+                ClassifyHudBuildingAttackMember(eChimps.CHIMP_TYPE_BATTERING_RAM, eStructs.STRUCT_TOWER1, false) == HudBuildingAttackRole.Native &&
+                ClassifyHudBuildingAttackMember(eChimps.CHIMP_TYPE_MACEMAN, eStructs.STRUCT_TOWER1, true) == HudBuildingAttackRole.Approach &&
+                ClassifyHudBuildingAttackMember(eChimps.CHIMP_TYPE_ENGINEER, eStructs.STRUCT_TOWER1, false) == HudBuildingAttackRole.None,
+                "Attack Here member roles follow the native command-36 dispatch tables");
+            Console.WriteLine("PASS: fortification and building-command adapters preserve native branch and stack contracts.");
+
+            ulong skipAttackFilter = library + 0x11ED82, skipAttackChoice = library + 0x11F11D;
+            Instruction[] unitFilter = DecodeCommands(0x11EBE6, "6683BC1FF6080000010F848D010000",
+                (asm, original) => EmitManualUnitAttackFilter(asm, original, callback, skipAttackFilter));
+            Check(unitFilter.Any(i => i.IsJmpShortOrNear && i.NearBranchTarget == skipAttackFilter) &&
+                unitFilter.Any(i => i.IsJccShortOrNear && i.NearBranchTarget == skipAttackFilter) &&
+                unitFilter.Any(i => i.Mnemonic == Mnemonic.Cmp && i.MemoryBase == Register.RDI && i.MemoryDisplacement64 == 0x8F6),
+                "the excluded UnitAttack member bypasses the native stores before either healer classifier; other cases replay the eligibility test");
+            Instruction[] unitChoice = DecodeCommands(0x11EF87,
+                "49636FFC85ED0F848A010000490FBF946BA4E2AA034969FA90040000488D0C52899424D0000000412BAC8B2CFF02044139377426",
+                (asm, original) => EmitManualUnitAttackChoice(asm, original, callback, skipAttackChoice));
+            Check(unitChoice.Any(i => i.IsJmpShortOrNear && i.NearBranchTarget == skipAttackChoice) &&
+                unitChoice.Any(i => i.IsJccShortOrNear && i.NearBranchTarget == library + 0x11EFE1) &&
+                unitChoice.Count(i => i.Mnemonic == Mnemonic.Sub && i.Op0Register == Register.EBP) == 2,
+                "exact UnitAttack replacement and native path share coordinate conversion, with native score preserved when unclaimed");
+            Check(unitChoice.Any(i => i.Mnemonic == Mnemonic.Mov && i.Op0Register == Register.R8 &&
+                    i.Op1Register == Register.R15) &&
+                unitChoice.Any(i => i.Mnemonic == Mnemonic.Mov && i.Op0Register == Register.R9D &&
+                    i.Op1Register == Register.R14D) &&
+                unitChoice.Any(i => i.Mnemonic == Mnemonic.Mov && i.Op0Register == Register.EAX &&
+                    i.MemoryBase == Register.RSP && i.MemoryDisplacement64 == 0x1C0) &&
+                unitChoice.Any(i => i.Mnemonic == Mnemonic.Mov && i.MemoryBase == Register.RSP &&
+                    i.MemoryDisplacement64 == 0x148 && i.Op1Register == Register.R15),
+                "moving UnitAttack evaluates the live candidate and saves the cursor when supplementing");
+            Instruction[] unitNext = DecodeCommands(0x11F11D, "488B442440420FBF44205C443BC8",
+                (asm, original) => EmitManualUnitAttackNextMember(asm, original));
+            Check(unitNext.Any(i => i.Mnemonic == Mnemonic.Cmp && i.MemoryBase == Register.RSP &&
+                    i.MemoryDisplacement64 == 0x44) &&
+                unitNext.Any(i => i.Mnemonic == Mnemonic.Mov && i.Op0Register == Register.R15 &&
+                    i.MemoryBase == Register.RSP && i.MemoryDisplacement64 == 0x78) &&
+                unitNext.Last().Mnemonic == Mnemonic.Cmp && unitNext.Last().Op0Register == Register.R9D,
+                "after either native iterator behavior only the moving supplement restores the cursor before the original loop test");
+            Instruction[] unitMode = DecodeCommands(0x11F052, "E8C987FFFF85C0B8010000007408",
+                (asm, original) => EmitManualUnitAttackMode(asm, original, callback));
+            Check(unitMode.Any(i => i.Code == Code.Call_rel32_64 && i.NearBranchTarget == library + 0x117820) &&
+                unitMode.Any(i => i.IsJccShortOrNear && i.NearBranchTarget == library + 0x11F068),
+                "UnitAttack mode preserves the native group query on unclaimed commands");
+            Console.WriteLine("PASS: mixed UnitAttack filter, score-1 position conversion and mode selection assembled from production.");
+
+            Instruction[] wallCandidates = DecodeCommands(0x1206E4, "3935BE82FA050F8430140000488B442440",
+                (asm, original) => EmitManualWallAttackCandidates(asm, original, callback));
+            Check(wallCandidates.Any(i => i.Mnemonic == Mnemonic.Mov && i.Op0Register == Register.R8D && i.Op1Register == Register.R14D) &&
+                wallCandidates.Any(i => i.Mnemonic == Mnemonic.Mov && i.MemoryBase == Register.RSP && i.MemoryDisplacement64 == 0x12C &&
+                    i.Op1Register == Register.EAX) &&
+                wallCandidates.Any(i => i.IsIPRelativeMemoryOperand && i.IPRelativeMemoryAddress == library + 0x60C89A8) &&
+                wallCandidates.Any(i => i.IsJccShortOrNear && i.NearBranchTarget == library + 0x121B20),
+                "the wall adapter passes the original tile, preserves the first native pair gate and binds its decision to the stack frame");
+            ulong skipWall = library + 0x120BC6;
+            Instruction[] wall = DecodeCommands(0x120AAE, "4D6347FC4585C00F840B0100004B0FBF9442A4E2AA03",
+                (asm, original) => EmitManualWallAttackChoice(asm, original, callback, skipWall, saves));
+            int emptyEntry = Array.FindIndex(wall, i => i.Mnemonic == Mnemonic.Cmp && i.MemoryBase == Register.R15 &&
+                i.MemoryDisplacement64 == unchecked((ulong)-4L) && i.GetImmediate(1) == 0);
+            Check(wall.Any(i => i.Mnemonic == Mnemonic.Cmp && i.MemoryBase == Register.RSP && i.MemoryDisplacement64 == 0x5C) &&
+                wall.Any(i => i.Mnemonic == Mnemonic.Cmp && i.MemoryBase == Register.R15 && i.Op1Register == Register.R14D) &&
+                emptyEntry >= 0 && wall[emptyEntry + 1].IsJccShortOrNear && wall[emptyEntry + 1].NearBranchTarget == skipWall &&
+                wall.Count(i => i.IsJccShortOrNear && i.NearBranchTarget == skipWall) == 2,
+                "both a mismatched exact tile and a missing native approach bypass melee publication; an empty entry stays Vanilla's skip");
+            Check(CountDeferredMoveRestores(wall, Register.R13) == 2,
+                "a rejected wall member and a pair of another wall tile both return the member's deferred move");
+            Check(wall.Any(i => i.Mnemonic == Mnemonic.Lea && i.Op0Register == Register.R15 &&
+                    i.MemoryBase == Register.RSP && i.MemoryDisplacement64 == 0x154),
+                "the approved wet member receives its own exact pair in the current stack frame");
+            Instruction[] nextWall = DecodeCommands(0x120BC6, "488BAC24D0000000488B442440448BAC24E8000000",
+                (asm, original) => EmitWetWallAttackNextMember(asm, original));
+            Check(nextWall.Any(i => i.Mnemonic == Mnemonic.Lea && i.Op0Register == Register.RAX &&
+                    i.MemoryBase == Register.RSP && i.MemoryDisplacement64 == 0x90) &&
+                nextWall.Any(i => i.Mnemonic == Mnemonic.Mov && i.Op0Register == Register.R15 && i.MemoryBase == Register.RAX),
+                "the wet pair preserves the native candidate stream for the next member");
+            RunWallAttackCandidateContract();
+
+            Instruction[] DecodeCommands(int site, string bytes, Action<Assembler, Instruction[]> emit)
+            {
+                var original = Decode(Decoder.Create(64, new ByteArrayCodeReader(Convert.FromHexString(bytes))),
+                    library + (uint)site, bytes.Length / 2);
+                var assembler = new Assembler(64);
+                emit(assembler, original);
+                using var buffer = new MemoryStream();
+                assembler.Assemble(new StreamCodeWriter(buffer), stub);
+                byte[] encoded = buffer.ToArray();
+                return Decode(Decoder.Create(64, new ByteArrayCodeReader(encoded)), stub, encoded.Length);
+            }
+
+            static Instruction[] Decode(Decoder decoder, ulong start, int length)
+            {
+                decoder.IP = start;
+                var instructions = new List<Instruction>();
+                while (decoder.IP < start + (uint)length)
+                {
+                    decoder.Decode(out Instruction instruction);
+                    Check(instruction.Code != Code.INVALID, "manual command adapter contains only valid instructions");
+                    instructions.Add(instruction);
+                }
+                return instructions.ToArray();
+            }
+
+            // Bounded slot write from the row's +0x748 dword, then the replayed native clear and its successor.
+            static void CheckDeferredMoveSave(Instruction[] code, Register row, Register unit, Register lastTarget, string site)
+            {
+                int bound = Array.FindIndex(code, i => i.Mnemonic == Mnemonic.Cmp && i.Op0Register == unit &&
+                    i.GetImmediate(1) == MaximumUnitCount);
+                int load = Array.FindIndex(code, i => i.Mnemonic == Mnemonic.Mov && i.Op0Register == Register.EAX &&
+                    i.Op1Kind == OpKind.Memory && i.MemoryBase == row && i.MemoryIndex == Register.RBX && i.MemoryDisplacement64 == 0x748);
+                int store = Array.FindIndex(code, i => i.Mnemonic == Mnemonic.Mov && i.Op0Kind == OpKind.Memory &&
+                    i.MemoryBase == Register.RDX && i.MemoryIndex == unit && i.MemoryIndexScale == 4 && i.Op1Register == Register.EAX);
+                int clear = Array.FindIndex(code, i => i.Mnemonic == Mnemonic.Mov && i.Op0Kind == OpKind.Memory &&
+                    i.MemoryBase == row && i.MemoryIndex == Register.RBX && i.MemoryDisplacement64 == 0x748 && i.Op1Register == Register.ESI);
+                Check(bound == 0 && code[1].IsJccShortOrNear && code[1].NearBranchTarget == code[clear].IP &&
+                    code.Any(i => i.Code == Code.Mov_r64_imm64 && i.Op0Register == Register.RDX && i.Immediate64 == saves) &&
+                    bound < load && load < store && store < clear && clear == code.Length - 2 && code.Last().Op0Register == lastTarget,
+                    site + " saves the deferred move of an in-range member before replaying the native clear unchanged");
+            }
+
+            static int CountDeferredMoveRestores(Instruction[] code, Register unit)
+            {
+                int count = 0;
+                for (int k = 5; k + 1 < code.Length; k++)
+                {
+                    Instruction write = code[k];
+                    if (write.Mnemonic != Mnemonic.Mov || write.Op0Kind != OpKind.Memory || write.MemoryBase != Register.RBP ||
+                        write.MemoryIndex != Register.RBX || write.MemoryDisplacement64 != 0x748 || write.Op1Register != Register.EAX) continue;
+                    Check(code[k - 5].Mnemonic == Mnemonic.Cmp && code[k - 5].Op0Register == unit && code[k - 5].GetImmediate(1) == MaximumUnitCount &&
+                        code[k - 4].IsJccShortOrNear && code[k - 4].NearBranchTarget == code[k + 1].IP &&
+                        code[k - 3].Code == Code.Mov_r64_imm64 && code[k - 3].Op0Register == Register.RAX && code[k - 3].Immediate64 == saves &&
+                        code[k - 2].Op0Register == Register.EAX && code[k - 2].MemoryBase == Register.RAX && code[k - 2].MemoryIndex == unit &&
+                        code[k - 2].MemoryIndexScale == 4 &&
+                        code[k - 1].Mnemonic == Mnemonic.Imul && code[k - 1].Op0Register == Register.RBP && code[k - 1].Op1Register == unit &&
+                        code[k - 1].GetImmediate(2) == 0x490 &&
+                        code[k + 1].IsJmpShortOrNear,
+                        "the deferred-move restore reads the member's own slot, writes its own row and then leaves for the next member");
+                    count++;
+                }
+                return count;
+            }
+        }
+
+        private static void RunWallAttackCandidateContract()
+        {
+            byte[] buffer = new byte[PathManagerFloodResultTileOffset + VanillaAttackFloodResultCapacity * PathManagerFloodResultStride];
+            fixed (byte* manager = buffer)
+            {
+                const int target = 80118;
+                WriteBuildingApproachCandidate(manager, 0, new BuildingApproachCandidate(80114, 80113, 1));
+                WriteBuildingApproachCandidate(manager, 1, new BuildingApproachCandidate(80684, 80685, 2));
+                WriteBuildingApproachCandidate(manager, 2, new BuildingApproachCandidate(80117, target, 4));
+                WriteBuildingApproachCandidate(manager, 3, new BuildingApproachCandidate(80686, target, 6));
+                byte[] original = (byte[])buffer.Clone();
+                KeepExactWallAttackCandidates(manager, target - 3);
+                Check(buffer.SequenceEqual(original), "no exact candidate preserves the native first pair for special units");
+                KeepExactWallAttackCandidates(manager, target);
+                BuildingApproachCandidate[] kept = CaptureBuildingApproachCandidates((IntPtr)manager);
+                Check(kept.Length == 2 && kept[0].ApproachTileId == 80117 && kept[0].FootprintTileId == target && kept[0].Score == 4 &&
+                    kept[1].ApproachTileId == 80686 && kept[1].FootprintTileId == target && kept[1].Score == 6,
+                    "two native accepted exact contacts preserve order and scores and cannot spill into a neighbour");
+            }
+            Console.WriteLine("PASS: manual wall-attack adapters preserve exact target identity and special native branches.");
         }
 
         private void FillSelectionTests()
@@ -236,8 +493,13 @@ namespace EngineHarness
                 for(int x=16;x<=18;x++) pathRegionGrid[1000+x]=3;
                 (*(int*)((byte*)nativePathManager+0x74))++; TileChanged(1015);
                 Check(Hover()==1,"two friendly moat crossings remain reachable");
+                units[1001]=new GameUnit { r_GlobalId=9001,r_AliveState=AliveState.IsAlive,r_ControllableForPlayerId=1,r_CurrentTilePositionX=17,r_CurrentTilePositionY=10 };
+                cursor->r_HoverOverUnitId=1001;
+                GameTileManagerAPI.Instance.Occupants[1017]=1001;
+                Check(Hover()==1,"friendly occupied ground across a friendly moat remains reachable");
                 enemyTiles.Add(1015); TileChanged(1015);
                 Check(Hover()==0,"enemy moat blocks full cursor chain");
+                cursor->r_HoverOverUnitId=0; GameTileManagerAPI.Instance.Occupants.Clear();
                 enemyTiles.Remove(1015); tileFlags[1015]=0x8000;
                 for(int x=16;x<=18;x++) pathRegionGrid[1000+x]=2;
                 (*(int*)((byte*)nativePathManager+0x74))++; TileChanged(1015);
@@ -252,8 +514,14 @@ namespace EngineHarness
                     Check(Hover()==1,"friendly structure sprite hover does not become an attack or veto movement reachability");
                     cursor->r_HoverOverUnitId=0; GameTileManagerAPI.Instance.Occupants.Clear();
                     Check(!ProbeCursorConnectivity(1,1017,1010,out var reverse) && !reverse.RouteFound && reverse.AttackProbeEvaluated,"incoming structure endpoint invents no reverse edge");
+                    // G16 (user decision 11.12.2026): dry edges follow DA590/DCE60, the native direction
+                    // byte alone; DAFD0's height correction applies to moat edges only. A height step
+                    // with the native incoming bit is walkable, without it the endpoint stays blocked.
                     nativeHeightLayer[1017]=100; TileChanged(1017);
-                    Check(Hover()==0,"inaccessible structure height remains blocked");
+                    Check(Hover()==1,"dry structure step follows the native direction byte, not the moat-mode height");
+                    nativeMovementMasks[1016]=0x40; TileChanged(1016);
+                    Check(Hover()==0,"dry structure step without the native direction bit remains blocked");
+                    nativeMovementMasks[1016]=0x44; TileChanged(1016);
                     nativeHeightLayer[1017]=0; TileChanged(1017);
                 }
                 GameBuilding* gate=(GameBuilding*)NativeMemory.AllocZeroed((nuint)sizeof(GameBuilding));
@@ -302,6 +570,31 @@ namespace EngineHarness
                         "SE positive/nonzero result is unchanged, including full-width value");
                 }
                 Check(ObserveCursorTilePairFallbackSelection(IntPtr.Zero,0,0x8F325,1,-1)==0,"invalid selection does not gain access");
+                // Non-digger ladder climbers (Fixes-Mod Portable Shield) without the member rule: only the slotless
+                // ladder ground witness may lift a Vanilla rejection; without its witness E2CA0 stays native.
+                {
+                    bool savedManualLadder=manualCommandsEnabled;
+                    try
+                    {
+                        manualCommandsEnabled=false; nativeSelectionResult=0; EngineInterface.Selection=new[]{2,0};
+                        ladderGroundOnlyWitness=_=>false; int queries=ladderGroundOnlyQueries;
+                        Check(ObserveCursorTilePairFallbackSelection((IntPtr)nativeUnitManager,0,0x8F325,1,-1)==0 &&
+                            pendingAttackCursorPair==null && ladderGroundOnlyQueries==queries+1,
+                            "a non-digger selection without a ladder route keeps the Vanilla rejection and an unbound E2CA0");
+                        ladderGroundOnlyWitness=_=>true;
+                        Check(ObserveCursorTilePairFallbackSelection((IntPtr)nativeUnitManager,0,0x8F325,1,-1)==1 &&
+                            pendingAttackCursorPair?.LadderGroundOnly==true && pendingAttackCursorPair.HasCompletedGroupWitness,
+                            "a non-digger ladder route offers Move through the ladder ground witness alone");
+                        queries=ladderGroundOnlyQueries;
+                        EngineInterface.Selection=new[]{2,0,1,0};
+                        ObserveCursorTilePairFallbackSelection((IntPtr)nativeUnitManager,0,0x8F325,1,-1);
+                        manualCommandsEnabled=true; EngineInterface.Selection=new[]{2,0};
+                        ObserveCursorTilePairFallbackSelection((IntPtr)nativeUnitManager,0,0x8F325,1,-1);
+                        Check(ladderGroundOnlyQueries==queries,"a digger selection or the member rule keeps its own witness");
+                    }
+                    finally { manualCommandsEnabled=savedManualLadder; ladderGroundOnlyWitness=null; pendingAttackCursorPair=null; EngineInterface.Selection=new[]{2,0}; }
+                }
+                VerifyKeepMoveCursor(cursor, units);
             }
             finally
             {
@@ -310,6 +603,159 @@ namespace EngineHarness
                 cursorTargetX=cursorTargetY=null; pendingAttackCursorPair=null;
                 originalCursorTilePairReachability=savedPair;
                 NativeMemory.Free(coordinates); NativeMemory.Free(cursor);
+            }
+        }
+
+        private void VerifyKeepMoveCursor(GameCursorManager* cursor, GameUnit* units)
+        {
+            const int roof = 1018, doorway = 1017, start = 1010;
+            var buildings = GameBuildingManagerAPI.Instance;
+            var tiles = GameTileManagerAPI.Instance;
+            var players = GamePlayerManagerAPI.Instance;
+            GameBuilding keep = new GameBuilding { r_GlobalId = 100, r_AliveState = AliveState.IsAlive,
+                r_PlayerIdOwner = 2, r_BuildingType = eStructs.STRUCT_KEEP_TWO };
+            byte original = movementTargetAvailability[10 * 800 + 18];
+            ushort* originalLayer = tiles.Buildings;
+            ushort originalBuilding = nativeBuildingLayer[roof];
+            uint originalRoofFlags = tileFlags[roof];
+            bool originalFirstDigger = units[1].Digger, originalSecondDigger = units[2].Digger;
+            int currentType = units[1].r_UnitChimp;
+            buildings.Building = &keep;
+            tiles.Buildings = nativeBuildingLayer;
+            tiles.Buildings[roof] = 1;
+            tileFlags[roof] |= CursorSpecialStructureTileFlagMask;
+            players.KeepId = 1;
+            players.KeepDoor = new UnmanagedVector2<int> { X = 17, Y = 10 };
+            movementTargetAvailability[10 * 800 + 18] = 0;
+            cursor->r_HoverOverBuildingId = 1;
+            cursor->r_HoverOverBuildingTileId = roof;
+            cursor->r_MouseTileId = roof;
+            EngineInterface.Selection = new[] { 1, 0 };
+
+            void AimAtRoof()
+            {
+                cursor->r_MouseTileId2 = roof;
+                cursor->r_MouseTileX = 18;
+                cursor->r_MouseTileY = 10;
+                cursor->r_HoveringOverWall = 1;
+                *cursorTargetX = 18;
+            }
+
+            try
+            {
+                Check(IsKeepMoveSurface(roof) && !IsKeepMoveSurface(doorway),
+                    "the native structure layer distinguishes the actual elevated Keep from unrelated ground");
+                for (int repeat = 0; repeat < 2; repeat++)
+                {
+                    AimAtRoof();
+                    Check(ObserveCursorTilePairFallbackSelection((IntPtr)nativeUnitManager, 0, 0x8F325, 1, 1) == 1 &&
+                        pendingAttackCursorPair?.TargetTileId == doorway && cursor->r_MouseTileId2 == roof,
+                        "Keep hover arms the reachable doorway and retains the native clicked tile before the pair call");
+                    Check(AllowAttackCursorTilePairThroughCompletedMoat(nativePathManager, roof, start, 1) == 1 &&
+                        cursor->r_MouseTileId2 == doorway && cursor->r_MouseTileX == 17 && cursor->r_MouseTileY == 10 &&
+                        cursor->r_HoveringOverWall == 0 && cursor->r_HoverOverBuildingId == 1 && cursor->r_MouseTileId == roof,
+                        "the matched pair publishes doorway command coordinates while retaining the original Keep hover");
+                }
+
+                AimAtRoof();
+                units[1].Digger = false;
+                Check(!TryPrepareKeepMoveCursor((IntPtr)nativeUnitManager, 1, out _),
+                    "the same Keep doorway is unavailable to a group that cannot cross its friendly moat");
+                units[2].Digger = true;
+                EngineInterface.Selection = new[] { 1, 0, 2, 0 };
+                Check(TryPrepareKeepMoveCursor((IntPtr)nativeUnitManager, 1, out var wetWitness) &&
+                    wetWitness.UnitId == 2 && wetWitness.TargetTileId == doorway,
+                    "a selected second unit can witness the wet Keep doorway independently of the representative");
+
+                const int wall = 1015;
+                uint originalWallFlags = tileFlags[wall];
+                byte originalWallHeight = nativeHeightLayer[wall], originalWallMask = nativeMovementMasks[wall];
+                try
+                {
+                    // This fixture has a single corridor. A high wall without exits
+                    // between the moat and door removes its only wet approach.
+                    tileFlags[wall] |= (uint)TilePropertyFlag.IsWall;
+                    nativeHeightLayer[wall] = 100;
+                    nativeMovementMasks[wall] = 0;
+                    TileChanged(wall);
+                    Check(!TryPrepareKeepMoveCursor((IntPtr)nativeUnitManager, 1, out _),
+                        "moat eligibility cannot witness a Keep approach through an inaccessible wall");
+                }
+                finally
+                {
+                    tileFlags[wall] = originalWallFlags;
+                    nativeHeightLayer[wall] = originalWallHeight;
+                    nativeMovementMasks[wall] = originalWallMask;
+                    TileChanged(wall);
+                }
+                units[1].Digger = originalFirstDigger;
+                units[2].Digger = originalSecondDigger;
+                EngineInterface.Selection = new[] { 1, 0 };
+
+                AimAtRoof();
+                Check(ObserveCursorTilePairFallbackSelection((IntPtr)nativeUnitManager, 0, 0x8F325, 1, 1) == 1,
+                    "the Keep door was qualified before identity replacement");
+                keep.r_GlobalId++;
+                Check(AllowAttackCursorTilePairThroughCompletedMoat(nativePathManager, roof, start, 1) == 7 &&
+                    cursor->r_MouseTileId2 == roof, "a reused Keep ID cannot publish the old movement target");
+
+                AimAtRoof();
+                Check(ObserveCursorTilePairFallbackSelection((IntPtr)nativeUnitManager, 0, 0x8F325, 0, 1) == 0 &&
+                    pendingAttackCursorPair == null, "native Keep target veto keeps the movement witness unarmed");
+                units[1].r_UnitChimp = eChimps.CHIMP_TYPE_LORD;
+                Check(!TryPrepareKeepMoveCursor((IntPtr)nativeUnitManager, 1, out _),
+                    "Keep movement fallback preserves the native Lord interaction");
+                units[1].r_UnitChimp = currentType;
+
+                Check(RouteTileRules.TryRegister("tests.pathfinding", "keep-cursor-forbidden-door", out var rules, out _),
+                    "register forbidden Keep doorway");
+                try
+                {
+                    rules.Set(17, 10, RouteTileEffect.Forbidden, players: 1U << 1);
+                    Check(!TryPrepareKeepMoveCursor((IntPtr)nativeUnitManager, 1, out _),
+                        "the Keep doorway cannot bypass a forbidden movement destination");
+                    rules.Clear(17, 10);
+                    rules.Set(18, 10, RouteTileEffect.Forbidden, players: 1U << 1);
+                    AimAtRoof();
+                    Check(ObserveCursorTilePairFallbackSelection((IntPtr)nativeUnitManager, 1, 0x8F325, 1, 1) ==
+                        ForbiddenGroundCursorResult && pendingAttackCursorPair == null && cursor->r_MouseTileId2 == roof,
+                        "a positive native selection cannot evade a forbidden hovered Keep target through its doorway");
+                }
+                finally { rules.ClearAll(); }
+
+                keep.r_BuildingType = eStructs.STRUCT_TOWER2;
+                movementTargetAvailability[10 * 800 + 18] = 1;
+                AimAtRoof();
+                priorityFortificationWitness = new AttackCursorPairScope(mapEpoch, 1, 1, 10, 10, start,
+                    18, 10, roof, CursorPairFallbackKind.DirectTile, 1, keep.r_GlobalId, keep.r_PlayerIdOwner, keep.r_BuildingType)
+                {
+                    QualifiedTick = CaptureCurrentGameTick(), QualifiedPlacementRevision = placementRevision,
+                    HasCompletedGroupWitness = true
+                };
+                Check(TryReadFortificationRoof(roof, 1, out _), "tower roof is a valid fortification target");
+                AttackCursorPairScope preferredMove;
+                Check(TryConsumeFortificationMove(out preferredMove) &&
+                    preferredMove.TargetTileId == roof && !TryConsumeFortificationMove(out _),
+                    "a matching reachable tower roof gets one movement witness, bound to the exact tile");
+                priorityFortificationWitness = preferredMove;
+                keep.r_GlobalId++;
+                Check(!TryConsumeFortificationMove(out _), "tower roof witness expires when the building slot is reused");
+            }
+            finally
+            {
+                movementTargetAvailability[10 * 800 + 18] = original;
+                tiles.Buildings[roof] = originalBuilding;
+                tileFlags[roof] = originalRoofFlags;
+                tiles.Buildings = originalLayer;
+                buildings.Building = null;
+                players.KeepId = 0;
+                players.KeepDoor = default;
+                units[1].r_UnitChimp = currentType;
+                units[1].Digger = originalFirstDigger;
+                units[2].Digger = originalSecondDigger;
+                EngineInterface.Selection = new[] { 1, 0 };
+                *cursorTargetX = 17;
+                *cursor = default;
             }
         }
 
@@ -434,10 +880,149 @@ namespace EngineHarness
                 *(short*)(member + 0x6E4) = 2; *(short*)(member + 0x8F8) = 0; *(int*)(member + 0x72C) = 9; stamps[9] = 0;
                 Check(Reference(7) == 0 && TribeFloodMembership.Check(tribe, unitRecords, stamps, 7) == 0 && TribeFloodMembership.Check(tribe, unitRecords, stamps, 0) == 1,
                     "one-pass flood member check ignores the member's stamp");
+                // Slotless-ladder variant: the same unstamped member counts as reached only outside the target component.
+                ushort* regions = (ushort*)NativeMemory.AllocZeroed(tiles * 2);
+                try
+                {
+                    regions[9] = 3;
+                    Check(TribeFloodMembership.Check(tribe, unitRecords, stamps, 7, regions, tiles, 5) == 1 &&
+                        TribeFloodMembership.Check(tribe, unitRecords, stamps, 7, regions, tiles, 3) == 0 &&
+                        TribeFloodMembership.Check(tribe, unitRecords, stamps, 7, regions, 9, 5) == 0,
+                        "slotless-ladder flood member check must admit only members outside the target component");
+                }
+                finally { NativeMemory.Free(regions); }
             }
             finally
             {
                 NativeMemory.Free(tribe); NativeMemory.Free(unitRecords); NativeMemory.Free(stamps);
+            }
+        }
+
+        // LadderFloodSlotBound: E1D30 (FBCB9319, 0xE1D30..0xE1E6E) transcribed from the disassembly, run as 11B520's
+        // first member loop runs it (cursor +1 per call). Run 039: a 3 x 3 target island, spacing 2, seven members and
+        // queue entries of an earlier search behind the tail. Without the bound the sixth member gets a stale tile
+        // (counter-check); with it every call equals Vanilla's clean end of list (stale entries rejected).
+        private void LadderFloodSlotBoundTests()
+        {
+            const int rows = 64, tiles = rows * rows, capacity = 64;
+            byte* path = (byte*)NativeMemory.AllocZeroed((nuint)(LadderFloodSlotBound.RowOffset + capacity * 2));
+            byte* tribes = (byte*)NativeMemory.AllocZeroed(0x20);
+            int* rowLookup = (int*)NativeMemory.AllocZeroed(rows * 3 * 4);
+            short* distance = (short*)NativeMemory.AllocZeroed(tiles * 2), stamps = (short*)NativeMemory.AllocZeroed(tiles * 2);
+            int* queue = (int*)(path + LadderFloodSlotBound.QueueOffset); short* queueRows = (short*)(path + LadderFloodSlotBound.RowOffset);
+            int* cursor = (int*)(tribes + LadderFloodSlotBound.CursorOffset);
+            int* outX = (int*)(tribes + LadderFloodSlotBound.OutputXOffset), outY = (int*)(tribes + LadderFloodSlotBound.OutputYOffset);
+            void Selector(int spacing, int tx, int ty)
+            {
+                int index = *cursor, firstStamp = stamps[queue[0]], chosen = 0;
+                while (true)
+                {
+                    int t = queue[index], y = queueRows[index], x = t - rowLookup[y * 3];
+                    short d = distance[t];
+                    if (d > 0 && (Math.Abs(x - tx) + Math.Abs(y - ty)) % spacing == 0 && d < 4000) { chosen = index; break; }
+                    index++;
+                    if (index > 4000 || stamps[t] != firstStamp) { chosen = 0; break; }
+                }
+                *cursor = chosen; *outY = queueRows[chosen]; *outX = queue[chosen] - rowLookup[queueRows[chosen] * 3];
+            }
+            List<(int, int)> Run(bool bound, int members)
+            {
+                var slots = new List<(int, int)>();
+                *cursor = 0;
+                for (int m = 0; m < members && *cursor < 4000; m++)
+                {
+                    Selector(2, 30, 20);
+                    if (bound) LadderFloodSlotBound.Apply(path, tribes, rowLookup, rows, out _);
+                    (*cursor)++;
+                    slots.Add((*outX, *outY));
+                }
+                return slots;
+            }
+            try
+            {
+                for (int y = 0; y < rows; y++) rowLookup[y * 3] = y * rows;
+                int Tile(int x, int y) => y * rows + x;
+                // Flood from the target (30,20), current stamp 9, BFS order of DA590 over the island.
+                var island = new List<(int x, int y, short d)> { (30, 20, 1), (29, 20, 2), (31, 20, 2), (30, 19, 2), (30, 21, 2),
+                    (29, 19, 3), (31, 19, 3), (29, 21, 3), (31, 21, 3) };
+                for (int i = 0; i < island.Count; i++)
+                {
+                    int t = Tile(island[i].x, island[i].y);
+                    queue[i] = t; queueRows[i] = (short)island[i].y; distance[t] = island[i].d; stamps[t] = 9;
+                }
+                *(int*)(path + LadderFloodSlotBound.TailOffset) = island.Count;
+                Check(LadderFloodSlotBound.MatchesAnchor(path, rowLookup, rows, 30, 20) &&
+                    !LadderFloodSlotBound.MatchesAnchor(path, rowLookup, rows, 31, 20) &&
+                    !LadderFloodSlotBound.MatchesAnchor(path, rowLookup, rows, 30, 21),
+                    "only the live flood whose seed is this move's target may be bounded");
+                // Behind the tail: an earlier search near the members' start (stamp 4, even distance to the target).
+                (int x, int y)[] stale = { (2, 12), (3, 12), (2, 13), (4, 12), (3, 13) };
+                for (int i = 0; i < stale.Length; i++)
+                {
+                    int t = Tile(stale[i].x, stale[i].y);
+                    queue[island.Count + i] = t; queueRows[island.Count + i] = (short)stale[i].y; distance[t] = (short)(5 + i); stamps[t] = 4;
+                }
+                List<(int, int)> unbounded = Run(false, 7), bounded = Run(true, 7);
+                Check(unbounded[5] == (2, 12), $"counter-check: E1D30 alone must accept a stale entry behind the tail (got {unbounded[5]})");
+                // Vanilla's clean end: the entry behind the tail is rejected with an old stamp.
+                for (int i = 0; i < stale.Length; i++) distance[queue[island.Count + i]] = 0;
+                List<(int, int)> clean = Run(false, 7);
+                for (int i = 0; i < stale.Length; i++) distance[queue[island.Count + i]] = (short)(5 + i);
+                Check(bounded.SequenceEqual(clean), "bounded selector must equal E1D30's clean end of list: " +
+                    string.Join(" ", bounded) + " vs " + string.Join(" ", clean));
+                Check(bounded[5] == (30, 20) && bounded[6] == (29, 19) && bounded.Take(5).SequenceEqual(unbounded.Take(5)),
+                    "bound must leave the island slots and give the target, then restart at index 1: " + string.Join(" ", bounded));
+                // Inside the flood, an unflooded tail (0) and an invalid entry-0 row leave E1D30's result unchanged.
+                *cursor = 3; *outX = 7; *outY = 8;
+                Check(!LadderFloodSlotBound.Apply(path, tribes, rowLookup, rows, out bool invalid) && !invalid && *cursor == 3 && *outX == 7 && *outY == 8,
+                    "an index inside the flood is Vanilla's result");
+                *(int*)(path + LadderFloodSlotBound.TailOffset) = 0; *cursor = 12;
+                Check(!LadderFloodSlotBound.Apply(path, tribes, rowLookup, rows, out invalid) && !invalid && *cursor == 12, "a wrapped tail (0) is left alone");
+                *(int*)(path + LadderFloodSlotBound.TailOffset) = island.Count; short savedRow = queueRows[0]; queueRows[0] = rows;
+                Check(!LadderFloodSlotBound.Apply(path, tribes, rowLookup, rows, out invalid) && invalid && *cursor == 12, "an off-map entry 0 is reported, not written");
+                queueRows[0] = savedRow;
+                int currentTile = queue[1], staleTile = queue[island.Count];
+                Check(LadderFloodSlotBound.IsCurrentAssassinSlot(path, stamps, tiles, island.Count, 1, currentTile, 9),
+                    "Assassin selector keeps a result from the live flood");
+                Check(!LadderFloodSlotBound.IsCurrentAssassinSlot(path, stamps, tiles, island.Count, island.Count, staleTile, 9) &&
+                    !LadderFloodSlotBound.IsCurrentAssassinSlot(path, stamps, tiles, island.Count, 1, staleTile, 9) &&
+                    !LadderFloodSlotBound.IsCurrentAssassinSlot(path, stamps, tiles, island.Count, 1, currentTile, 4),
+                    "Assassin selector rejects old queue entries, mismatched tiles and old generations");
+                byte* unit = stackalloc byte[0x93C];
+                *(short*)(unit + 0x6E4) = 2;
+                *(short*)(unit + 0x8F8) = 0;
+                *(short*)(unit + 0x932) = 31;
+                *(int*)(unit + 0x72C) = currentTile;
+                LadderFloodSlotBound.WriteMemberDistance(unit, stamps, distance, tiles, 9);
+                Check(*(short*)(unit + 0x93A) == distance[currentTile], "reached member keeps Vanilla's flood distance");
+                *(int*)(unit + 0x72C) = staleTile;
+                foreach (short priorDistance in new short[] { 5, 800 })
+                {
+                    distance[staleTile] = priorDistance;
+                    LadderFloodSlotBound.WriteMemberDistance(unit, stamps, distance, tiles, 9);
+                    Check(*(short*)(unit + 0x93A) == 31, "unstamped member uses the native cap source irrespective of local history");
+                }
+                *(short*)(unit + 0x8F8) = 1;
+                *(short*)(unit + 0x93A) = 42;
+                LadderFloodSlotBound.WriteMemberDistance(unit, stamps, distance, tiles, 9);
+                Check(*(short*)(unit + 0x93A) == 42, "native exclusion keeps the previous distance word");
+                // The audited bodies match the installed DLL (the runtime gate reads the unmodified image the same way).
+                using (var native = File.OpenRead(@"E:\ProgrammeE\Steam\steamapps\common\Stronghold Crusader Definitive Edition\Stronghold Crusader Definitive Edition_Data\Plugins\x86_64\CrusaderDE.dll"))
+                using (var pe = new System.Reflection.PortableExecutable.PEReader(native))
+                {
+                    byte[] image = new byte[LadderFloodSlotBound.GroupMoveRva + LadderFloodSlotBound.GroupMoveLength];
+                    foreach (var (rva, length) in new[] { (LadderFloodSlotBound.SelectorRva, LadderFloodSlotBound.SelectorLength),
+                        (LadderFloodSlotBound.GroundFloodRva, LadderFloodSlotBound.GroundFloodLength), (LadderFloodSlotBound.MoatFloodRva, LadderFloodSlotBound.MoatFloodLength),
+                        (LadderFloodSlotBound.GroupMoveRva, LadderFloodSlotBound.GroupMoveLength) })
+                        pe.GetSectionData(rva).GetContent(0, length).CopyTo(image, rva);
+                    Check(LadderFloodSlotBound.ContractMatches(image), "LadderFloodSlotBound bodies match the installed CrusaderDE.dll");
+                    image[LadderFloodSlotBound.SelectorRva + 0x10] ^= 1;
+                    Check(!LadderFloodSlotBound.ContractMatches(image), "a changed E1D30 byte fails the contract");
+                }
+            }
+            finally
+            {
+                NativeMemory.Free(path); NativeMemory.Free(tribes); NativeMemory.Free(rowLookup); NativeMemory.Free(distance); NativeMemory.Free(stamps);
             }
         }
 
@@ -470,11 +1055,30 @@ namespace EngineHarness
             Check(weightedMoatRoutePlanner.SearchRuns==pathRuns,"cursor creates no route searches");
             CursorTopologyBuildEquivalence();
             FloodMembershipExactTests();
+            LadderFloodSlotBoundTests();
 
             int nativePairs = 0;
             originalCursorTilePairReachability = (manager,target,start,cache) => { nativePairs++; return 7; };
             EngineInterface.Selection = new[]{1,0};
             AttackCursorPairScope DirectScope() => new AttackCursorPairScope(mapEpoch,1,1,10,10,1010,17,10,1017,CursorPairFallbackKind.DirectTile);
+            GameUnit* candidates = GameUnitManagerAPI.Instance.Units;
+            GameUnit movingCandidate = candidates[4];
+            candidates[1].r_ControllableForPlayerId = 2;
+            candidates[2].r_AliveState = AliveState.Dead;
+            candidates[3].r_IsKilledByProjectile = 1;
+            candidates[4].r_CurrentTilePositionX = 2;
+            candidates[4].r_NextTilePositionX2 = 12;
+            candidates[4].r_NextTilePositionY2 = 10;
+            candidates[4].r_MovementSubstep = 7;
+            AttackCursorPairScope traversalWitness = null;
+            Check(TryQualifySelectedGroupCursorRouteTraversal(DirectScope(), new[] { 1, 2, 3, 4 }, "live-controlled",
+                ref traversalWitness, out var traversalGroup) && traversalWitness?.UnitId == 4 && traversalGroup.SelectedUnits == 1 &&
+                traversalWitness.StartTileId == 1012,
+                "traversal cursor skips foreign, dead and dying members and tests the remaining member's Next2 start");
+            candidates[1].r_ControllableForPlayerId = 1;
+            candidates[2].r_AliveState = AliveState.IsAlive;
+            candidates[3].r_IsKilledByProjectile = 0;
+            candidates[4] = movingCandidate;
             pendingAttackCursorPair = DirectScope();
             Check(AllowAttackCursorTilePairThroughCompletedMoat(nativePathManager,1017,1010,1)==1 && nativePairs==0,
                 "actual cursor adapter answers before native area search");
@@ -495,6 +1099,35 @@ namespace EngineHarness
             originalBuildingCursorReachability=(manager,id,unit)=>AllowAttackCursorTilePairThroughCompletedMoat(nativePathManager,1010,1017,0);
             Check(CallBuildingCursorWithRegions(IntPtr.Zero,1,1)==1 && nativePairs==2 && activeBuildingCursorConnectivity==null,
                 "native building candidate uses reversed pair and restores scope");
+            bool originalDigger = first->Digger;
+            bool originalManualCommands = manualCommandsEnabled;
+            try
+            {
+                // This fake B70C0 calls E2CA0 directly. Enable the manual building adapter
+                // so a non-digger uses that bound pair, as in the actual mixed command path.
+                manualCommandsEnabled = true;
+                first->Digger = false;
+                Check(CallBuildingCursorWithRegions(IntPtr.Zero,1,1)==0 && nativePairs==2,
+                    "a friendly moat crossing alone cannot qualify a non-digger's building attack cursor");
+                buildingCursorLadderProbe = (id, start, end) => id == 1 && start == 1010 && end == 1017;
+                Check(CallBuildingCursorWithRegions(IntPtr.Zero,1,1)==1 && nativePairs==2,
+                    "a ladder can qualify the exact native building approach when the fast field has no route");
+                GameUnit actorBefore = *first;
+                first->r_UnitChimp = eChimps.CHIMP_TYPE_MACEMAN;
+                first->r_NextTilePositionX2 = 12;
+                first->r_NextTilePositionY2 = 10;
+                first->r_MovementSubstep = 7;
+                buildingCursorLadderProbe = (id, start, end) => id == 1 && start == 1012 && end == 1017;
+                Check(CallBuildingCursorWithRegions(IntPtr.Zero,1,1)==1 && nativePairs==2,
+                    "the native cursor remains bound to Current while its exact approach starts at Next2");
+                *first = actorBefore;
+            }
+            finally
+            {
+                buildingCursorLadderProbe = null;
+                first->Digger = originalDigger;
+                manualCommandsEnabled = originalManualCommands;
+            }
             // Invalid IDs must not reach either API, including inside an outer scope.
             var cursorOriginal = originalBuildingCursorReachability;
             var outerCursor = new BuildingCursorConnectivityScope { UnitId=1, BuildingId=1, UnitGlobalId=first->r_GlobalId, BuildingGlobalId=42 };
@@ -536,6 +1169,44 @@ namespace EngineHarness
             activeBuildingCursorConnectivity = null;
             originalBuildingCursorReachability = cursorOriginal;
             GameBuildingManagerAPI.Instance.Building=null;
+
+            int* rows = GameTileManagerAPI.Instance.Rows;
+            int oldRow = rows[11 * 3];
+            rows[11 * 3] = 2000;
+            byte* image = nativeHeightLayer - NativeHeightLayerRva;
+            ((int*)(image + 0x2E8FD8))[1] = 2;
+            int* ring = (int*)(image + BuildingAttackRingTableRvas[1]);
+            ring[0] = -1; ring[1] = 1; // Diagonal to the footprint.
+            ring[2] = 0; ring[3] = 1;  // Cardinal, but initially too high.
+            int* neighbours = (int*)(image + 0x3123B0);
+            neighbours[0] = 1; neighbours[3] = -1; neighbours[4] = -1; neighbours[7] = 1;
+            building = new GameBuilding { r_GlobalId = 42, r_PlayerIdOwner = 2, r_OccupyTileGridSize = 1,
+                r_TilePositionXBegin = 17, r_TilePositionYBegin = 10, r_TileIdBegin = 1017 };
+            GameBuildingManagerAPI.Instance.Building = &building;
+            ushort* oldBuildingLayer = GameTileManagerAPI.Instance.Buildings;
+            GameTileManagerAPI.Instance.Buildings = nativeBuildingLayer;
+            GameTileManagerAPI.Instance.Buildings[1017] = 1;
+            tileFlags[2016] = tileFlags[2017] = OrdinaryWalkableTileFlag;
+            movementTargetAvailability[11 * 800 + 16] = movementTargetAvailability[11 * 800 + 17] = 1;
+            pathRegionGrid[2016] = pathRegionGrid[2017] = pathRegionGrid[1010];
+            nativeHeightLayer[2017] = 16;
+            var buildingScope = new AttackCursorPairScope(mapEpoch, 1, 1, 10, 10, 1010, 17, 10, 1017,
+                CursorPairFallbackKind.BuildingApproach, 1, 42, 2, building.r_BuildingType, 1017);
+            BuildingApproachCandidate[] approaches = null;
+            Check(!TryProbeBuildingApproachCursorRoute(buildingScope, true, RouteSurfaceClass.Any, ref approaches, out _) &&
+                approaches.Length == 0, "the group cursor cannot use a diagonal or a height-rejected building approach");
+            nativeHeightLayer[2017] = 0;
+            approaches = null;
+            Check(TryProbeBuildingApproachCursorRoute(buildingScope, true, RouteSurfaceClass.Any, ref approaches, out var legalApproach) &&
+                legalApproach.ReachedWithoutMoat && approaches.Length == 1 && approaches[0].ApproachTileId == 2017 &&
+                approaches[0].FootprintTileId == 1017, "the group cursor uses the exact legal command pair in the same fixture");
+            GameBuildingManagerAPI.Instance.Building = null;
+            GameTileManagerAPI.Instance.Buildings[1017] = 0;
+            GameTileManagerAPI.Instance.Buildings = oldBuildingLayer;
+            tileFlags[2016] = tileFlags[2017] = 0x100;
+            movementTargetAvailability[11 * 800 + 16] = movementTargetAvailability[11 * 800 + 17] = 0;
+            pathRegionGrid[2016] = pathRegionGrid[2017] = 0;
+            rows[11 * 3] = oldRow;
 
             // Native first-phase portal filter: a blocked portal (Fast reads tile edges, not portal records).
             int* context=(int*)nativePathManager;

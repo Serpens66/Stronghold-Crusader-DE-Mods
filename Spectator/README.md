@@ -8,6 +8,12 @@
 - Enable **Show while HUD hidden** in the statistics settings to keep an open scoreboard visible when you hide the HUD.
 - Enable **Show date when HUD is hidden** in the local view settings to show the game date. Drag it to move it and save its position.
 
+## Lord overview and other panels
+
+The lord overview can stay open above the goods or objectives panel. If you also pin control groups in Bugfixes and QoL, they appear above the overview. Each panel uses the left edge wherever the buttons leave it free.
+
+If a new panel would not fit, a local chat message asks you to close another one first. A panel that grows too large temporarily disappears and returns when enough room is available.
+
 ## Test tools
 
 Spectators in singleplayer and eliminated players with spectator views can use test tools for AI lords: free buildings and units, goods and gold, AI orders, powers and gates. A separate AI lord test mode offers these tools to active single-player participants. Both options are **off by default**, are disabled in real multiplayer and are not available in the map editor.
@@ -24,6 +30,6 @@ Click directly in the amount field to edit it. **Enter** or **Esc** finishes edi
 
 ## Compatibility
 
-This mod requires the Script Extender and **APIShared 0.37.0 or newer**. Subscribe to APIShared separately when using the Steam modpack. Local options (views, control, statistics, lord overview and test tools) can be changed by every player; eliminated-player spectator views and extra enemy statistics follow the host settings.
+This mod requires the Script Extender and **APIShared 0.101.0 or newer**. Subscribe to APIShared separately when using the Steam modpack. Local options (views, control, statistics, lord overview and test tools) can be changed by every player; eliminated-player spectator views and extra enemy statistics follow the host settings.
 
 All multiplayer participants need matching modpack and APIShared versions. The optional singleplayer control setting requires player perspectives, applies only to spectators from the start of a skirmish and leaves the selected player's AI active.

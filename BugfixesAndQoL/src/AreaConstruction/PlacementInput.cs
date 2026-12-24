@@ -33,7 +33,10 @@ namespace BugfixesAndQoL.AreaConstruction
         private readonly HashSet<Tile> storageUnvisited = new HashSet<Tile>();
         private readonly Dictionary<Tile, int> storageFrames = new Dictionary<Tile, int>();
         private readonly List<Tile> quarryPiles = new List<Tile>(4);
+        private readonly List<Tile> quarryReserved = new List<Tile>(4);
         private StorageBuildOrder storageBuild;
+        private NativePlacementFeedback nativeFeedback;
+        private PlacementFeedback buildFeedback;
         private bool storageClockWarningLogged;
         private readonly GhostView view = new GhostView();
         private IMissionPlayStateReadinessCapability readiness;
@@ -46,6 +49,7 @@ namespace BugfixesAndQoL.AreaConstruction
         private bool quarryTickReady;
         private GameMap map;
         private Tile start, end;
+        private Vector3 startMouse;
         private eMappers tool;
         private int actor, scale;
         private bool editor, captured, faulted, quarryBlock;
@@ -67,6 +71,7 @@ namespace BugfixesAndQoL.AreaConstruction
             {
                 Volatile.Write(ref quarry, NativeQuarryPlacement.TryInstall(context, log));
                 Volatile.Write(ref native, new NativePlacement(context, log, storageLimit));
+                nativeFeedback = NativePlacementFeedback.Install(context, log);
                 MethodInfo update = typeof(EditorDirector).GetMethod("Update", BindingFlags.NonPublic | BindingFlags.Instance);
                 MethodInfo button = typeof(EditorDirector).GetMethod(nameof(EditorDirector.updateLeftMouseStateForEngine), new[] { typeof(int) });
                 MethodInfo place = typeof(EngineInterface).GetMethod(nameof(EngineInterface.PlaceMapperItem),
@@ -125,6 +130,7 @@ namespace BugfixesAndQoL.AreaConstruction
                 captured = false;
                 ClearLocalWork();
                 native?.ValidateStorage();
+                nativeFeedback?.Recheck();
                 quarry?.Recheck();
                 mission = notification.Context;
             }
@@ -171,6 +177,7 @@ namespace BugfixesAndQoL.AreaConstruction
         {
             dragging = false;
             toBuild.Clear();
+            buildFeedback = null;
             storageBuild = null;
             quarryOrder = null;
         }
@@ -218,7 +225,7 @@ namespace BugfixesAndQoL.AreaConstruction
                 captured = false;
                 if (toBuild.Count != 0 || storageBuild != null || quarryOrder != null ||
                     !TryTarget(director, out var selected, out int player, out bool isEditor) ||
-                    !TryPointerTile(director, false, out var pointer))
+                    !TryPointerTile(director, false, out var pointer, out var mouse))
                     return false;
 
                 int footprint = BuildingScales.GetScale(selected);
@@ -229,6 +236,7 @@ namespace BugfixesAndQoL.AreaConstruction
                     return false;
 
                 start = end = pointer;
+                startMouse = mouse;
                 tool = selected;
                 actor = player;
                 editor = isEditor;
@@ -301,7 +309,7 @@ namespace BugfixesAndQoL.AreaConstruction
                 // the simulation monitor while walking visible scene objects.
                 if (draw && AreaConstructionFeature.LocalEnabled)
                 {
-                    if (!runtime.view.Show(__instance, runtime.map, runtime.tool, runtime.scale, runtime.shown))
+                    if (!runtime.view.Show(__instance, runtime.map, runtime.tool, runtime.scale, runtime.shown, runtime.actor))
                     {
                         runtime.shown.Clear();
                         runtime.storageOrder.Clear();
@@ -331,6 +339,9 @@ namespace BugfixesAndQoL.AreaConstruction
                 {
                     if (released && dragging && MatchesTarget(director) && !CancelPressed())
                     {
+                        RefreshQuote(director, releasing: true);
+                        buildFeedback = nativeFeedback?.Available == true && grid.Count > 1
+                            ? new PlacementFeedback() : null;
                         if (tool == eMappers.MAPPER_QUARRY && quarryBlock)
                         {
                             var accepted = new List<Tile>(4);
@@ -338,7 +349,7 @@ namespace BugfixesAndQoL.AreaConstruction
                                 if (site.Buildable) accepted.Add(site.Cursor);
                             if (accepted.Count != 0)
                             {
-                                quarryOrder = new QuarryOrder(mission.SessionId, actor, grid.ToArray(), accepted.ToArray());
+                                quarryOrder = new QuarryOrder(mission.SessionId, actor, quarryReserved.ToArray(), accepted.ToArray());
                                 if (editor)
                                 {
                                     var order = quarryOrder;
@@ -388,18 +399,30 @@ namespace BugfixesAndQoL.AreaConstruction
             if (!dragging)
                 return false;
 
-            if (TryPointerTile(director, true, out var pointer))
-            {
-                long now = Stopwatch.GetTimestamp();
-                if (!pointer.Equals(end) || now >= nextQuote)
-                {
-                    end = pointer;
-                    nextQuote = now + QuoteInterval;
-                    Quote();
-                }
-            }
-
+            RefreshQuote(director, releasing: false);
             return true;
+        }
+
+        private void RefreshQuote(EditorDirector director, bool releasing)
+        {
+            bool changed = false;
+            if (TryPointerTile(director, true, out var pointer, out var mouse))
+            {
+                if (mouse.x == startMouse.x && mouse.y == startMouse.y)
+                    pointer = start;
+                changed = !pointer.Equals(end);
+                end = pointer;
+            }
+            else if (!releasing || map.pendingRotationtriggered)
+                return;
+
+            long now = Stopwatch.GetTimestamp();
+            if (!changed && nextQuote != 0 &&
+                (releasing ? CrewPlacement.Required(tool) == 0 : now < nextQuote))
+                return;
+
+            nextQuote = now + QuoteInterval;
+            Quote();
         }
 
         private void Quote()
@@ -409,9 +432,9 @@ namespace BugfixesAndQoL.AreaConstruction
             int frame = native.Frame(tool, actor);
             if (tool == eMappers.MAPPER_QUARRY)
             {
-                quarryBlock = QuarryLayout.Fill(grid, start, end);
+                quarryBlock = QuarryLayout.Fill(grid, quarryReserved, start, end);
                 quarryPiles.Clear();
-                Predicate<Tile> permits = pile => QuarryLayout.AllowsPile(pile, grid, quarryPiles);
+                Predicate<Tile> permits = pile => QuarryLayout.AllowsPile(pile, quarryReserved, quarryPiles);
                 foreach (Tile tile in grid)
                 {
                     int image = frame;
@@ -442,7 +465,8 @@ namespace BugfixesAndQoL.AreaConstruction
             if (tool == eMappers.MAPPER_KILLING_PIT || NativePlacement.IsFarm(tool))
                 StorageGrid.Fill(grid, start, end, scale, scale, WorldAxisSize);
             else
-                AreaGrid.Fill(grid, start, end, scale, NativePlacement.FootprintHeight(tool, scale), WorldAxisSize);
+                AreaGrid.Fill(grid, start, end, scale, NativePlacement.FootprintHeight(tool, scale), WorldAxisSize,
+                    spaceEveryPlacement: CrewPlacement.Required(tool) != 0);
             eMappers variant = tool;
             foreach (var tile in grid)
             {
@@ -466,7 +490,7 @@ namespace BugfixesAndQoL.AreaConstruction
         private void ReleaseStorage()
         {
             if (storageOrder.Count != 0)
-                storageBuild = new StorageBuildOrder(mission.SessionId, map, actor, editor, tool, scale, storageOrder.ToArray());
+                storageBuild = new StorageBuildOrder(mission.SessionId, map, actor, editor, tool, scale, storageOrder.ToArray(), buildFeedback);
         }
 
         private void DrainStorage(EditorDirector director)
@@ -520,7 +544,7 @@ namespace BugfixesAndQoL.AreaConstruction
                 if (!ApplyLocalActivation() || storageBuild != order)
                     return;
                 Tile tile = order.Tiles[order.Next++];
-                if (!native.TryPlaceQueuedStorage(order.Tool, order.Actor, order.Editor, tile, order.Scale))
+                if (!native.TryPlaceQueuedStorage(order.Tool, order.Actor, order.Editor, tile, order.Scale, order.Feedback))
                     continue;
                 native.Submitted();
                 order.Awaiting = tile;
@@ -538,7 +562,16 @@ namespace BugfixesAndQoL.AreaConstruction
         {
             if (!native.Begin(tool, actor, editor) || !native.HasQueueSpace)
                 return;
+            if (native.HasPendingCrewOrder)
+                return;
+            if (!native.HasCrew)
+            {
+                toBuild.Clear();
+                return;
+            }
 
+            // Each crew order may change the selection. Read it again after Vanilla has processed the order.
+            bool usesCrew = !editor && CrewPlacement.Required(tool) != 0;
             int attempted = 0, submitted = 0;
             while (toBuild.Count != 0 && attempted < CommitPerUpdate)
             {
@@ -551,9 +584,11 @@ namespace BugfixesAndQoL.AreaConstruction
                 int unused = 0;
                 if (!native.Reserve(mapper, actor, editor, tile, scale, ref unused))
                     continue;
-                native.Place(mapper, tile, actor, editor);
+                native.Place(mapper, tile, actor, editor, buildFeedback);
                 native.Submitted();
                 submitted++;
+                if (usesCrew)
+                    break;
             }
             if (attempted > 0)
                 log.LogInfo(Stamp("Rechecked " + attempted + " area sites, submitted " + submitted + " Vanilla build inputs."));
@@ -629,12 +664,13 @@ namespace BugfixesAndQoL.AreaConstruction
             return player >= 1 && player <= 8 && native.SupportsMode(isEditor);
         }
 
-        private static bool TryPointerTile(EditorDirector director, bool owned, out Tile tile)
+        private static bool TryPointerTile(EditorDirector director, bool owned, out Tile tile, out Vector3 mouse)
         {
             tile = default;
+            mouse = default;
             if ((!owned && director.overUI()) || GameMap.instance.pendingRotationtriggered)
                 return false;
-            Vector3 mouse = Input.mousePosition;
+            mouse = Input.mousePosition;
             if (mouse.x < 0 || mouse.x >= Screen.width || mouse.y < 0 || mouse.y >= Screen.height)
                 return false;
 
@@ -678,7 +714,8 @@ namespace BugfixesAndQoL.AreaConstruction
 
         private sealed class StorageBuildOrder
         {
-            internal StorageBuildOrder(long sessionId, GameMap map, int actor, bool editor, eMappers tool, int scale, Tile[] tiles)
+            internal StorageBuildOrder(long sessionId, GameMap map, int actor, bool editor, eMappers tool, int scale, Tile[] tiles,
+                PlacementFeedback feedback)
             {
                 SessionId = sessionId;
                 Map = map;
@@ -687,6 +724,7 @@ namespace BugfixesAndQoL.AreaConstruction
                 Tool = tool;
                 Scale = scale;
                 Tiles = tiles;
+                Feedback = feedback;
             }
 
             internal long SessionId { get; }
@@ -696,6 +734,7 @@ namespace BugfixesAndQoL.AreaConstruction
             internal eMappers Tool { get; }
             internal int Scale { get; }
             internal Tile[] Tiles { get; }
+            internal PlacementFeedback Feedback { get; }
             internal int Next { get; set; }
             internal Tile? Awaiting { get; set; }
             internal StorageBuildCadence Cadence;

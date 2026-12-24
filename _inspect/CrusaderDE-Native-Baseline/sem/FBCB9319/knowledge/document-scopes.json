@@ -20,8 +20,37 @@
     "untaggedReason": "Their exact bytes are pinned by validators that do not resolve Git history; their scope is recorded only here and in CURRENT.md."
   },
   "documents": [
+    {"file":"BUILDING_CURSOR_RADII_FALLBACK.md","scope":"vanilla","components":["CrusaderDE.dll"],"note":"Representative-specific building thresholds and origin/footprint measurement, subtype overrides, mode5 raw-mouse ground-attack feedback fallback and common veto."},
+    {"file":"TRIBE_ORDER_IDENTITY.md","scope":"vanilla","components":["CrusaderDE.dll"],"note":"Opcode-36 tribe slot binding without originating generation, allocation/member validation/retirement and bounded slot-reuse consequence."},
+    {"file":"TARGET_CACHE_LIFECYCLE.md","scope":"vanilla","components":["CrusaderDE.dll"],"note":"Scheduled per-owner target candidate snapshots, exact admission versus live consumers, initialization/legacy/save/transfer domains and narrow spawn seed versus opaque record transport."},
+    {"file":"BUILDING_ATTACK_ORDER_OVERLAP.md","scope":"vanilla","components":["CrusaderDE.dll"],"note":"Conditional command-36 ranged direct-fire/approach write ordering, unchecked ordinary movement return and bounded wall zero-count exit."},
+    {"file":"APPROACH_NESTED_SEARCH.md","scope":"vanilla","components":["CrusaderDE.dll"],"note":"Nested Assassin fresh search overwrites outer approach scratch; wall contact loop reloads a marked -1 queue entry on a later accepted contact."},
+    {"file":"PATH_SEARCH_STATE_LIFETIME.md","scope":"vanilla","components":["CrusaderDE.dll"],"note":"Eligible-pass lazy Assassin pair-cache reset, admitted search-call counter, building-ring output ownership/domain and earlier reader/arrival wording closure."},
+    {"file":"RANGED_TARGET_ACQUISITION.md","scope":"vanilla","components":["CrusaderDE.dll"],"note":"Stateful ranged target/coordinate preparation, explicit-order validation, weighted cached candidate choice, sentinel results and command-33 conjunction."},
+    {"file":"PLAYER_ATTACK_COMMAND_TRANSPORT.md","scope":"vanilla","components":["CrusaderDE.dll"],"note":"Fifteen-byte opcode-36 payload, five known native stagers, bounded command producer domains, receiver forwarding and incomplete cursor CFG boundary."},
+    {"file":"AUTONOMOUS_ATTACK_ORDERS.md","scope":"vanilla","components":["CrusaderDE.dll"],"note":"Seven literal command-33 producers, patrol/human-registration predicates, type-family differences and bounded direct/forwarding caller inventory."},
+    {"file":"PORTAL_BUILDING_LIFETIME.md","scope":"vanilla","components":["CrusaderDE.dll"],"note":"Gatehouse marking versus terminal identity clear, numeric slot reuse and portal backlink/snapshot refresh ordering."},
+    {"file":"PORTAL_LEGACY_TYPES.md","scope":"vanilla","components":["CrusaderDE.dll"],"note":"Real class-5/7 handlers, normal allocation callers, unwind-metadata xref, version-gated migration and archived/transferred records."},
+    {"file":"PORTAL_PHASE_ORDER.md","scope":"vanilla","components":["CrusaderDE.dll"],"note":"Queued placement before normal portal refresh versus nonpositive-date incoming immediate execution after simulation; cleanup ordering and conditional visibility boundaries."},
+    {"file":"APPROACH_LIST_BOUNDS.md","scope":"vanilla","components":["CrusaderDE.dll"],"note":"Attack approach record capacities, sentinel-based scorer/compactor bounds, ordinary producer geometry limits and conditional stale tails; no observed normal-game crash claim."},
+    {"file":"ATTACK_ORDER_CONTINUATIONS.md","scope":"vanilla","components":["CrusaderDE.dll"],"note":"Tribe-wide unit-target tracking, requested-target/current-coordinate distinction and fresh member admission on command-4 continuation; bounded neighbouring command origins."},
+    {"file":"DIRECTION_FINALIZATION.md","scope":"vanilla+integration","components":["CrusaderDE.dll","Pathfinding"],"note":"Counted direction-finalization queue, conditional reverse-edge propagation, full/local refresh boundaries and source-only invalidation/probe consumers."},
+    {"file":"PATH_OWNER_GRID.md","scope":"vanilla+integration","components":["CrusaderDE.dll","Pathfinding","BugfixesAndQoL","APIShared"],"note":"Combined unit/fire owner-bit layer, separate fire-count gate, construction timing, reset/transfer paths and differing source-only reader policies."},
+    {"file":"MAD_COW_EVENT.md","scope":"vanilla+integration","components":["CrusaderDE.dll","RandomEvents"],"note":"Mad-cow selection, signed RNG/countdown semantics, cattle-farm breeding delay and bounded readers; current source integration separated, no runtime acceptance."},
+    {"file":"EXTREME_POWER_MANA.md","scope":"vanilla+integration","components":["CrusaderDE.dll","ExtremePowers","CheatMod","Spectator","Script Extender"],"note":"Hash-bound native mana field identity, exact origins and signed regeneration/spending; source-only consumers and source-version provenance separated."},
+    {"file":"EU_RECRUITMENT_COSTS.md","scope":"vanilla+integration","components":["CrusaderDE.dll","UnitCosts","UnitLimit","Script Extender"],"note":"European cost defaults, admission versus UI, successful batch prefixes and stable reservation/consumption/load contracts; current mod source integration separated."},
+    {"file":"FARM_RANDOM_EVENTS.md","scope":"vanilla+integration","components":["CrusaderDE.dll","RandomEvents"],"note":"Immediate crop event writes, bounded crop readers and granary theft arithmetic; source-only mod integration separated."},
+    {"file":"TAX_DONATION_SETTLEMENT.md","scope":"vanilla","components":["CrusaderDE.dll","Assembly-CSharp.dll"],"note":"Static calendar-based tax/donation accumulation, fairness modifiers, booking, previews and bounded tax-base counter provenance."},
+    {"file":"TICK_PRESENTATION_PIPELINE.md","scope":"vanilla","components":[]},
+    {"file":"TRUE_GAME_SPEED_DE.md","scope":"external","components":["xCara_TrueGameSpeedDE","BugfixesAndQoL","APIShared"]},
+    {"file":"XCARA_RESPONSIVE_INPUT.md","scope":"external","components":["xCara Responsive Input DE","Assembly-CSharp.dll","BugfixesAndQoL"],"note":"Pinned upstream static review, workspace compatibility and attributed author measurements."},
+    {"file":"SCENARIO_ACTION_EDITOR.md","scope":"vanilla","components":["CrusaderDE.dll","Assembly-CSharp.dll"],"note":"Static editor action records, sorting, date update, overview and independently confirmed native/managed buffer-size mismatch; no game execution or fix."},
+    {"file":"CHORE_TRANSPORT_BUFFERS.md","scope":"vanilla","components":["CrusaderDE.dll","Assembly-CSharp.dll"],"note":"Hash-bound static Binary Ninja and independent instruction audit of incoming batch limits/cursors, outgoing sentinel framing, DLL receive sentinel and managed per-frame handoff; no runtime validation."},
+    {"file":"CHORE_RLE_CODEC.md","scope":"vanilla","components":["CrusaderDE.dll"],"note":"Hash-bound static Binary Ninja and independent instruction audit of the Chore compressed wrapper and count-based RLE codec; no runtime validation."},
+    {"file":"AI_ENGAGE_TARGET_SELECTION.md","scope":"vanilla","components":["CrusaderDE.dll","Castle & CPU Lord Editor"]},
     {"file":"UNITY_ASSET_PIPELINE.md","scope":"mod","components":["Unity","Script Extender","BugfixesAndQoL","CastlePlanner"],"note":"Dated AssetBundle runtime evidence and editor workflows for mod assets, tests and authoring."},
     {"file":"EXTREME_TROOPS.md","scope":"vanilla+integration","components":["CrusaderDE.dll","Assembly-CSharp.dll"],"integrationSections":["Mod options"],"note":"Hash-bound direct reference inventory and static effect audit."},
+    {"file":"WALL_COSTS_REFUNDS.md","scope":"vanilla","components":["CrusaderDE.dll","Assembly-CSharp.dll"]},
     {"file":"WALL_DEPOSIT_RESTORATION.md","scope":"vanilla+integration","components":["CrusaderDE.dll","Script Extender","Fixes","DepositRestorationTest"],"integrationSections":["Runtime integration"]},
     {"file":"AI_MARKET_LIFECYCLE.md","scope":"vanilla+integration","components":["CrusaderDE.dll","APIShared","AIMarketOverbuyDiagnostic","AIMarketAcceptance","AIBuildDiagnoseTest","BugfixesAndQoL"],"note":"Hash-bound market entry and multiplayer repair phase audit; tagged integration sections distinguish shared ownership, private executable fixtures, local save acceptance and the still-open two-peer repair test."},
     {"file":"TRAPPED_UNIT_RESCUE_AUDIT.md","scope":"mod","components":["TrappedUnitRescueTest","BugfixesAndQoL","Fixes","Script Extender"],"vanillaSections":["Relocation, occupancy and identity","Search and physical exits differ","Mounted siege crew and dismount","Apple-worker arrival and production boundaries","Native caller bytes","2026-11-25 mutation and in-flight boundaries","Construction envelope closure, 2026-11-25","Movement publication and safe waiting, 2026-11-25"],"note":"Static hash-bound native contracts are explicitly tagged [Vanilla facts]; external suppression and unfinished runtime acceptance remain mod work."},
@@ -857,6 +886,12 @@
       ]
     },
     {
+      "file": "MANUAL_MARKET_LOTS.md",
+      "scope": "vanilla",
+      "components": [],
+      "integrationSections": []
+    },
+    {
       "file": "MARKET_PRICE_QUERIES.md",
       "scope": "vanilla+integration",
       "components": [
@@ -1349,8 +1384,8 @@
     {
       "file": "RUNTIME_STATE_ACCESS.md",
       "scope": "vanilla+integration",
-      "components": ["GameMemReader", "GameStateProbe", "Script Extender"],
-      "integrationSections": ["Tools and usage [mod integration]"]
+      "components": ["GameMemReader", "GameStateProbe", "Script Extender", "CrusaderArena"],
+      "integrationSections": ["Tools and usage [mod integration]", "CrusaderArena comparison and collector recovery [mod integration]"]
     }
   ]
 }

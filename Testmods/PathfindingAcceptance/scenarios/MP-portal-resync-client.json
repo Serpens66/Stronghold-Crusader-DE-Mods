@@ -1,0 +1,16 @@
+{
+  "enabled": true,
+  "quitWhenDone": true,
+  "quitDelayMs": 6000,
+  "series": "MP-portal-resync",
+  "role": "client",
+  "steps": [
+    {"id":"menu","do":"WaitMainMenu","timeoutMs":180000,"stopOnFail":true},
+    {"id":"arm","do":"Economy.ArmRepair","stopOnFail":true},
+    {"id":"lobby","do":"Mp.Follow","args":["lobby"],"timeoutMs":300000,"stopOnFail":true},
+    {"id":"ready","do":"Mp.Ready","timeoutMs":180000,"allowErrors":true,"stopOnFail":true},
+    {"id":"play","do":"Mp.Follow","args":["mission"],"timeoutMs":240000,"stopOnFail":true},
+    {"id":"real-mp","do":"Mp.ExpectRealMultiplayer","stopOnFail":true},
+    {"id":"verify","do":"Economy.VerifyRepair","timeoutMs":260000,"stopOnFail":true}
+  ]
+}

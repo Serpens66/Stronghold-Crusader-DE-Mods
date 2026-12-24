@@ -28,6 +28,7 @@ internal static class MarketDemandPersistenceTests
         var ammoRow = new MarketDemandSaveRow { Player = 3, Good = 4, SourceRva = 0xD5791, PolicySourceRva = 0xD5791,
             Target = ammo, GoalAmount = 10, SourceStock = 9, UnitId = 33, UnitOwner = 3, UnitGlobalId = uint.MaxValue, UnitCreationTick = uint.MaxValue };
         loaded = MarketDemandSaveCodec.Decode(MarketDemandSaveCodec.Encode(new[] { row, materialRow, ammoRow }));
+        CheckRepairPreparation(loaded);
         Check(loaded[1].Target.MaterialCost == 20 && loaded[1].Target.MaterialPadding == 2);
         Check(loaded[2].Target.Policy == MarketDemandPolicy.AutoAmmo && loaded[2].UnitGlobalId == uint.MaxValue);
         var loadedMaterial = loaded[1].Target;
@@ -47,7 +48,7 @@ internal static class MarketDemandPersistenceTests
         { var r = row; r.Player = player; r.Good = good; all[index++] = r; }
         Check(index == 184);
         encoded = MarketDemandSaveCodec.Encode(all);
-        Check(encoded.Length == 16936 && encoded.Length <= MarketDemandSaveCodec.MaximumBytes);
+        Check(encoded.Length == 16936 && encoded.Length == MarketDemandSaveCodec.MaximumEncodedBytes);
         Check(MarketDemandSaveCodec.Decode(encoded).Length == 184);
 
         // Actual production admission state: archive preparation/restore and OnStart share one attempt.
@@ -73,6 +74,44 @@ internal static class MarketDemandPersistenceTests
         Check(host.Begin(21, false, false) && !host.CanObserve);
         host.NativeArmed = true; Check(host.CanObserve); // SP does not depend on peer agreement.
         host.Agreed = false; Check(host.CanObserve);
-        Console.WriteLine("PASS: deterministic bounded B/M/A save codec; permanent credit, admission, replay-idempotence, editor exclusion, SP/MP and repair fence.");
+        Console.WriteLine("PASS: bounded B/M/A codec, permanent credit, admission, replay-idempotence, editor exclusion, and prepared host ledger replacement.");
+    }
+
+    private static void CheckRepairPreparation(MarketDemandSaveRow[] rows)
+    {
+        const int Goods = 25, Capacity = 9 * Goods;
+        var nativePending = new int[Capacity];
+        foreach (var row in rows) nativePending[row.Player * Goods + row.Good] = row.Target.ExpectedPending;
+        int recruit = rows[0].Player * Goods + rows[0].Good;
+        var hostBefore = rows[0];
+        var hostSnapshot = hostBefore;
+        Check(hostSnapshot.Target.TryRebaseObservedStock(4, 3, 1));
+        Check(hostBefore.Target.LastObservedStock == 0 && hostSnapshot.Target.LastObservedStock == 3 &&
+            hostSnapshot.Target.Credited == 1);
+        rows = (MarketDemandSaveRow[])rows.Clone();
+        rows[0] = hostSnapshot;
+        var local = new MarketDemandTarget[Capacity];
+        bool Rebind(MarketDemandSaveRow row, out MarketDemandTarget value)
+        {
+            value = row.Target;
+            return value.ExpectedPending == nativePending[row.Player * Goods + row.Good];
+        }
+
+        Check(MarketDemandSaveCodec.TryPrepare<MarketDemandTarget>(rows, Goods, Capacity, Rebind, out var prepared));
+        Check(!local[recruit].Active && prepared[recruit].Credited == 1 && nativePending[recruit] == 4);
+        var continuedRecruit = prepared[recruit];
+        Check(!continuedRecruit.TryReconcile(4, 3, 1, 5, out int stillOwed) && stillOwed == 4 &&
+            continuedRecruit.Credited == 1);
+        Check(continuedRecruit.TryReconcile(4, 4, 1, 5, out stillOwed) && stillOwed == 3 &&
+            continuedRecruit.Credited == 2);
+        int ammoIndex = rows[2].Player * Goods + rows[2].Good;
+        var endedAmmo = prepared[ammoIndex];
+        Check(endedAmmo.TryReconcileAutoAmmo(nativePending[ammoIndex], endedAmmo.LastObservedStock, endedAmmo.AicId,
+            endedAmmo.PolicyToken, 0, out int cancelled) && cancelled == 0 && !endedAmmo.Active);
+        Check(nativePending[ammoIndex] == 10); // Preparing or publishing the ledger never performs the next decision's native write.
+        var published = prepared;
+        nativePending[rows[1].Player * Goods + rows[1].Good]++;
+        Check(!MarketDemandSaveCodec.TryPrepare<MarketDemandTarget>(rows, Goods, Capacity, Rebind, out prepared) && prepared == null);
+        Check(published[recruit].Credited == 1 && nativePending[recruit] == 4);
     }
 }

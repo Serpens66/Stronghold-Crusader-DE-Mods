@@ -1,0 +1,14 @@
+{
+  "suite": "MainViewModelInitProbe",
+  "kind": "tool",
+  "tests": [
+    {
+      "id": "MainViewModelInitProbe",
+      "role": "tool",
+      "entry": [
+        "."
+      ],
+      "manual": "Specialist tool or fixture, no automatic verdict"
+    }
+  ]
+}

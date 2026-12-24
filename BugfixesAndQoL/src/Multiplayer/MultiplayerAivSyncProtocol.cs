@@ -33,6 +33,8 @@ namespace BugfixesAndQoL
         internal const int MaximumCandidatesPerLord = 50;
         internal const int MaximumUncompressedBytes = 16 * 1024 * 1024;
         internal const int MaximumChunkBytes = 192 * 1024;
+        // A full chunk becomes 256 KiB of Base64. Leave room for the packet metadata.
+        internal const int MaximumPacketBodyBytes = 320 * 1024;
         internal const int MaximumCompressedBytes = MaximumUncompressedBytes + MaximumChunkBytes;
         private const int Magic = 0x56494153; // "SAIV" in little endian.
 

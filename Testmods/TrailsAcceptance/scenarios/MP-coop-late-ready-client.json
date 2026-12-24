@@ -1,0 +1,150 @@
+{
+  "enabled": true,
+  "quitWhenDone": true,
+  "series": "MP-coop-late-ready",
+  "role": "client",
+  "relay": [
+    {
+      "from": "host",
+      "step": "leave",
+      "checkpoint": "host-left"
+    }
+  ],
+  "steps": [
+    {
+      "id": "menu",
+      "do": "WaitMainMenu",
+      "timeoutMs": 180000,
+      "stopOnFail": true
+    },
+    {
+      "id": "content-api",
+      "do": "ExpectPlugin",
+      "args": [
+        "APIShared_Serp",
+        "0.102.5"
+      ],
+      "timeoutMs": 45000,
+      "stopOnFail": true
+    },
+    {
+      "id": "start-mark",
+      "do": "Mark",
+      "args": [
+        "start"
+      ]
+    },
+    {
+      "id": "join",
+      "do": "Mp.Follow",
+      "args": [
+        "lobby"
+      ],
+      "timeoutMs": 180000,
+      "stopOnFail": true
+    },
+    {
+      "id": "setup-checked",
+      "do": "Coop.ExpectSetup",
+      "args": [
+        "1",
+        "1"
+      ],
+      "timeoutMs": 90000,
+      "stopOnFail": true
+    },
+    {
+      "id": "delay",
+      "do": "Wait",
+      "args": [
+        "12000"
+      ],
+      "timeoutMs": 45000,
+      "stopOnFail": true
+    },
+    {
+      "id": "no-early-start",
+      "do": "ExpectSince",
+      "args": [
+        "start",
+        "Mission started session=",
+        "0",
+        "0"
+      ],
+      "timeoutMs": 45000,
+      "stopOnFail": true
+    },
+    {
+      "id": "ready",
+      "do": "Mp.Ready",
+      "timeoutMs": 90000,
+      "allowErrors": true,
+      "stopOnFail": true
+    },
+    {
+      "id": "play",
+      "do": "WaitMission",
+      "args": [
+        "any"
+      ],
+      "timeoutMs": 240000,
+      "stopOnFail": true
+    },
+    {
+      "id": "ticks",
+      "do": "WaitTicks",
+      "args": [
+        "180"
+      ],
+      "timeoutMs": 60000,
+      "stopOnFail": true
+    },
+    {
+      "id": "settings-in-mission",
+      "do": "ExpectGameState",
+      "args": [
+        "MP_AllowAutoTrading",
+        "False"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "one-start",
+      "do": "ExpectSince",
+      "args": [
+        "start",
+        "Mission started session=",
+        "1",
+        "1"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "mission-checked",
+      "do": "Coop.ExpectMission",
+      "args": [
+        "1",
+        "2"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "host-left",
+      "do": "Paired.WaitCheckpoint",
+      "args": [
+        "host-left"
+      ],
+      "timeoutMs": 90000,
+      "stopOnFail": true
+    },
+    {
+      "id": "leave",
+      "do": "QuitToMenu",
+      "args": [
+        "frontend"
+      ],
+      "timeoutMs": 50000,
+      "stopOnFail": true
+    }
+  ]
+}

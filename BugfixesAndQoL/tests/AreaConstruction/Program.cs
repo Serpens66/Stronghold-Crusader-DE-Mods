@@ -2,6 +2,66 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using BugfixesAndQoL.AreaConstruction;
+using SHCDESE.Interop;
+
+foreach (var (tool, workers, unitType, minimumRecords) in new[]
+{
+    (eMappers.MAPPER_CATAPULT, 2, eChimps.CHIMP_TYPE_ENGINEER, 11),
+    (eMappers.MAPPER_TREBUCHET, 3, eChimps.CHIMP_TYPE_ENGINEER, 11),
+    (eMappers.MAPPER_SIEGE_TOWER, 4, eChimps.CHIMP_TYPE_ENGINEER, 11),
+    (eMappers.MAPPER_BATTERING_RAM, 4, eChimps.CHIMP_TYPE_ENGINEER, 11),
+    (eMappers.MAPPER_PORTABLE_SHIELD, 1, eChimps.CHIMP_TYPE_ENGINEER, 11),
+    (eMappers.MAPPER_ARAB_BALLISTA, 2, eChimps.CHIMP_TYPE_ENGINEER, 20),
+    (eMappers.MAPPER_TUNNEL_CONSTRUCTION, 1, eChimps.CHIMP_TYPE_TUNNELER, 3)
+})
+{
+    if (CrewPlacement.Required(tool) != workers || CrewPlacement.UnitType(tool) != unitType ||
+        CrewPlacement.MinimumFreeRecords(tool) != minimumRecords)
+        throw new InvalidOperationException($"Unexpected Vanilla placement requirements for {tool}.");
+
+    var crewBudget = new CrewBudget(workers, 3 * workers - 1);
+    if (!crewBudget.CanReserve)
+        throw new InvalidOperationException($"The first {tool} must fit.");
+    crewBudget.HoldPending(workers);
+    if (!crewBudget.HasPendingOrder || !crewBudget.CanReserve)
+        throw new InvalidOperationException($"A pending {tool} must leave enough crew for exactly one more site.");
+    crewBudget.Reserve();
+    if (crewBudget.CanReserve)
+        throw new InvalidOperationException($"The remaining crew cannot build another {tool}.");
+
+    crewBudget = new CrewBudget(workers, 2 * workers - 1);
+    if (crewBudget.HasPendingOrder || !crewBudget.CanReserve)
+        throw new InvalidOperationException($"The live selection after a completed {tool} must not be charged twice.");
+    crewBudget = new CrewBudget(workers, workers - 1);
+    if (crewBudget.CanReserve)
+        throw new InvalidOperationException($"A reduction in the live selection must prevent another {tool}.");
+}
+if (CrewPlacement.Required(eMappers.MAPPER_TUNNEL) != 0 ||
+    CrewPlacement.Required(eMappers.MAPPER_HOVEL) != 0 || !default(CrewBudget).CanReserve)
+    throw new InvalidOperationException("Ordinary placements must retain the existing budget rules.");
+Console.WriteLine("PASS: all seven crew mappers, live selection limits, and pending crew reservations.");
+
+var firstGesture = new PlacementFeedback();
+using (PlacementFeedback.Enter(firstGesture)) { } // Vanilla rejects the first click before emitting a cue.
+using (PlacementFeedback.Enter(firstGesture))
+{
+    if (!PlacementFeedback.AllowSound() || !PlacementFeedback.AllowVoice())
+        throw new InvalidOperationException("The first accepted siege click must sound and speak.");
+    using (PlacementFeedback.Enter(null))
+        if (!PlacementFeedback.AllowSound() || !PlacementFeedback.AllowVoice())
+            throw new InvalidOperationException("An independent click may play both cues.");
+}
+for (int frame = 0; frame < 18; frame++)
+    using (PlacementFeedback.Enter(firstGesture))
+        if (PlacementFeedback.AllowSound() || PlacementFeedback.AllowVoice())
+            throw new InvalidOperationException("Later clicks in the same gesture must be quiet.");
+using (PlacementFeedback.Enter(new PlacementFeedback()))
+    if (!PlacementFeedback.AllowSound() || PlacementFeedback.AllowSound() || !PlacementFeedback.AllowVoice())
+        throw new InvalidOperationException("A new gesture must own its own placement and speech allowance.");
+if (!PlacementFeedback.AllowSound() || !PlacementFeedback.AllowSound() ||
+    !PlacementFeedback.AllowVoice() || !PlacementFeedback.AllowVoice())
+    throw new InvalidOperationException("Ordinary clicks outside a gesture must remain unchanged.");
+Console.WriteLine("PASS: rejected and delayed placement feedback, independent gestures and single clicks.");
 
 var cadence = new StorageBuildCadence();
 if (!cadence.TryBegin(0))
@@ -52,57 +112,114 @@ void Grid(Tile end, int width = 4, int height = 4, int size = 90) =>
 void Expect(params (int X, int Y)[] expected)
 {
     if (!result.Select(tile => (tile.X, tile.Y)).SequenceEqual(expected))
-        throw new InvalidOperationException("Unexpected ordered placement grid.");
+        throw new InvalidOperationException($"Expected {string.Join(", ", expected)}, got " +
+            string.Join(", ", result.Select(tile => (tile.X, tile.Y))));
 }
 
 Grid(new Tile(23, 23));
 Expect((20, 20));
 Grid(new Tile(24, 20));
-Expect((20, 20), (24, 20), (20, 24), (24, 24));
+Expect((20, 20), (24, 20));
 Grid(new Tile(12, 15));
 Expect((20, 20), (16, 20), (20, 16), (16, 16));
 Grid(new Tile(12, 20));
-Expect((20, 20), (16, 20), (20, 24), (16, 24));
+Expect((20, 20), (16, 20));
+Grid(new Tile(29, 20));
+Expect((20, 20), (24, 20), (29, 20));
+Grid(new Tile(32, 20));
+Expect((20, 20), (24, 20), (29, 20));
+Grid(new Tile(38, 20));
+Expect((20, 20), (24, 20), (29, 20), (33, 20), (38, 20));
+Grid(new Tile(20, 11));
+Expect((20, 20), (20, 16), (20, 11));
 
 Grid(new Tile(29, 29));
-if (result.Count != 16 || result.Distinct().Count() != 16 ||
-    result.Any(tile => tile.X == 28 || tile.Y == 28) ||
-    !result.Contains(new Tile(29, 29)))
-    throw new InvalidOperationException("The tiled blocks must leave one tile between footprints.");
+Expect((20, 20), (24, 20), (20, 24), (24, 24), (20, 29), (24, 29), (29, 29), (29, 20), (29, 24));
 
 Grid(new Tile(28, 28));
 Expect((20, 20), (24, 20), (20, 24), (24, 24));
 Grid(new Tile(26, 25), 3, 2);
 Expect((20, 20), (23, 20), (20, 22), (23, 22),
-    (20, 25), (23, 25), (20, 27), (23, 27));
+    (20, 25), (23, 25));
 Grid(new Tile(int.MaxValue, int.MaxValue), size: 26);
 Expect((20, 20), (24, 20), (20, 24), (24, 24));
-Console.WriteLine("PASS: fixed anchor, all drag directions, shrinking, spacing, rectangular footprints and map bounds.");
 
-if (QuarryLayout.Fill(result, anchor, new Tile(25, 25)))
+foreach (int dx in new[] { -1, 1 })
+foreach (int dy in new[] { -1, 1 })
+{
+    Grid(new Tile(20 + 9 * dx, 20 + 9 * dy));
+    Expect((20, 20), (20 + 4 * dx, 20), (20, 20 + 4 * dy), (20 + 4 * dx, 20 + 4 * dy),
+        (20, 20 + 9 * dy), (20 + 4 * dx, 20 + 9 * dy), (20 + 9 * dx, 20 + 9 * dy),
+        (20 + 9 * dx, 20), (20 + 9 * dx, 20 + 4 * dy));
+    Grid(new Tile(20 + 4 * dx, 20 + 4 * dy));
+    Expect((20, 20), (20 + 4 * dx, 20), (20, 20 + 4 * dy), (20 + 4 * dx, 20 + 4 * dy));
+    Grid(new Tile(20 + 3 * dx, 20 + 9 * dy));
+    Expect((20, 20), (20, 20 + 4 * dy), (20, 20 + 9 * dy));
+}
+Grid(anchor);
+Expect((20, 20));
+Console.WriteLine("PASS: fixed anchor, single rows, partial blocks, shrinking, spacing, rectangular footprints and map bounds.");
+
+void CrewGrid(Tile end, int size = 90) =>
+    AreaGrid.Fill(result, anchor, end, 3, 3, size, spaceEveryPlacement: true);
+
+CrewGrid(new Tile(23, 23));
+Expect((20, 20));
+CrewGrid(new Tile(24, 20));
+Expect((20, 20), (24, 20));
+CrewGrid(new Tile(20, 12));
+Expect((20, 20), (20, 16), (20, 12));
+foreach (int dx in new[] { -4, 4 })
+foreach (int dy in new[] { -4, 4 })
+{
+    CrewGrid(new Tile(20 + 2 * dx, 20 + 2 * dy));
+    Expect((20, 20), (20, 20 + dy), (20 + dx, 20 + dy), (20 + dx, 20),
+        (20, 20 + 2 * dy), (20 + dx, 20 + 2 * dy), (20 + 2 * dx, 20 + 2 * dy),
+        (20 + 2 * dx, 20), (20 + 2 * dx, 20 + dy));
+}
+CrewGrid(new Tile(int.MaxValue, int.MaxValue), size: 24);
+Expect((20, 20));
+Console.WriteLine("PASS: crew placements leave one tile between every footprint in both axes.");
+
+var reserved = new List<Tile>();
+bool Quarries(Tile end) => QuarryLayout.Fill(result, reserved, anchor, end);
+
+if (Quarries(new Tile(25, 25)))
     throw new InvalidOperationException("A short quarry gesture must use the ordinary single placement.");
 Expect((20, 20));
 foreach (int directionX in new[] { -1, 1 })
 foreach (int directionY in new[] { -1, 1 })
 {
-    if (!QuarryLayout.Fill(result, anchor, new Tile(20 + directionX * 70, 20 + directionY * 70)) ||
-        !QuarryLayout.IsBlock(result))
+    if (!Quarries(new Tile(20 + directionX * 70, 20 + directionY * 70)) ||
+        !QuarryLayout.IsBlock(reserved) || !result.SequenceEqual(reserved))
         throw new InvalidOperationException("A long drag must produce one anchored quarry block.");
     Expect((20, 20), (20 + directionX * 6, 20), (20, 20 + directionY * 6),
         (20 + directionX * 6, 20 + directionY * 6));
+    if (!Quarries(new Tile(20 + directionX * 18, 20)))
+        throw new InvalidOperationException("A drag along the map X axis must select two quarry sites.");
+    Expect((20, 20), (20 + directionX * 6, 20));
+    if (reserved.Count != 4 || !QuarryLayout.IsBlock(reserved) || !QuarryLayout.IsOrderedSubset(reserved, result) ||
+        QuarryLayout.IsOrderedSubset(reserved, result.AsEnumerable().Reverse().ToArray()))
+        throw new InvalidOperationException("An ordered quarry pair must fit the existing multiplayer reservation.");
+    if (!Quarries(new Tile(20, 20 + directionY * 18)))
+        throw new InvalidOperationException("A drag along the map Y axis must select two quarry sites.");
+    Expect((20, 20), (20, 20 + directionY * 6));
 }
 
-QuarryLayout.Fill(result, anchor, new Tile(26, 26));
+Quarries(new Tile(26, 25));
+Expect((20, 20), (26, 20));
+Quarries(new Tile(26, 26));
 var existingPiles = new[] { new Tile(22, 14) };
-if (QuarryLayout.AllowsPile(new Tile(25, 20), result, existingPiles) ||
-    QuarryLayout.AllowsPile(new Tile(20, 15), result, existingPiles) ||
-    QuarryLayout.AllowsPile(new Tile(21, 14), result, existingPiles) ||
-    QuarryLayout.AllowsPile(new Tile(799, 20), result, existingPiles) ||
-    !QuarryLayout.AllowsPile(new Tile(20, 14), result, existingPiles))
+if (QuarryLayout.AllowsPile(new Tile(25, 20), reserved, existingPiles) ||
+    QuarryLayout.AllowsPile(new Tile(20, 15), reserved, existingPiles) ||
+    QuarryLayout.AllowsPile(new Tile(21, 14), reserved, existingPiles) ||
+    QuarryLayout.AllowsPile(new Tile(799, 20), reserved, existingPiles) ||
+    !QuarryLayout.AllowsPile(new Tile(20, 14), reserved, existingPiles))
     throw new InvalidOperationException("A pile must avoid the whole block, its walkway, map edges and other piles.");
-QuarryLayout.Fill(result, new Tile(796, 780), new Tile(799, 790));
+QuarryLayout.Fill(result, reserved, new Tile(796, 780), new Tile(799, 790));
 Expect((796, 780), (796, 786));
-if (!QuarryLayout.IsBlock(result) || QuarryLayout.IsBlock(new[] { anchor, new Tile(20, 26) }))
+if (!QuarryLayout.IsBlock(reserved) || !QuarryLayout.IsOrderedSubset(reserved, result) ||
+    QuarryLayout.IsBlock(new[] { anchor, new Tile(20, 26) }))
     throw new InvalidOperationException("Only canonical blocks may reach simulation, including a clipped map edge.");
 Console.WriteLine("PASS: one quarry block, fixed order, protected walkway and disjoint pile footprints.");
 
@@ -117,6 +234,8 @@ Storage(new Tile(20, 9));
 Expect((20, 20), (20, 15), (20, 10));
 Storage(new Tile(30, 25));
 Expect((20, 20), (25, 20), (30, 20), (20, 25), (25, 25), (30, 25));
+Storage(new Tile(30, 10));
+Expect((20, 20), (25, 20), (30, 20), (20, 15), (25, 15), (30, 15), (20, 10), (25, 10), (30, 10));
 Storage(new Tile(15, 25));
 Expect((20, 20), (15, 20), (20, 25), (15, 25));
 Storage(new Tile(15, 15));

@@ -10,18 +10,28 @@ namespace BugfixesAndQoL.AreaConstruction
         internal const int MapSize = 800;
         private const int WalkwayWidth = 1;
 
-        internal static bool Fill(List<Tile> sites, Tile start, Tile end)
+        internal static bool Fill(List<Tile> sites, List<Tile> reserved, Tile start, Tile end)
         {
-            int dx = end.X - start.X;
-            int dy = end.Y - start.Y;
             sites.Clear();
-            if (Math.Abs(dx) < Scale && Math.Abs(dy) < Scale)
+            reserved.Clear();
+            if (!Inside(start))
+                return false;
+
+            Tile delta = AreaGrid.ClampedDelta(start, end, MapSize);
+            bool reachesX = Math.Abs(delta.X) >= Scale;
+            bool reachesY = Math.Abs(delta.Y) >= Scale;
+            if (!reachesX && !reachesY)
             {
                 sites.Add(start);
                 return false;
             }
 
-            AddBlock(sites, start, dx < 0 ? -Scale : Scale, dy < 0 ? -Scale : Scale);
+            int dx = delta.X < 0 ? -Scale : Scale;
+            int dy = delta.Y < 0 ? -Scale : Scale;
+            AddBlock(reserved, start, dx, dy);
+            foreach (Tile tile in reserved)
+                if ((reachesX || tile.X == start.X) && (reachesY || tile.Y == start.Y))
+                    sites.Add(tile);
             return true;
         }
 
@@ -63,6 +73,17 @@ namespace BugfixesAndQoL.AreaConstruction
                 if (Overlaps(pile, other, PileScale))
                     return false;
             return true;
+        }
+
+        internal static bool IsOrderedSubset(IReadOnlyList<Tile> reserved, IReadOnlyList<Tile> candidates)
+        {
+            if (candidates.Count == 0)
+                return false;
+            int index = 0;
+            foreach (Tile site in reserved)
+                if (site.Equals(candidates[index]) && ++index == candidates.Count)
+                    return true;
+            return false;
         }
 
         private static bool Overlaps(Tile pile, Tile corner, int width) =>

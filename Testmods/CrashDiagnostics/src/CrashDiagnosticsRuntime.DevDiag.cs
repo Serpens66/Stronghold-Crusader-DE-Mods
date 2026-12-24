@@ -65,10 +65,15 @@ namespace CrashDiagnostics
         internal CrashDiagnosticsRuntime(ManualLogSource logger, string directory)
         { log = logger; pluginDirectory = directory; }
 
-        internal bool IsActive => nativeActive;
+        internal bool IsActive => nativeActive || memoryTrace != null;
 
         internal void Initialize()
         {
+            if (DetectWine().StartsWith("Wine ", StringComparison.Ordinal))
+            {
+                InitializeMemoryTrace();
+                return;
+            }
             string nativePath = Path.Combine(pluginDirectory, "CrashDiagnostics.Native.dll");
             string collector = Path.Combine(pluginDirectory, "CrashDiagnostics.Collector.exe");
             if (!File.Exists(nativePath) || !File.Exists(collector))

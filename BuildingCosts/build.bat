@@ -123,7 +123,7 @@ if "%BUILD_EXIT_CODE%"=="0" (
   if errorlevel 1 set "BUILD_EXIT_CODE=1"
 )
 if "%BUILD_EXIT_CODE%"=="0" (
-  "%PROJECT_DIR%tests\bin\HumanCostSettings.Tests.exe" "%PROJECT_DIR%.." "%GAME_DIR%" "%API_SHARED_DIR%" "%EXTENDER_DIR%"
+  "%PROJECT_DIR%tests\bin\HumanCostSettings.Tests.exe" "%PROJECT_DIR%.." "%GAME_DIR%" "%PROJECT_DIR%BepInEx\plugins\BuildingCosts_Serp\BuildingCosts.dll" "%API_SHARED_DIR%" "%EXTENDER_DIR%"
   if errorlevel 1 set "BUILD_EXIT_CODE=1"
 )
 popd

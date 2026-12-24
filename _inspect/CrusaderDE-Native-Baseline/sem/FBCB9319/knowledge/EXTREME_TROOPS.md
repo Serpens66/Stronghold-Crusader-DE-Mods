@@ -321,3 +321,7 @@ removed at deployment. All 51 installed package paths matched the tested
 candidate by SHA-256. The manifest of file hashes and run IDs is
 `.work/a/bfq-trails/001/installation.json`. The separate multiplayer
 client was unavailable for live acceptance.
+
+## Mana counter identity clarified, 2026-12-13 [Vanilla facts]
+
+The earlier unidentified `0xCDB20` counter is now independently confirmed as Extreme Power mana by matching its updater address to selection and dispatcher spending. For a one-based player ID, the precise expression is manager `+0x137DD0+(playerId-1)*0x583C`; the earlier `+player*stride` expression requires a zero-based ordinal. Updater-local `+0x3950`, public resource-view `+0x39D4` and image `0x379E7A4+playerId*0x583C` alias that same DWORD. Exact signed gates, adjacency and source provenance: [EXTREME_POWER_MANA.md](EXTREME_POWER_MANA.md). This appended finding supersedes the earlier uncertainty without changing its historical lines.

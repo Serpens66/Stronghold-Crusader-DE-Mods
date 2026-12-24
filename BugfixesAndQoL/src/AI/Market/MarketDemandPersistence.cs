@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Threading;
 using APIShared;
 using APIShared.Economy;
 using APIShared.Multiplayer;
@@ -12,6 +14,8 @@ namespace BugfixesAndQoL.AI.Market
 {
     internal static unsafe partial class MarketPendingDemandFix
     {
+        private const string AgreementFeature = "pending-demand-v1";
+        private const string RepairRecord = "market-demand-ledger";
         private static AiMarketRegistration marketRegistration;
         private static VersionedSaveDataHandle saveHandle;
         private static MissionContext attempt;
@@ -24,7 +28,7 @@ namespace BugfixesAndQoL.AI.Market
         internal static bool FeatureReady => Ready && consumersReady && saveHandle != null && CorrectionFailures == 0 && AiMarketEvents.IsAvailable &&
             VersionedSaveData.IsAtomicWriteAvailable && NativeWorldRestoreEvents.IsAvailable;
         private static bool MultiplayerReady => Requested && FeatureReady && agreementRegistered && resyncRegistered &&
-            MultiplayerResyncEvents.IsAvailable && MultiplayerResyncEvents.CheckIntegrity();
+            MultiplayerResyncEvents.CheckIntegrity() && MultiplayerResyncData.CheckIntegrity();
         private static bool Requested => System.Threading.Volatile.Read(ref requested) != 0;
         private static bool SelectedForCurrentWorld => Requested && FeatureReady && attempt != null && !attempt.IsEditor &&
             (!attempt.Mode.IsRealMultiplayer || worldState.Agreed);
@@ -54,7 +58,7 @@ namespace BugfixesAndQoL.AI.Market
             // is unavailable. Every peer then agrees to leave this fix inactive.
             try
             {
-                SimulationAgreement.Register(Owner, "pending-demand-v1", false, () => MultiplayerReady, SetAgreement);
+                SimulationAgreement.Register(Owner, AgreementFeature, false, () => MultiplayerReady, SetAgreement);
                 agreementRegistered = true;
             }
             catch (Exception failure) { Shared.DebugLogHelper.LogError(log, "AI_MARKET_MP_UNAVAILABLE: " + failure); }
@@ -83,7 +87,10 @@ namespace BugfixesAndQoL.AI.Market
             catch (Exception failure) { RegistrationFailure("restore participant", failure); }
             try
             {
-                resyncRegistered = MultiplayerResyncEvents.TryRegister(Owner, "market-ledger", SuspendForRepair, ResumeAfterRepair, out string reason, -100);
+                resyncRegistered = MultiplayerResync.TryRegister<Request[]>(Owner, RepairRecord, 1, MarketDemandSaveCodec.MaximumEncodedBytes,
+                    CaptureRepairLedger, PrepareRepairLedger, CommitRepairLedger, out string reason,
+                    SuspendForRepair, ResumeAfterRepair, order: -100,
+                    checkpoint: CaptureLedgerCheckpoint, automatic: true);
                 if (!resyncRegistered) Shared.DebugLogHelper.LogError(log, "AI_MARKET_MP_UNAVAILABLE: " + reason);
             }
             catch (Exception failure) { Shared.DebugLogHelper.LogError(log, "AI_MARKET_MP_UNAVAILABLE: " + failure); }
@@ -169,9 +176,9 @@ namespace BugfixesAndQoL.AI.Market
         private static void EndDemandAttempt(long id)
         { lock (gate) { if (attempt?.SessionId != id) return; End(); worldState.End(); attempt = null; preparedSession = 0; preparedRows = null; preparedFailure = null; } }
         private static void SuspendForRepair()
-        { lock (gate) { worldState.InRepair = true; Array.Clear(requests, 0, requests.Length); PublishWorldGate(); } }
+        { lock (gate) { worldState.InRepair = true; PublishWorldGate(); } }
         private static void ResumeAfterRepair()
-        { lock (gate) { Array.Clear(requests, 0, requests.Length); Array.Clear(decisionDepth, 0, decisionDepth.Length); worldState.InRepair = false; PublishWorldGate(); } }
+        { lock (gate) { Array.Clear(decisionDepth, 0, decisionDepth.Length); worldState.InRepair = false; PublishWorldGate(); } }
 
         private static bool CaptureLedger(VersionedSaveWriter writer)
         {
@@ -179,30 +186,68 @@ namespace BugfixesAndQoL.AI.Market
             {
                 if (SelectedForCurrentWorld && (worldState.InRepair || MultiplayerResyncEvents.IsInProgress))
                     throw new InvalidOperationException("Cannot save market ledger during repair.");
-                if (!AdmittedForCurrentWorld)
-                { writer.Write("ledger", MarketDemandSaveCodec.Encode(Array.Empty<MarketDemandSaveRow>())); return true; }
-                for (int player = 1; player <= Players; player++)
-                    if (decisionDepth[player] != 0) throw new InvalidOperationException("Cannot save market ledger inside an unfinished native purchase decision.");
-                var rows = new List<MarketDemandSaveRow>(MarketDemandSaveCodec.MaximumRows);
-                for (int player = 1; player <= Players; player++)
-                    for (int good = 1; good < Goods; good++)
-                    {
-                        Request r = requests[player * Goods + good];
-                        if (!r.Target.Active) continue;
-                        if (!ValidateRestoredRequest(player, good, r))
-                        {
-                            // Policy/ownership can legitimately end before the next market call
-                            // (for example LastStand1->0). Omit that detached snapshot row;
-                            // capture must not change live authority, even if saving later fails.
-                            continue;
-                        }
-                        rows.Add(new MarketDemandSaveRow { Player = player, Good = good, SourceRva = r.SourceRva,
-                            PolicySourceRva = r.PolicySourceRva, SourceStock = r.SourceStock, GoalAmount = r.GoalAmount, Target = r.Target, UnitId = r.AmmoOrigin.UnitId,
-                            UnitOwner = r.AmmoOrigin.Owner, UnitGlobalId = r.AmmoOrigin.GlobalId, UnitCreationTick = r.AmmoOrigin.CreationTick });
-                    }
-                writer.Write("ledger", MarketDemandSaveCodec.Encode(rows.ToArray())); return true;
+                var rows = AdmittedForCurrentWorld ? SnapshotLedger(repair: false) : Array.Empty<MarketDemandSaveRow>();
+                writer.Write("ledger", MarketDemandSaveCodec.Encode(rows));
+                return true;
             }
         }
+
+        private static byte[] CaptureLedgerCheckpoint()
+        {
+            lock (gate)
+                return AdmittedForCurrentWorld ? MarketDemandSaveCodec.Encode(SnapshotLedger(repair: true)) : Array.Empty<byte>();
+        }
+
+        private static byte[] CaptureRepairLedger()
+        {
+            lock (gate)
+            {
+                if (!SelectedForCurrentWorld) return Array.Empty<byte>();
+                if (!worldState.InRepair) throw new InvalidOperationException("Market ledger writers were not suspended for repair.");
+                // Private provenance is frozen at Started. Capture still reads current native
+                // cells and policy, so the host takes this snapshot at the late boundary.
+                return MarketDemandSaveCodec.Encode(SnapshotLedger(repair: true));
+            }
+        }
+
+        private static MarketDemandSaveRow[] SnapshotLedger(bool repair)
+        {
+            var rows = new List<MarketDemandSaveRow>(MarketDemandSaveCodec.MaximumRows);
+            for (int player = 1; player <= Players; player++)
+            {
+                if (decisionDepth[player] != 0)
+                    throw new InvalidOperationException("Cannot capture market ledger inside an unfinished native purchase decision.");
+                for (int good = 1; good < Goods; good++)
+                {
+                    Request r = requests[player * Goods + good];
+                    if (!r.Target.Active) continue;
+                    if (repair && r.WaitingAfter)
+                        throw new InvalidOperationException("Cannot repair market ledger inside an unfinished native demand store.");
+                    // Policy/ownership can end before the next market call. A detached row
+                    // contributes no authority, and observing it must not change the live ledger.
+                    if (!ValidateRestoredRequest(player, good, ref r, rebaseStock: repair)) continue;
+                    rows.Add(r.ToSaveRow(player, good));
+                }
+            }
+            return rows.ToArray();
+        }
+
+        private static Request[] PrepareRepairLedger(ReadOnlyMemory<byte> bytes)
+        {
+            lock (gate)
+            {
+                bool selected = SelectedForCurrentWorld;
+                if (bytes.IsEmpty != !selected || (selected && !worldState.InRepair))
+                    throw new InvalidDataException("Peers disagree on market ledger repair admission.");
+                var rows = selected ? MarketDemandSaveCodec.Decode(bytes.ToArray()) : Array.Empty<MarketDemandSaveRow>();
+                if (!TryPrepareRequests(rows, out var replacement))
+                    throw new InvalidDataException("Host market ledger does not match the repaired native purchase cells, policy or origin.");
+                return replacement;
+            }
+        }
+
+        private static void CommitRepairLedger(Request[] replacement) => Volatile.Write(ref requests, replacement);
+
         private static void PrepareLedger(VersionedSaveLoad load)
         {
             lock (gate)
@@ -231,17 +276,22 @@ namespace BugfixesAndQoL.AI.Market
             try
             {
                 bool accepted = RestoreLedgerCore(context);
-                if (!accepted) ReportRestoreFault("AI market ledger cannot validate the restored native world.");
+                if (!accepted)
+                    ReportRestoreFault("ledger-restore-validation-failed", "AI market ledger cannot validate the restored native world.");
                 return accepted;
             }
             catch (Exception failure)
             {
-                ReportRestoreFault("AI market ledger restore failed: " + failure.Message);
+                ReportRestoreFault("ledger-restore-exception", "AI market ledger restore failed: " + failure.Message, failure);
                 throw; // The shared restore owner catches this and rejects initialization once.
             }
         }
-        private static void ReportRestoreFault(string message)
-        { bool active; lock (gate) active = AdmittedForCurrentWorld; if (active) SimulationAgreement.ReportFault(message); }
+        private static void ReportRestoreFault(string causeCode, string message, Exception error = null)
+        {
+            bool active;
+            lock (gate) active = AdmittedForCurrentWorld;
+            if (active) SimulationAgreement.ReportFault(Owner, AgreementFeature, causeCode, message, error);
+        }
         private static bool RestoreLedgerCore(NativeWorldRestoreContext context)
         {
             lock (gate)
@@ -257,21 +307,25 @@ namespace BugfixesAndQoL.AI.Market
                     Array.Clear(requests, 0, requests.Length);
                     worldState.NativeArmed = true; PublishWorldGate(); return true;
                 }
-                var restored = new Request[requests.Length];
-                foreach (var row in preparedRows)
-                {
-                    var request = new Request { Target = row.Target, SourceRva = row.SourceRva, PolicySourceRva = row.PolicySourceRva,
-                        GoalSession = attempt.SessionId, SourceStock = row.SourceStock, GoalAmount = row.GoalAmount,
-                        AmmoOrigin = new MarketAmmoDemandSource.Origin { UnitId = row.UnitId, Owner = row.UnitOwner,
-                            GlobalId = row.UnitGlobalId, CreationTick = row.UnitCreationTick } };
-                    if (!ValidateRestoredRequest(row.Player, row.Good, request)) return false;
-                    restored[row.Player * Goods + row.Good] = request;
-                }
+                if (!TryPrepareRequests(preparedRows, out var restored)) return false;
                 Array.Copy(restored, requests, requests.Length);
                 restoredInvocation = context.InvocationId; worldState.NativeArmed = true; PublishWorldGate(); return true;
             }
         }
-        private static bool ValidateRestoredRequest(int player, int good, Request request)
+
+        private static bool TryPrepareRequests(MarketDemandSaveRow[] rows, out Request[] replacement) =>
+            MarketDemandSaveCodec.TryPrepare(rows, Goods, requests.Length, TryPrepareRequest, out replacement);
+
+        private static bool TryPrepareRequest(MarketDemandSaveRow row, out Request request)
+        {
+            request = new Request { Target = row.Target, SourceRva = row.SourceRva, PolicySourceRva = row.PolicySourceRva,
+                GoalSession = attempt.SessionId, SourceStock = row.SourceStock, GoalAmount = row.GoalAmount,
+                AmmoOrigin = new MarketAmmoDemandSource.Origin { UnitId = row.UnitId, Owner = row.UnitOwner,
+                    GlobalId = row.UnitGlobalId, CreationTick = row.UnitCreationTick } };
+            return ValidateRestoredRequest(row.Player, row.Good, ref request);
+        }
+
+        private static bool ValidateRestoredRequest(int player, int good, ref Request request, bool rebaseStock = false)
         {
             if (attempt == null || request.GoalSession != session || request.GoalSession != attempt.SessionId ||
                 !ValidCell(player, good) || !GamePlayerManagerAPI.Instance.IsAIPlayer(player) ||
@@ -280,12 +334,23 @@ namespace BugfixesAndQoL.AI.Market
                 (material ? MarketDemandPolicy.MaterialStockGoal : family == MarketDemandSourceFamily.Ammo ? MarketDemandPolicy.AutoAmmo : MarketDemandPolicy.FixedBatch) != request.Target.Policy ||
                 !DescribeSource(request.PolicySourceRva, good, out bool policyMaterial, out MarketDemandSourceFamily policyFamily, out _) ||
                 policyMaterial != material || material && request.Target.MaterialPadding != padding || !material && (family != request.Target.Family || policyFamily != family) ||
-                ((int*)&resources->r_AIPendingMarketPurchaseAmountNull)[good] != request.Target.ExpectedPending ||
-                ((int*)&resources->r_TotalGoodsNull)[good] != request.Target.LastObservedStock ||
-                unchecked((int)resources->r_AILordMinusOne) != request.Target.AicId || !CorrectionCovered(good) ||
+                !CorrectionCovered(good) ||
                 !TryPolicy(player, good, resources, request, out long policy) || policy != request.Target.PolicyToken) return false;
-            return request.Target.Policy != MarketDemandPolicy.AutoAmmo ||
-                request.AmmoOrigin.TryDesired(player, request.Target.LastObservedStock, out _) != MarketAmmoDemandSource.Result.Unknown;
+            int pending = ((int*)&resources->r_AIPendingMarketPurchaseAmountNull)[good];
+            int stock = ((int*)&resources->r_TotalGoodsNull)[good];
+            int aicId = unchecked((int)resources->r_AILordMinusOne);
+            if (rebaseStock)
+            {
+                // Later Chores in the same dispatch list can change native stock after Started.
+                // Retain already-proven credit on the detached copy and skip unobserved gains.
+                if (!request.Target.TryRebaseObservedStock(pending, stock, aicId)) return false;
+            }
+            else if (pending != request.Target.ExpectedPending || stock != request.Target.LastObservedStock ||
+                aicId != request.Target.AicId) return false;
+            if (request.Target.Policy != MarketDemandPolicy.AutoAmmo) return true;
+            // An ended origin can still own this exact positive cell. Preserve the row so the
+            // next normal purchase decision can cancel it before Vanilla spends on the old goal.
+            return request.AmmoOrigin.TryDesired(player, stock, out _) != MarketAmmoDemandSource.Result.Unknown;
         }
     }
 }

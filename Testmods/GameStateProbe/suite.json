@@ -1,0 +1,14 @@
+{
+  "suite": "GameStateProbe",
+  "kind": "tool",
+  "tests": [
+    {
+      "id": "GameStateProbe",
+      "role": "tool",
+      "entry": [
+        "."
+      ],
+      "manual": "Specialist tool or fixture, no automatic verdict"
+    }
+  ]
+}

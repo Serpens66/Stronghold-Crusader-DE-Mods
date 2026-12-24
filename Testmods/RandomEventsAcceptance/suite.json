@@ -1,0 +1,32 @@
+{
+  "suite": "RandomEventsAcceptance",
+  "kind": "framework",
+  "modules": [],
+  "actions": [],
+  "tests": [
+    {
+      "id": "SP-events-simultaneous",
+      "role": "sp"
+    },
+    {
+      "id": "SP-events-calendar",
+      "role": "sp"
+    },
+    {
+      "id": "MP-events-calendar-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-events-calendar-host",
+      "role": "host",
+      "client": "MP-events-calendar-client.json",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "SP-events-recovery",
+      "role": "sp"
+    }
+  ]
+}

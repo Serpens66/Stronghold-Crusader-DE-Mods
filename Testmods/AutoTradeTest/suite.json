@@ -1,0 +1,12 @@
+{
+  "suite": "AutoTradeTest",
+  "kind": "api",
+  "guid": "AutoTradeTest_Serp",
+  "tests": [
+    {
+      "id": "AutoTradeTest.autotrade",
+      "scenario": "autotrade",
+      "role": "sp"
+    }
+  ]
+}

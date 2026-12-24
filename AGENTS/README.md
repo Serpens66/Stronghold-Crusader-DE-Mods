@@ -1,6 +1,6 @@
 # Themenspezifische Agentenanweisungen
 
-Ergänzungen zur Root-[`AGENTS.md`](../AGENTS.md). Diese Dateien werden nicht automatisch geladen; die Root-Datei legt in ihrer Routing-Tabelle fest, wann welche Datei Pflichtlektüre ist. Die Dateien gelten für alle Coding-Agenten (z. B. ChatGPT Codex, Claude Code) und verwenden deshalb nur normale Markdown-Links, keine toolspezifischen Importe.
+Ergänzungen zur Root-[`AGENTS.md`](../AGENTS.md). Allgemeine Richtlinien und Programmhinweise werden im [zentralen Einstieg](<D:/CDesktopLink/Unterlagen/AI Agent Tools/AGENTS.md>) gepflegt; diese Dateien enthalten SHCDE-Ergänzungen und gezielte Verweise. Diese Dateien werden nicht automatisch geladen; die Root-Datei legt in ihrer Routing-Tabelle fest, wann welche Datei Pflichtlektüre ist. Die Dateien gelten für alle Coding-Agenten (z. B. ChatGPT Codex, Claude Code) und verwenden deshalb nur normale Markdown-Links, keine toolspezifischen Importe.
 
 | Datei | Inhalt |
 |---|---|
@@ -23,7 +23,7 @@ Ergänzungen zur Root-[`AGENTS.md`](../AGENTS.md). Diese Dateien werden nicht au
 
 ## Pflege
 
-- Neue dauerhafte Regeln in die thematisch passende Datei schreiben; die Root-`AGENTS.md` nur für immer gültige Regeln, Hard-Gate-Einzeiler und die Routing-Tabelle verwenden.
+- Allgemeine Empfehlungen zentral pflegen und hier verlinken; SHCDE-Verträge in die passende lokale Datei schreiben. Die Root-`AGENTS.md` bleibt Projekteinstieg mit Routing und lokalen Freigaben.
 - Eine neue Themendatei immer in die Routing-Tabelle der Root-Datei und in diese Übersicht eintragen.
 - Jede Themendatei beginnt mit „**Lesen, wenn:** …“, damit ihre Auslöser eindeutig sind.
 - Regeln nicht in mehreren Dateien duplizieren; stattdessen verlinken.

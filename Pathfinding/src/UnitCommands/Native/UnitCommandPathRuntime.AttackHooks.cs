@@ -1,5 +1,6 @@
 using BepInEx.Logging;
 using APIShared;
+using APIShared.Pathfinding;
 using RedBird.Backends.NativeX64;
 using RedBird.Abstractions.Hooks;
 using RedBird.Abstractions.Hooks.Transaction;
@@ -74,7 +75,7 @@ namespace Pathfinding.UnitCommands
             {
                 if (IsPublished(pendingTransaction))
                 {
-                    disposed = true;
+                    DisableSharedPathfindingCallbacks();
                     TryLogDiagnosticFailure("published-command-initialization", new InvalidOperationException("Published hooks retained; command extensions disabled."));
                     return;
                 }
@@ -89,11 +90,13 @@ namespace Pathfinding.UnitCommands
 
         internal void TryInstallAttackApproachDiagnostics(ReadOnlySpan<byte> memory, ulong libraryBase)
         {
+            if (disposed) return;
             HookTransaction pendingTransaction = null;
             RedBirdDetour<AttackApproachFloodBuilderDelegate> pendingUnitFlood = null;
             RedBirdDetour<BuildingApproachBuilderDelegate> pendingBuildingApproach = null;
             RedBirdDetour<BuildingCandidateConsumerDelegate> pendingBuildingConsumer = null;
-            RedBirdDetour<RegionPairReachabilityDelegate> pendingRegionPair = null;
+            PclReachabilityRegistration pendingRegionPair = null;
+            PclReachabilityRegistration pendingRegionObserver = null;
             try
             {
                 Shared.NativeResolution unitFloodResolution = Resolve(
@@ -105,9 +108,6 @@ namespace Pathfinding.UnitCommands
                 Shared.NativeResolution buildingConsumerResolution = Resolve(
                     memory, BuildingCandidateConsumerPattern, BuildingCandidateConsumerRva,
                     "building attack candidate consumer");
-                Shared.NativeResolution regionPairResolution = Resolve(
-                    memory, RegionPairReachabilityPattern, RegionPairReachabilityRva,
-                    "attack-approach region-pair reachability helper");
                 Shared.NativeResolution directFillApproachResolution = Resolve(
                     memory, DirectFillApproachPattern, DirectFillApproachRva,
                     "direct FillMoat approach search");
@@ -118,7 +118,11 @@ namespace Pathfinding.UnitCommands
                 rootedAttackApproachFloodBuilder = ObserveAttackApproachFloodBuilder;
                 rootedBuildingApproachBuilder = ObserveBuildingApproachBuilder;
                 rootedBuildingCandidateConsumer = ObserveBuildingCandidateConsumer;
-                rootedRegionPairReachability = ObserveScopedRegionPairReachability;
+                if (!PclReachabilityBroker.TryRegister(PathfindingPlugin.PluginGuid, "unit-command-reachability", 0,
+                        PclReachabilityScope.AllQueries, TransformScopedRegionPairReachability, out pendingRegionPair, out string reason) ||
+                    !PclReachabilityBroker.TryObserve(PathfindingPlugin.PluginGuid, "unit-command-reachability-result", 0,
+                        PclReachabilityScope.AllQueries, ObserveFinalRegionPairReachability, out pendingRegionObserver, out reason))
+                    throw new InvalidOperationException("Shared region-pair reachability unavailable: " + reason);
 
                 pendingTransaction = CreateOwnedHookTransaction();
                 pendingUnitFlood = AddDetour(pendingTransaction,
@@ -130,20 +134,15 @@ namespace Pathfinding.UnitCommands
                 pendingBuildingConsumer = AddDetour(pendingTransaction,
                     libraryBase + unchecked((ulong)buildingConsumerResolution.Rva),
                     rootedBuildingCandidateConsumer);
-                pendingRegionPair = AddDetour(pendingTransaction,
-                    libraryBase + unchecked((ulong)regionPairResolution.Rva),
-                    rootedRegionPairReachability);
                 CommitResult commitResult = CommitPermanentHooks(pendingTransaction, "Attack approach hooks");
                 originalAttackApproachFloodBuilder = pendingUnitFlood.Original;
                 originalBuildingApproachBuilder = pendingBuildingApproach.Original;
                 originalBuildingCandidateConsumer = pendingBuildingConsumer.Original;
-                originalRegionPairReachability = pendingRegionPair.Original;
                 DiagWrapBuildingOriginals();
                 ValidatePublishedCommandHooks(pendingTransaction);
 
                 if (!commitResult.IsCompleteSuccess || !pendingUnitFlood.Committed ||
-                    !pendingBuildingApproach.Committed || !pendingBuildingConsumer.Committed ||
-                    !pendingRegionPair.Committed)
+                    !pendingBuildingApproach.Committed || !pendingBuildingConsumer.Committed)
                 {
                     throw new InvalidOperationException(
                         $"The attack-approach hooks were not installed atomically: {commitResult}.");
@@ -152,7 +151,11 @@ namespace Pathfinding.UnitCommands
                 attackApproachFloodBuilderDetour = pendingUnitFlood;
                 buildingApproachBuilderDetour = pendingBuildingApproach;
                 buildingCandidateConsumerDetour = pendingBuildingConsumer;
-                regionPairReachabilityDetour = pendingRegionPair;
+                originalRegionPairReachability = PclReachabilityBroker.CallOriginal;
+                regionPairReachabilityRegistration = pendingRegionPair;
+                regionPairFinalObserver = pendingRegionObserver;
+                pendingRegionObserver.SetEnabled(true);
+                pendingRegionPair.SetEnabled(true);
                 attackApproachHookTransaction = pendingTransaction;
                 Shared.DebugLogHelper.LogDebug(
                     log,
@@ -160,16 +163,21 @@ namespace Pathfinding.UnitCommands
                     $"unitFlood=0x{unitFloodResolution.Rva:X}, " +
                     $"buildingApproach=0x{buildingApproachResolution.Rva:X}, " +
                     $"buildingConsumer=0x{buildingConsumerResolution.Rva:X}, " +
-                    $"regionPair=0x{regionPairResolution.Rva:X}, " +
+                    $"regionPair=0x{RegionPairReachabilityRva:X}, " +
                     $"vanillaGroupMode=0x{GetTribeMovementModeRva:X}, " +
                     $"directFillApproach=0x{directFillApproachResolution.Rva:X}->" +
                     $"0x{DirectFillApproachRegionPairCallRva:X}.");
             }
             catch (Exception ex)
             {
+                pendingRegionPair?.Dispose();
+                pendingRegionObserver?.Dispose();
+                regionPairReachabilityRegistration = null;
+                regionPairFinalObserver = null;
+                originalRegionPairReachability = null;
                 if (IsPublished(pendingTransaction))
                 {
-                    disposed = true;
+                    DisableSharedPathfindingCallbacks();
                     TryLogDiagnosticFailure("published-command-initialization", new InvalidOperationException("Published hooks retained; command extensions disabled."));
                     return;
                 }
@@ -178,11 +186,9 @@ namespace Pathfinding.UnitCommands
                 attackApproachFloodBuilderDetour = null;
                 buildingApproachBuilderDetour = null;
                 buildingCandidateConsumerDetour = null;
-                regionPairReachabilityDetour = null;
                 rootedAttackApproachFloodBuilder = null;
                 rootedBuildingApproachBuilder = null;
                 rootedBuildingCandidateConsumer = null;
-                rootedRegionPairReachability = null;
                 Shared.DebugLogHelper.LogErrorLimited(log, "Pathfinding/UnitCommandPathRuntime.AttackHooks/TryInstallAttackApproachDiagnostics", "Pathfinding friendly-moat-movement shared E2610/attack-approach hooks were not installed; " +
                     "the ladder attack fix, building commands, and direct FillMoat staging remain Vanilla while the " +
                     $"existing movement feature remains active: {ex}");
@@ -232,17 +238,6 @@ namespace Pathfinding.UnitCommands
                     0xED, 0xFF, 0x48, 0x69, 0xD1, 0x90, 0x04, 0x00
                 },
                 "building attack candidate consumer entry");
-            ValidateExactBytes(
-                memory, RegionPairReachabilityRva,
-                new byte[]
-                {
-                    0x40, 0x55, 0x41, 0x54, 0x41, 0x55, 0x41, 0x56,
-                    0x48, 0x8D, 0xAC, 0x24, 0x78, 0xF7, 0xFF, 0xFF,
-                    0x48, 0x81, 0xEC, 0x88, 0x09, 0x00, 0x00, 0x48,
-                    0x8B, 0x05, 0x7A, 0x5D, 0x25, 0x00, 0x48, 0x33,
-                    0xC4, 0x48, 0x89, 0x85, 0x70, 0x08, 0x00, 0x00
-                },
-                "attack-approach region-pair helper entry");
             ValidateExactBytes(
                 memory, GetTribeMovementModeRva,
                 new byte[]

@@ -186,13 +186,19 @@ namespace BugfixesAndQoL.AI.Market
             return wanted != ExpectedPending;
         }
 
-        // Native 3EC90 supplies only its selected purchase and then clears that
-        // pending cell. Refresh surviving packages without counting our own buy
-        // as an avoided external delivery; its cleared package is invalidated.
-        internal void ObserveDecisionEnd(int currentPending, int currentStock, int currentAicId)
+        // A stock observation without a delivery receipt updates the next observation's
+        // baseline. It cannot grant credit or keep a package whose ownership changed.
+        internal bool TryRebaseObservedStock(int currentPending, int currentStock, int currentAicId)
         {
-            if (CheckOwner(currentPending, currentStock, currentAicId)) LastObservedStock = currentStock;
+            if (!CheckOwner(currentPending, currentStock, currentAicId)) return false;
+            LastObservedStock = currentStock;
+            return true;
         }
+
+        // Native 3EC90 supplies only its selected purchase and then clears that
+        // pending cell. Refresh surviving packages without counting our own buy.
+        internal void ObserveDecisionEnd(int currentPending, int currentStock, int currentAicId) =>
+            TryRebaseObservedStock(currentPending, currentStock, currentAicId);
 
         private bool CheckOwner(int pending, int stock, int aicId)
         {

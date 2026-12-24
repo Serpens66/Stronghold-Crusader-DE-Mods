@@ -164,6 +164,9 @@ try {
         CD_RegisterImage=@('System.UInt32','System.UInt64','System.UInt64','System.String','System.String')
         CD_PublishContext=@('System.UInt32','System.String'); CD_RecordEvent=@('System.Void','System.UInt32','System.Int64','System.Int64','System.Int64')
         CD_MarkShutdown=@('System.Void'); CD_GetStatus=@('System.UInt32'); CD_Bootstrap=@('System.Void','System.UInt32')
+        CD_StartMonoMemory=@('System.UInt32','System.String','System.String')
+        CD_ObserveMonoMemory=@('System.Void','System.Int64','System.Int32')
+        CD_StopMonoMemory=@('System.Void')
     }
     $exports = Pe-Exports $NativeLibrary
     foreach ($name in $expected.Keys | Sort-Object) {
@@ -180,6 +183,8 @@ try {
     }
     $initialize = @($nativeImports | Where-Object { $_.PInvokeInfo.EntryPoint -eq 'CD_Initialize' })[0]
     Check ($initialize.PInvokeInfo.IsCharSetUnicode) 'initialization paths use the UTF-16 native ABI'
+    $startMemory = @($nativeImports | Where-Object { $_.PInvokeInfo.EntryPoint -eq 'CD_StartMonoMemory' })[0]
+    Check ($startMemory.PInvokeInfo.IsCharSetUnicode) 'Mono journal and nonce use the UTF-16 native ABI'
     foreach ($name in @('CD_RegisterImage','CD_PublishContext')) {
         $method = @($nativeImports | Where-Object { $_.PInvokeInfo.EntryPoint -eq $name })[0]
         foreach ($parameter in $method.Parameters | Where-Object { $_.ParameterType.FullName -eq 'System.String' }) {

@@ -13,6 +13,7 @@ internal static class AnchorMoveVetoTests
             .GetRoot().DescendantNodes().OfType<MethodDeclarationSyntax>().Single(m => m.Identifier.Text == method).ToFullString();
         string members = ReadMethod("Pathfinding/src/UnitCommands/Native/PermanentCommandHooks.cs", "DispatchMoveEvent") +
             ReadMethod("Pathfinding/src/UnitCommands/Runtime/ForbiddenMoveTargets.cs", "IsForbiddenMoveTarget") +
+            ReadMethod("Pathfinding/src/UnitCommands/Runtime/ForbiddenMoveTargets.cs", "IsForbiddenMoveDestination") +
             ReadMethod("Pathfinding/src/Engine/FastMovementScheduler.cs", "OnAnchorMoveHere");
         string fixture = """
 using System; using System.Collections.Generic; using System.Diagnostics;
@@ -60,6 +61,10 @@ namespace Pathfinding.UnitCommands {
         private ManualRegionAdmissionBatch BeginManualGroupAdmission(TribeIssueOrderMoveHereEventArgs args)=>null;
         private void EndManualGroupAdmission(ManualRegionAdmissionBatch parent){}
         private void PrepareDefaultGroupDestinations(TribeIssueOrderMoveHereEventArgs args){}
+        private void CheckGroupFloodAgreement(TribeIssueOrderMoveHereEventArgs args){}
+        private void ReconcileMarchPaceAfterMove(TribeIssueOrderMoveHereEventArgs args){}
+        private void StageClimbingMoves(TribeIssueOrderMoveHereEventArgs args,bool vetoed){}
+        private void TryLogDiagnosticFailure(string site,Exception error)=>throw new Exception(site,error);
         private void ObserveTribeMoveOrder(TribeIssueOrderMoveHereEventArgs args){observedCommands++;}
         private void RestoreManualCommandContext(){manualCommandContexts.RemoveAt(manualCommandContexts.Count-1);}
         private void ReportNativeDetourBarrier(string label,Exception error){runtime.Errors++;}

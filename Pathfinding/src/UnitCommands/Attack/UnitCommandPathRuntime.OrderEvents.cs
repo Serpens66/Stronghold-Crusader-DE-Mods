@@ -192,6 +192,7 @@ namespace Pathfinding.UnitCommands
             if (args.Phase == EventHookPhase.Pre)
                 {
                     BeginDirectFillCommand(args);
+                    BeginWetWallAttack(args);
                     RemoveTrackedAttacksForTribe(args.TribeId, "new-target-command");
                     RemoveTrackedPathfindingsForTribe(args.TribeId, "new-target-command");
                     if (IsAttackCommand(args.AICommand))
@@ -205,6 +206,8 @@ namespace Pathfinding.UnitCommands
                             args.TargetValue1,
                             args.TargetValue2,
                             MovementOptionsSnapshot.Capture(settings));
+                        if (args.AICommand == TribeAICommand.AttackUnit)
+                            PrepareManualUnitAttack(args, activeAttackCommand);
                         // Candidates feed only the friendly-moat attack scopes (Pathfinding).
                         if (activeAttackCommand.Options.TraversalEnabled &&
                             !activeAttackCommand.Options.RequiredOnly)
@@ -229,6 +232,8 @@ namespace Pathfinding.UnitCommands
                         LogAttackCommandCandidates(scope, "post");
                         if (args.ReturnValue > 0)
                         {
+                            try { reconcileAttackPace?.Invoke(args.TribeId, (id, global) => AttackParticipation(args, id, global)); }
+                            catch (Exception ex) { TryLogDiagnosticFailure("attack-march-pace", ex); }
                             if (!scope.Options.RequiredOnly || scope.CandidatesCaptured)
                                 TrackUnitsUpdatedByAttackCommand(args, scope);
                             RemoveSynchronousAttackTrackers(scope, "command-dispatched");
@@ -277,7 +282,10 @@ namespace Pathfinding.UnitCommands
             finally
             {
                 if (args.Phase == EventHookPhase.Post)
+                {
                     EndDirectFillCommand(args);
+                    EndWetWallAttack(args);
+                }
                 if (args.Phase == EventHookPhase.Post && IsAttackCommand(args.AICommand))
                 {
                     AttackCommandScope scope = activeAttackCommand;

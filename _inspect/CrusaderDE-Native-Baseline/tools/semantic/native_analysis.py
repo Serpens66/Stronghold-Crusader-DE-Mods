@@ -57,6 +57,15 @@ def git(root):
 def functions(semantic):
     return list(read_jsonl(semantic / "exports" / "semantic-functions.jsonl"))
 
+def ghidra_version(directory=None):
+    root = Path(directory) if directory is not None else Path(r"D:\CDesktopLink\Unterlagen\AI Agent Tools\Programme\ghidra-current")
+    properties = root / "Ghidra" / "application.properties"
+    for line in properties.read_text(encoding="utf-8").splitlines():
+        key, separator, value = line.partition("=")
+        if separator and key == "application.version" and value.strip():
+            return value.strip()
+    raise ValueError(f"Ghidra version metadata is missing: {properties}")
+
 def coordinate(value):
     n = int(str(value), 16)
     return n - 0x180000000 if n >= 0x180000000 else n
@@ -150,7 +159,7 @@ def prepare():
     backends={name:{"path":str(installed / name),"sha256":sha(installed / name)} for name in ["Iced.dll","RedBird.X64.dll","RedBird.Backends.NativeX64.dll","SHCDESE.dll"]}
     profile={"schemaVersion":1,"binaryHash":current["currentNativeHash"],"managedHash":manifest["identities"]["managedHash"],
         "nativePath":native,"sources":[git(WORKSPACE),git(WORKSPACE/"shcde-script-extender"),git(FIXES),git(WORKSPACE/"APIShared")],
-        "installed":backends,"baselineProvenance":manifest["identities"],"ghidraVersion":"12.1.3",
+        "installed":backends,"baselineProvenance":manifest["identities"],"ghidraVersion":ghidra_version(),
         "exporterSha256":sha(TOOL/"ExportNativeAnalysis.java"),"decoderSourceSha256":sha(TOOL/"NativeFacts"/"Program.cs"),
         "analysisSourceSha256":sha(__file__),"functionExportSha256":sha(semantic/"exports"/"semantic-functions.jsonl"),
         "querySourceSha256":sha(TOOL/"native_queries.py"),"driverSha256":sha(TOOL/"Run-NativeAnalysis.ps1"),

@@ -60,11 +60,33 @@ CHIMP_TYPE_BEDOUIN_DEMOLISHER=-1";
 
         public UnitLimitLobbyViewModel()
         {
-            LimitEntries = CreateLimitEntriesWithCallback(DefaultUnitLimits);
+            limitEntries = CreateLimitEntriesWithCallback(DefaultUnitLimits);
             ResetToDefaultCommand = new RelayCommand(ResetToDefault);
         }
 
-        public IReadOnlyList<LimitEntryViewModel> LimitEntries { get; }
+        private readonly IReadOnlyList<LimitEntryViewModel> limitEntries;
+        private int variantRows;
+
+        public IReadOnlyList<LimitEntryViewModel> LimitEntries
+        {
+            get
+            {
+                var catalog = APIShared.Units.UnitCatalog.Entries;
+                if (variantRows == catalog.Count) return limitEntries;
+                var rows = (List<LimitEntryViewModel>)limitEntries;
+                var saved = ParseSerializedLimits(unitLimits);
+                foreach (var variant in catalog)
+                {
+                    var order = variant.Order;
+                    if (!rows.Exists(row => row.Key == order.Key))
+                        rows.Add(new LimitEntryViewModel(order.Key, order.ToString(), null,
+                            saved.TryGetValue(order.Key, out int limit) ? limit : -1,
+                            () => CanMutateSetting(nameof(UnitLimits)), OnEntryChanged));
+                }
+                variantRows = catalog.Count;
+                return limitEntries;
+            }
+        }
 
         public RelayCommand ResetToDefaultCommand { get; }
         public string EnableModText => SerpLocalization.Get(SerpLocalization.EnableMod);
@@ -144,7 +166,7 @@ CHIMP_TYPE_BEDOUIN_DEMOLISHER=-1";
             return entries;
         }
 
-        private static Dictionary<string, int> ParseSerializedLimits(string text)
+        internal static Dictionary<string, int> ParseSerializedLimits(string text)
         {
             Dictionary<string, int> result = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             if (string.IsNullOrWhiteSpace(text))
@@ -178,8 +200,7 @@ CHIMP_TYPE_BEDOUIN_DEMOLISHER=-1";
             {
                 foreach (LimitEntryViewModel entry in LimitEntries)
                 {
-                    if (values.TryGetValue(entry.Key, out int value))
-                        entry.SetLimitFromOwner(value);
+                    entry.SetLimitFromOwner(values.TryGetValue(entry.Key, out int value) ? value : -1);
                 }
             }
             finally
@@ -200,6 +221,7 @@ CHIMP_TYPE_BEDOUIN_DEMOLISHER=-1";
 
         private string BuildSerializedLimits()
         {
+            var retained = ParseSerializedLimits(unitLimits);
             StringBuilder builder = new StringBuilder("# -1 = unlimited");
             foreach (LimitEntryViewModel entry in LimitEntries)
             {
@@ -207,7 +229,11 @@ CHIMP_TYPE_BEDOUIN_DEMOLISHER=-1";
                 builder.Append(entry.Key);
                 builder.Append('=');
                 builder.Append(entry.Limit);
+                retained.Remove(entry.Key);
             }
+            foreach (var pair in retained)
+                if (pair.Key.StartsWith("uv.", StringComparison.Ordinal))
+                    builder.AppendLine().Append(pair.Key).Append('=').Append(pair.Value);
 
             return builder.ToString();
         }
@@ -394,7 +420,14 @@ CHIMP_TYPE_BEDOUIN_DEMOLISHER=-1";
 
             public void SetLimitFromOwner(int value)
             {
-                Limit = value;
+                // A synchronized host update is not a local edit. Read-only clients
+                // must still display the host value without sending it back.
+                int next = ClampLimit(value);
+                if (next == limit) return;
+                limit = next;
+                OnPropertyChanged(nameof(Limit));
+                OnPropertyChanged(nameof(LimitText));
+                OnPropertyChanged(nameof(SliderLimit));
             }
 
             private void OnPropertyChanged([CallerMemberName] string propertyName = null)

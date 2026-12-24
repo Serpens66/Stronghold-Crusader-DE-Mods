@@ -6,6 +6,7 @@ namespace Shared {
  public static class DebugLogHelper { public static bool DiagnosticsEnabled=>false;
   public static void LogWarningLimited(object l,string k,string m) {} public static void LogErrorLimited(object l,string k,string m) {} }
 }
+namespace APIShared.Units { internal static class UnitOrders { internal static bool IsProgrammaticOrder(int tribe) => false; } }
 namespace APIShared.Internal { public enum GroundMovePreviewRejection { None } }
 namespace SHCDESE.EventAPI { public enum EventHookPhase {Pre,Post} }
 namespace SHCDESE.Interop.Enums { public enum TribeMoveType {NoChange=0,DefaultInSync=1,Fast=-255} }
@@ -19,7 +20,7 @@ namespace SHCDESE.EventAPI.Units { public class UnitMoveHereEventArgs {
 namespace SHCDESE.Interop {
  public enum eChimps {CHIMP_TYPE_ARAB_ASSASIN=73}
  public struct GameUnit { public uint r_GlobalId;public int r_TribeId;public bool Alive;
-  public ushort r_TargetTilePositionX,r_TargetTilePositionY,r_AttackMoveToTargetTileX,r_AttackMoveToTargetTileY;
+  public ushort r_TargetTilePositionX,r_TargetTilePositionY,r_TargetTilePositionX2,r_TargetTilePositionY2,r_AttackMoveToTargetTileX,r_AttackMoveToTargetTileY;
   public ulong PackedPath;public int Progress,State;
  }
  public class GameTileManagerView {
@@ -29,6 +30,9 @@ namespace SHCDESE.Interop {
 }
 namespace SHCDESE.API {
  public class GameTileManagerAPI { public static GameTileManagerAPI Instance=new();public GameTileManagerView TileManager=new();
+  public bool IsValidTileId(int tile)=>(uint)tile<640000;
+  public bool IsTileInsideMapBounds(int x,int y)=>(uint)x<800&&(uint)y<800;
+  public (int X,int Y) GetTileVectorFromId(int tile)=>(tile%800,tile/800);
   public long Reads;public int GetTileId(int x,int y) { Reads++;return x+y*800; } }
  public class GameTribeManagerAPI { public static GameTribeManagerAPI Instance=new();public Func<int,int,int,int,TribeMoveType,bool> Move;public int Calls;
   public bool IssueMoveHereCommand(int t,int x,int y,bool isPatrolPath,int bIsNewOrder,TribeMoveType tribeMoveType) { Calls++;return Move(t,x,y,bIsNewOrder,tribeMoveType); } }
@@ -44,7 +48,9 @@ namespace Pathfinding.UnitCommands {
  internal static class FormationPreviewMarkerModel {internal const int MaximumMarkers=10000;}
  internal static class UnitCommandPathAPI {internal static Commands Runtime=new();internal static UnitCommandTraversalProvider Traversal;}
  internal class UnitCommandTraversalProvider {internal virtual void ObserveFormationDestinations(int tribeId,int[] unitIds,uint[] globalIds,int[] targetX,int[] targetY){}}
- internal sealed class Commands {
+    // Route graph seam of FormationRuntime's per-unit Post (WEG-05): no ladder redirect unless a test sets one.
+    internal delegate bool LadderStageProbe(object args,int x,int y,out int entryX,out int entryY);
+ internal sealed class Commands { internal bool IsLadderStageOf(object args,int x,int y,out int entryX,out int entryY){entryX=entryY=-1;return LadderStage!=null&&LadderStage(args,x,y,out entryX,out entryY);} internal LadderStageProbe LadderStage;
   internal int Blocked,Queries;internal readonly ManualRegionAdmissionBatch Batch=new();
   internal FormationUnit[] AdmitFormationMembers(FormationUnit[] units,int tribe,int x,int y) {
    Batch.Reset(Batch.Generation+1);
@@ -53,6 +59,11 @@ namespace Pathfinding.UnitCommands {
    return units.Where(u=>!Batch.IsExcluded(u.UnitId,u.GlobalId)).ToArray();
   }
   internal void RejectPreparedMove(TribeIssueOrderMoveHereEventArgs a){a.SkipOriginalFunction=true;a.ReturnValue=0;}
+  // Ground anchors need no surface filter (Surface null); the crest case sets the structure filter.
+  // No member here has a route bound to the clicked tile.
+  internal Func<int,bool> Surface;
+  internal Func<int,bool> CreateTargetSurfaceFilter(int x,int y)=>Surface;
+  internal PipelineFixture.NativeDestination[] PlanFormationSlots(TribeIssueOrderMoveHereEventArgs a,int tribe,int x,int y,FormationUnit[] u,PipelineFixture.NativeDestination[] d)=>d;
   internal bool TryRejectPreparedFormationWithoutSlots(TribeIssueOrderMoveHereEventArgs a){RejectPreparedMove(a);return true;}
  }
  public unsafe class PipelineFixture {
@@ -68,6 +79,9 @@ namespace Pathfinding.UnitCommands {
   private LocalPreferences menuViewModel;
   private byte* movementTargetAvailability;
   private FormationUnit[] CaptureOrderedGroupUnits(int t)=>ordered;
+  // Native 196280 writes the requested tile to X2/Y2; X/Y is the current leg, a ladder or gate
+  // waypoint when the target lies in another PCL. Null: same PCL, leg == requested tile.
+  private (int X,int Y)? ladderLeg;
   private APIShared.Internal.GroundMovePreviewRejection EvaluateCommandMode()=>APIShared.Internal.GroundMovePreviewRejection.None;
   private void DetectUnexpectedSecondOrder(TribeIssueOrderMoveHereEventArgs a,PendingFormationCommand p){}
   private void RecordFormationVeto(TribeIssueOrderMoveHereEventArgs a,string reason){}
@@ -84,22 +98,42 @@ namespace Pathfinding.UnitCommands {
    if(!a.SkipOriginalFunction && activeCommand!=null) foreach(var u in ordered) {
     if(commandRuntime.Batch.IsExcluded(u.UnitId,u.GlobalId))continue; // Native mask boundary, separately machine-tested.
     var e=new UnitMoveHereEventArgs{Phase=EventHookPhase.Pre,UnitId=u.UnitId,TileX=x,TileY=y};OnUnitMoveHere(e);
-    if(!e.SkipOriginalFunction){var unit=APIShared.UnitAccess.Units+u.UnitId-1;unit->r_TargetTilePositionX=(ushort)e.TileX;unit->r_TargetTilePositionY=(ushort)e.TileY;
+    if(!e.SkipOriginalFunction){var unit=APIShared.UnitAccess.Units+u.UnitId-1;
+     unit->r_TargetTilePositionX2=(ushort)e.TileX;unit->r_TargetTilePositionY2=(ushort)e.TileY;
+     unit->r_TargetTilePositionX=(ushort)(ladderLeg?.X??e.TileX);unit->r_TargetTilePositionY=(ushort)(ladderLeg?.Y??e.TileY);
      unit->PackedPath=0;unit->Progress=0;unit->State=2;
      // SE Post carries original call arguments, not the destinations mutated in Pre.
      OnUnitMoveHere(new UnitMoveHereEventArgs{Phase=EventHookPhase.Post,UnitId=u.UnitId,TileX=x,TileY=y,ReturnValue=1});}
    }
    a.Phase=EventHookPhase.Post;OnTribeIssueOrderMoveHere(a);return !a.SkipOriginalFunction;
   }
+  private bool ResolveFormationAnchor(FormationOrderPacket p)=>p.GroupGlobalId==99;
   private static FormationOrderPacket Wire(FormationOrderPacket p) {
    var bytes=new System.Buffers.ArrayBufferWriter<byte>();var writer=new MessagePack.MessagePackWriter(bytes);
    var formatter=new FormationOrderPacketFormatter();formatter.Serialize(ref writer,p,MessagePack.MessagePackSerializerOptions.Standard);writer.Flush();
+   Check(bytes.WrittenCount+2<=1200,"payload plus packet ID exceeds native limit");
    var reader=new MessagePack.MessagePackReader(bytes.WrittenMemory);return formatter.Deserialize(ref reader,MessagePack.MessagePackSerializerOptions.Standard);
   }
   public static void Run() {
    var f=new PipelineFixture();f.movementTargetAvailability=(byte*)Marshal.AllocHGlobal(800*800);
    new Span<byte>(f.movementTargetAvailability,800*800).Fill(1);APIShared.UnitAccess.Units=(GameUnit*)Marshal.AllocHGlobal(sizeof(GameUnit)*10000);
    try {
+    byte[] baseline=null;SelectionIdentity[] previousSelection=null;
+    for(int count=1;count<=10000;count++){
+     var identities=new SelectionIdentity[count];
+     if(count>1)Array.Copy(previousSelection,identities,count-1);
+     identities[count-1]=new SelectionIdentity(count,(uint)count,22,1,1);
+     previousSelection=identities;
+     var gesture=new ActiveDrag(1,415,new GroundTarget(400,400),identities,FormationKind.Block,1,RangedPlacementMode.Off,FormationAspectRatio.Create(2,1));
+     f.nextOperationId=0;
+     Check(f.TryCreatePacket(gesture,out var command),"rules missing");
+     command.GroupGlobalId=99;
+     byte[] bytes=MessagePack.MessagePackSerializer.Serialize(command);
+     baseline??=bytes;
+     Check(bytes.SequenceEqual(baseline),"size changed rule bytes");
+    }
+    var two=new[]{new FormationPoint(0,0,0,0),new FormationPoint(1,0,0,0)};
+    Check(FormationPlacementModel.SelectCandidates(0,0,two,two.Take(1).ToArray(),new[]{1},true).Length==0,"exhaustion reused occupied slot");
     foreach(int count in new[]{100,200,550,1000,1300,4001,10000}) foreach(FormationKind kind in Enum.GetValues<FormationKind>())
     foreach(int density in new[]{1,2,3,4}) foreach(int requested in new[]{0,7}) {
      if(count>1300&&(kind!=FormationKind.Line||density!=1||requested!=7))continue;
@@ -112,9 +146,9 @@ namespace Pathfinding.UnitCommands {
        r_TargetTilePositionX=12,r_TargetTilePositionY=13,PackedPath=0x123456789ABCDEF0,Progress=17,State=9};
       var gesture=new ActiveDrag(1,415,new GroundTarget(400,400),selection,kind,density,RangedPlacementMode.Rear,intent);
       gesture.Geometry=gesture.Geometry.WithCount(Math.Max(1,count/2)); // Preview can differ from execution.
-      Check(f.TryCreatePacket(gesture,out var packet),"production packet construction");packet=Wire(packet);
+      Check(f.TryCreatePacket(gesture,out var packet),"production packet construction");packet.GroupGlobalId=99;packet=Wire(packet);
       Check(ValidatePacket(packet,out var why),"mixed preview packet rejected: "+why);
-      Check(packet.UnitCount==count&&FormationAspectRatio.Create(packet.AspectWidth,packet.AspectDepth)==intent,"full identity / row intent lost");
+      Check(packet.GroupGlobalId==99&&FormationAspectRatio.Create(packet.AspectWidth,packet.AspectDepth)==intent,"full identity / row intent lost");
       f.commandRuntime.Blocked=count-admitted;f.commandRuntime.Queries=0;
       GameTribeManagerAPI.Instance.Calls=0;GameTribeManagerAPI.Instance.Move=f.Issue;
       Check(f.ApplyPacket(packet,"pipeline"),"accepted native dispatch replayed");
@@ -138,7 +172,7 @@ namespace Pathfinding.UnitCommands {
     APIShared.UnitAccess.Count=100;
     var peerSelection=f.ordered.Select(u=>new SelectionIdentity(u.UnitId,u.GlobalId,u.UnitType,1,1)).ToArray();
     var peerGesture=new ActiveDrag(1,415,new GroundTarget(400,400),peerSelection,FormationKind.Wedge,1,RangedPlacementMode.Off,FormationAspectRatio.Create(3,2));
-    f.TryCreatePacket(peerGesture,out var peerPacket);
+    f.TryCreatePacket(peerGesture,out var peerPacket);peerPacket.GroupGlobalId=99;
     (ushort,ushort)[] firstDestinations=null;
     foreach(var local in new[]{FormationAspectRatio.Create(1,10000),FormationAspectRatio.Create(10000,1)}) {
      var peer=new PipelineFixture{ordered=f.ordered,movementTargetAvailability=f.movementTargetAvailability,menuViewModel=new LocalPreferences{Aspect=local}};
@@ -152,28 +186,24 @@ namespace Pathfinding.UnitCommands {
     GameTribeManagerAPI.Instance.Move=f.Issue;
     // Malformed/stale packets are consumed without a native move or release replay.
     var good=new ActiveDrag(1,415,new GroundTarget(400,400),f.ordered.Select(u=>new SelectionIdentity(u.UnitId,u.GlobalId,u.UnitType,1,1)).ToArray(),FormationKind.Line,1,RangedPlacementMode.Off,FormationAspectRatio.Create(3,2));
-    foreach(string fault in new[]{"protocol","aspect","identity","count"}) {
-     f.TryCreatePacket(good,out var p);if(fault=="protocol")p.ProtocolVersion--;if(fault=="aspect")p.AspectWidth=ushort.MaxValue;if(fault=="identity")p.SelectionHash++;
-     if(fault=="count")p.UnitCount++;
+    foreach(string fault in new[]{"protocol","aspect","identity","missing"}) {
+     f.TryCreatePacket(good,out var p);p.GroupGlobalId=99;if(fault=="protocol")p.ProtocolVersion--;if(fault=="aspect")p.AspectWidth=ushort.MaxValue;if(fault=="identity")p.GroupGlobalId++;
+     if(fault=="missing")p.GroupGlobalId=0;
      GameTribeManagerAPI.Instance.Calls=0;var before=APIShared.UnitAccess.Units[0];Check(f.ApplyPacket(Wire(p),"invalid"),"rejection must consume gesture");
-     bool mismatch=fault=="identity"||fault=="count";
-     Check(GameTribeManagerAPI.Instance.Calls==(mismatch?1:0)&&APIShared.UnitAccess.Units[0].State==before.State,"invalid command mutated units");
-     if(mismatch)Check(f.lastEvidence.ExpectedSelectionCount==p.UnitCount&&f.lastEvidence.ActualSelectionCount==f.ordered.Length&&
-      f.lastEvidence.ExpectedSelectionHash==p.SelectionHash&&f.lastEvidence.ActualSelectionHash==ComputeSelectionHash(f.ordered)&&
-      !f.lastEvidence.ExecutionSummaryObserved,"mismatch snapshot must preserve both identities without inventing execution");
+     Check(GameTribeManagerAPI.Instance.Calls==0&&APIShared.UnitAccess.Units[0].State==before.State,"invalid command mutated units");
     }
     foreach(FormationKind kind in Enum.GetValues<FormationKind>()) foreach(bool noSpace in new[]{false,true}) {
      new Span<byte>(f.movementTargetAvailability,800*800).Clear();
      if(!noSpace)f.movementTargetAvailability[400+400*800]=1;
      var g=new ActiveDrag(1,415,new GroundTarget(400,400),good.Selection,kind,1,RangedPlacementMode.Off,default);
-     f.commandRuntime.Blocked=0;f.TryCreatePacket(g,out var p);
+     f.commandRuntime.Blocked=0;f.TryCreatePacket(g,out var p);p.GroupGlobalId=99;
      for(int i=0;i<f.ordered.Length;i++){APIShared.UnitAccess.Units[i].State=9;APIShared.UnitAccess.Units[i].PackedPath=123;}
      Check(f.ApplyPacket(Wire(p),"shortage"),"slot shortage lost accepted gesture");
      Check(Enumerable.Range(0,f.ordered.Length).All(i=>APIShared.UnitAccess.Units[i].State==(noSpace?9:2)),"empty/partial placement changed wrong orders");
      if(noSpace)Check(Enumerable.Range(0,f.ordered.Length).All(i=>APIShared.UnitAccess.Units[i].PackedPath==123),"no slots discarded old paths");
     }
     new Span<byte>(f.movementTargetAvailability,800*800).Fill(1);
-    f.TryCreatePacket(good,out var nestedPacket);
+    f.TryCreatePacket(good,out var nestedPacket);nestedPacket.GroupGlobalId=99;
     var outer=new PendingFormationCommand(nestedPacket,"outer");f.pendingCommand=outer;
     bool childIsolated=false;
     GameTribeManagerAPI.Instance.Move=(t,x,y,n,m)=>{
@@ -196,11 +226,38 @@ namespace Pathfinding.UnitCommands {
      APIShared.UnitAccess.Units[1]=new GameUnit{Alive=true,r_TribeId=415,r_GlobalId=2,State=9,PackedPath=123};
      var survivor=new ActiveDrag(1,415,new GroundTarget(400,400),original,FormationKind.Line,2,RangedPlacementMode.Rear,FormationAspectRatio.Create(1,1));
      survivor.Selection=original.Skip(1).ToArray();survivor.UseVanillaFallback=nativeFallback;
-     f.TryCreatePacket(survivor,out var packet);Check(ValidatePacket(packet,out _),"single survivor packet validation");
+     f.TryCreatePacket(survivor,out var packet);packet.GroupGlobalId=99;Check(ValidatePacket(packet,out _),"single survivor packet validation");
      Check(f.ApplyPacket(Wire(packet),"single-survivor"),"single survivor not dispatched");
      Check(APIShared.UnitAccess.Units[1].State==2&&APIShared.UnitAccess.Units[1].PackedPath==0&&
       APIShared.UnitAccess.Units[0].PackedPath==789,"single survivor movement/dead unit preservation");
     }
+    // G18: a formation from dry ground onto a one-tile-wide enemy wall crest reached over a ladder.
+    // Option A (13.12.2026): slots follow the target component, not a surface filter; the crest strip is
+    // its own component here (nothing behind it), so every slot stays on the crest.
+    // Every mover keeps its own crest slot and its marker, although native reports the ladder
+    // waypoint as the current leg; the rider (no wall surface) is excluded and keeps its order.
+    f.ordered=Enumerable.Range(1,5).Select(id=>new FormationUnit(id,(uint)id,22,FormationRole.Front)).ToArray();
+    APIShared.UnitAccess.Count=5;
+    var crestSelection=f.ordered.Select(u=>new SelectionIdentity(u.UnitId,u.GlobalId,u.UnitType,1,1)).ToArray();
+    var crestGrid=GameTileManagerAPI.Instance.TileManager.PathConnectionGrid;
+    for(int cy=396;cy<=404;cy++)crestGrid[cy*800+405]=2;
+    f.commandRuntime.Surface=null;f.ladderLeg=(401,400);
+    foreach(FormationKind kind in Enum.GetValues<FormationKind>()) {
+     for(int i=0;i<5;i++)APIShared.UnitAccess.Units[i]=new GameUnit{Alive=true,r_TribeId=415,r_GlobalId=(uint)(i+1),State=9};
+     f.commandRuntime.Blocked=1;
+     var crest=new ActiveDrag(1,415,new GroundTarget(405,400),crestSelection,kind,1,RangedPlacementMode.Off,default);
+     Check(f.TryCreatePacket(crest,out var crestPacket)&&(crestPacket.GroupGlobalId=99)==99&&f.ApplyPacket(Wire(crestPacket),"crest"),"crest formation not dispatched");
+     var movers=Enumerable.Range(1,4).Select(i=>APIShared.UnitAccess.Units[i]).ToArray();
+     Check(movers.Select(u=>(u.r_TargetTilePositionX2,u.r_TargetTilePositionY2)).Distinct().Count()==4&&
+      movers.All(u=>u.r_TargetTilePositionX2==405&&u.r_AttackMoveToTargetTileX==u.r_TargetTilePositionX2&&
+       u.r_AttackMoveToTargetTileY==u.r_TargetTilePositionY2),$"crest formation collapsed kind={kind}: "+
+      string.Join(" ",movers.Select(u=>$"{u.r_TargetTilePositionX2},{u.r_TargetTilePositionY2}/{u.r_AttackMoveToTargetTileX},{u.r_AttackMoveToTargetTileY}")));
+     Check(f.lastEvidence.FormationSucceeded==4&&f.lastEvidence.FallbackSucceeded==0&&f.lastEvidence.FallbackFailed==0,
+      $"crest terminal acceptance kind={kind}: {f.lastEvidence.Describe()}");
+     Check(APIShared.UnitAccess.Units[0].State==9,"excluded rider received the crest order");
+    }
+    for(int cy=396;cy<=404;cy++)crestGrid[cy*800+405]=1;
+    f.commandRuntime.Surface=null;f.ladderLeg=null;
     // Distant requested slots must not turn a partial placement into a map flood.
     var far=new[]{new FormationPoint(300,300,0,0)};GameTileManagerAPI.Instance.Reads=0;
     var slots=f.CaptureReachableCandidates(400,400,8192,false,far);

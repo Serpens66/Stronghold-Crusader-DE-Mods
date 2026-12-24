@@ -103,7 +103,8 @@ bool Allowed(const std::string& relative) {
     }
     return relative == "emergency.bin" || relative == "session.json" || relative == "report.txt" ||
         relative == "inventory.json" || relative == "images.json" || relative == "native-sites.json" || relative == "observer-status.json" ||
-        relative == "collector.log" || relative == "collector-status.txt" || relative == "maps.bin" ||
+        relative == "collector.log" || relative == "collector-status.txt" || relative == "startup-network.log" ||
+        relative == "trail.previous.bin" || relative == "maps.bin" ||
         relative == "codes.bin" || relative == "code-map.bin" || relative == "code-maps.bin" || relative == "trail.bin" || relative == "trace.bin" || relative == "native-status.txt";
 }
 std::vector<FileEntry> Entries(const std::wstring& root, const std::wstring& sub = L"", bool exportOnly = true, unsigned depth = 0) {
@@ -155,6 +156,49 @@ struct Tail {
     uint64_t position = 0, written = 0, rotations = 0, missed = 0, chunkWritten = 0, outputRotations = 0;
     BY_HANDLE_FILE_INFORMATION identity{};
     bool identified = false, capped = false;
+    bool captureStartup = false;
+    bool startupSeen = false, startupDirty = false, startupCapped = false;
+    std::string startupLine, startup;
+    bool skipLine = false;
+    void ObserveStartup(const char* data, size_t count) {
+        if (!captureStartup) return;
+        for (size_t i = 0; i < count; ++i) {
+            const char ch = data[i];
+            if (ch != '\n') {
+                if (startupLine.size() == 8192) { startupLine.clear(); skipLine = true; }
+                if (!skipLine) startupLine += ch;
+                continue;
+            }
+            if (!skipLine) {
+                const bool bepLine = startupLine.find(":   BepInEx] ") != std::string::npos;
+                const bool startupHeader = startupLine.find(":   BepInEx] BepInEx ") != std::string::npos &&
+                    startupLine.find(" - Stronghold Crusader Definitive Edition") != std::string::npos;
+                if (startupHeader) {
+                    startup.clear(); startupSeen = true; startupCapped = false; startupDirty = true;
+                }
+                const bool plugin = bepLine && startupLine.find("] Loading [") != std::string::npos;
+                const bool packet = startupLine.find(":  SHCDE-SE] ") != std::string::npos &&
+                    startupLine.find("[GameNetworkAPI] [GetPacketEventFor] Dynamically registered packet type '") != std::string::npos;
+                if (startupSeen && !startupCapped &&
+                    (startupHeader || plugin || packet)) {
+                    if (startup.size() + startupLine.size() + 1 <= 256 * 1024 - 64)
+                        startup += startupLine + "\n";
+                    else { startupCapped = true; startup += "Registration evidence capped at 256 KiB\r\n"; }
+                    startupDirty = true;
+                }
+            }
+            startupLine.clear(); skipLine = false;
+        }
+    }
+    void SaveStartup(const std::wstring& root) {
+        if (!startupDirty) return;
+        const auto path = Join(root, L"startup-network.log");
+        const auto pending = Join(root, L"startup-network.pending");
+        PutText(pending, startup);
+        if (!MoveFileExW(Long(pending).c_str(), Long(path).c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+            throw std::runtime_error("Cannot publish startup network evidence");
+        startupDirty = false;
+    }
     void Roll(const std::wstring& root) {
         const std::wstring previous = destination + L".previous.log";
         const DWORD attr = GetFileAttributesW(Long(previous).c_str());
@@ -175,9 +219,9 @@ struct Tail {
             Note(root, "Final source log append omitted: generation changed or source was written after the observed process exit: " + Utf8(source));
             return;
         }
-        if (changed) { ++rotations; position = 0; Note(root, "Source log rotation/truncation observed: " + Utf8(source)); }
+        if (changed) { ++rotations; position = 0; startupLine.clear(); skipLine = false; Note(root, "Source log rotation/truncation observed: " + Utf8(source)); }
         identity = now; identified = true;
-        if (size > position + LogLimit) { position = size - LogLimit; Note(root, "Source log prefix omitted to retain the most recent 12 MiB: " + Utf8(source)); }
+        if (size > position + LogLimit) { position = size - LogLimit; startupLine.clear(); skipLine = true; Note(root, "Source log prefix omitted to retain the most recent 12 MiB: " + Utf8(source)); }
         if (size <= position) return;
         if (!Seek(input, position)) { ++missed; return; }
         char buffer[32768];
@@ -193,6 +237,7 @@ struct Tail {
                 DWORD read = 0; const DWORD request = static_cast<DWORD>(std::min<uint64_t>(sizeof(buffer), std::min(room, size - position)));
                 if (!ReadFile(input, buffer, request, &read, nullptr) || !read) return;
                 WriteAll(out, buffer, read); position += read; written += read; chunkWritten += read; room -= read;
+                ObserveStartup(buffer, read);
             }
         }
     }
@@ -401,15 +446,33 @@ template<class T> bool StableRecord(const T& source, T& result) {
 }
 struct Journal {
     Handle output;
+    std::wstring segment, previous;
     uint64_t cursor = 0, missing = 0, records = 0, bytes = 24, limit;
     uint64_t priorityBytes = 0, genericBytes = 0, skippedPriority = 0, skippedGeneric = 0;
     bool mapPriorities = false, priorityCapped = false, genericCapped = false;
     bool capped = false, failed = false;
-    Journal(const std::wstring& path, const char (&magic)[9], uint32_t width, uint64_t cap, bool prioritizeMaps = false)
+    uint64_t rotations = 0;
+    Journal(const std::wstring& path, const char (&magic)[9], uint32_t width, uint64_t cap, bool prioritizeMaps = false, const std::wstring& prior = L"")
         : output(CreateFileW(Long(path).c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_NEW, FILE_FLAG_OPEN_REPARSE_POINT, nullptr)), limit(cap), mapPriorities(prioritizeMaps) {
         if (!output.valid() || !Regular(output)) throw std::runtime_error("Cannot create record journal");
         if (mapPriorities && (width != sizeof(cd::CodeMap) || cap != 40 * MiB)) throw std::runtime_error("Invalid code-map journal priority budget");
+        if (!prior.empty() && (mapPriorities || width != sizeof(cd::TrailRecord))) throw std::runtime_error("Invalid rolling trail layout");
+        segment = path; previous = prior;
+        Header(magic, width);
+    }
+    void Header(const char (&magic)[9], uint32_t width) {
         WriteAll(output, magic, 8); U32(output, mapPriorities ? 2u : cd::Version); U32(output, mapPriorities ? 0u : width); const uint64_t reserved = 0; WriteAll(output, &reserved, sizeof(reserved));
+    }
+    void Roll() {
+        if (!FlushFileBuffers(output)) throw std::runtime_error("Cannot flush trail before rotation");
+        CloseHandle(output.h); output.h = INVALID_HANDLE_VALUE;
+        const DWORD attr = GetFileAttributesW(Long(previous).c_str());
+        if (attr != INVALID_FILE_ATTRIBUTES && (attr & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT))) throw std::runtime_error("Invalid prior trail segment");
+        if (!MoveFileExW(Long(segment).c_str(), Long(previous).c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+            throw std::runtime_error("Cannot rotate trail journal");
+        output.h = CreateFileW(Long(segment).c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_NEW, FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+        if (!output.valid() || !Regular(output)) throw std::runtime_error("Cannot create next trail segment");
+        Header("CDTRAIL1", sizeof(cd::TrailRecord)); bytes = 24; ++rotations;
     }
     template<class T, size_t N> void Poll(const std::wstring& root, const T (&source)[N], LONG64 sequence) {
         if (failed || capped || sequence <= 0) return;
@@ -450,6 +513,11 @@ struct Journal {
                         continue;
                     }
                 }
+                if (!previous.empty() && bytes + recordBytes > limit) {
+                    Roll();
+                    const uint64_t rotatedUsed = Used(root);
+                    room = rotatedUsed + Reserve >= SessionLimit ? 0 : SessionLimit - rotatedUsed - Reserve;
+                }
                 if (bytes + recordBytes > limit || room < recordBytes) { capped = true; Note(root, "Record journal budget reached"); break; }
                 if constexpr (std::is_same_v<T, cd::CodeMap>) {
                     if (mapPriorities) {
@@ -480,7 +548,7 @@ std::string Summary(cd::Shared* shared, DWORD exitCode, bool observedExit, const
         << "Code-map journal records: " << maps.records << "; sequence gaps: " << maps.missing << "; capped: " << maps.capped << "; failed: " << maps.failed << "\r\n"
         << "Code-map priority bucket bytes: " << maps.priorityBytes << "; budget: " << 32 * MiB << "; policy omissions: " << maps.skippedPriority << "; capped: " << maps.priorityCapped << "\r\n"
         << "Code-map generic bucket bytes: " << maps.genericBytes << "; budget: " << 8 * MiB << "; policy omissions: " << maps.skippedGeneric << "; capped: " << maps.genericCapped << "\r\n"
-        << "Trail journal records: " << trail.records << "; sequence gaps: " << trail.missing << "; capped: " << trail.capped << "; failed: " << trail.failed << "\r\n"
+        << "Trail journal records written: " << trail.records << "; segment rotations: " << trail.rotations << "; sequence gaps: " << trail.missing << "; capped: " << trail.capped << "; failed: " << trail.failed << "\r\n"
         << "BepInEx log bytes copied: " << bep.written << "; rotations: " << bep.rotations << "; read misses: " << bep.missed << "; capped: " << bep.capped << "\r\n"
         << "Player log bytes copied: " << player.written << "; rotations: " << player.rotations << "; read misses: " << player.missed << "; capped: " << player.capped << "\r\n\r\n";
     out << "Captured BepInEx segment rotations: " << bep.outputRotations << "; Player segment rotations: " << player.outputRotations << " (latest two 6 MiB segments per log retained)\r\n";
@@ -530,9 +598,10 @@ int Watch(const std::wstring& root) {
         if (InterlockedCompareExchange(&header.collectorPid, static_cast<LONG>(GetCurrentProcessId()), 0) != 0) throw std::runtime_error("Session already has a collector");
         Subdir(root, L"logs"); Subdir(root, L"extender"); Subdir(root, L"breadcrumbs");
         Tail bep{BoundedPath(header.bepLog), Join(Join(root, L"logs"), L"LogOutput.log")};
+        bep.captureStartup = true;
         Tail player{BoundedPath(header.playerLog), Join(Join(root, L"logs"), L"Player.log")};
         Journal maps(Join(root, L"code-maps.bin"), "CDMAPS2\0", sizeof(cd::CodeMap), 40 * MiB, true);
-        Journal trail(Join(root, L"trail.bin"), "CDTRAIL1", sizeof(cd::TrailRecord), 8 * MiB);
+        Journal trail(Join(root, L"trail.bin"), "CDTRAIL1", sizeof(cd::TrailRecord), 4 * MiB, false, Join(root, L"trail.previous.bin"));
         auto oldNames = Names(BoundedPath(header.crashDirectory));
         Note(root, "Collector verified process creation identity; native exception path uses no DbgHelp");
         InterlockedExchange(&header.collectorReady, 1);
@@ -541,7 +610,7 @@ int Watch(const std::wstring& root) {
         for (;;) {
             maps.Poll(root, shared->maps, header.mapSequence);
             trail.Poll(root, shared->trail, header.trailSequence);
-            try { bep.Poll(root); player.Poll(root); }
+            try { bep.Poll(root); bep.SaveStartup(root); player.Poll(root); }
             catch (const std::exception& e) { Note(root, "Log capture error: " + std::string(e.what())); }
             result = WaitForSingleObject(process, 250);
             if (result == WAIT_OBJECT_0) { exitedObserved = true; break; }
@@ -556,7 +625,7 @@ int Watch(const std::wstring& root) {
             trail.Poll(root, shared->trail, header.trailSequence);
             uint64_t exitUtc = 0;
             if (GetProcessTimes(process, &created, &exited, &kernel, &user)) exitUtc = Filetime(exited);
-            try { bep.Poll(root, exitUtc); player.Poll(root, exitUtc); CollectExternal(root, header, oldNames); }
+            try { bep.Poll(root, exitUtc); bep.SaveStartup(root); player.Poll(root, exitUtc); CollectExternal(root, header, oldNames); }
             catch (const std::exception& e) { Note(root, "Final collection incomplete: " + std::string(e.what())); }
         }
         maps.Flush(); trail.Flush();

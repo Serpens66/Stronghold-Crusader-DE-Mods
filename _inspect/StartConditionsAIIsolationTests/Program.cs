@@ -19,8 +19,7 @@ internal static class Program
             TestRestoreFailures();
             TestSaveValidation();
             TestRepairFailureLogState();
-            // The legacy source snapshot is a separate opt-in check; current builds exercise
-            // production codec/policy behavior without depending on removed diagnostic sources.
+            // Build participants may run the behavior suite without the workspace sources.
             bool behaviorOnly = args != null && args.Contains("--behavior-only");
             if (!behaviorOnly) TestSourceContracts(workspaceRoot);
             Console.WriteLine(behaviorOnly
@@ -163,11 +162,6 @@ internal static class Program
             "StartConditions",
             "src",
             "StartConditionsRuntime.AIStartTroopIsolation.cs"));
-        string diagnostics = File.ReadAllText(Path.Combine(
-            workspaceRoot,
-            "StartConditions",
-            "src",
-            "StartConditionsRuntime.AIStartTroopDiagnostics.cs"));
         string plugin = File.ReadAllText(Path.Combine(
             workspaceRoot,
             "StartConditions",
@@ -178,11 +172,9 @@ internal static class Program
             "StartConditions",
             "src",
             "StartConditionsRuntime.MapLifecycle.cs"));
-        string presetSupport = string.Join("\n", Directory.GetFiles(Path.GetDirectoryName(Path.Combine(
-            workspaceRoot,
-            "APIShared",
-            "src",
-            "PresetLobbyModSettingsViewModel.cs")), "*.cs").Select(File.ReadAllText));
+        string presetSupport = File.ReadAllText(Path.Combine(
+            workspaceRoot, "APIShared", "src", "ModSettings", "Presets",
+            "LobbyModSettingsPresetRegistration.cs"));
         string activationGate = File.ReadAllText(Path.Combine(
             workspaceRoot,
             "Shared", "Adapters", "APIShared", "GameplayModActivationGate.cs"));
@@ -191,7 +183,7 @@ internal static class Program
         RequireContains(startTroops, "long createdId = GameUnitManagerAPI.Instance.CreateUnitLocal(");
         RequireContains(startTroops, "bool isolateFromAI = GamePlayerManagerAPI.Instance.IsAIPlayer(playerId);");
         RequireContains(startTroops, "TryProtectSpawnedAIStartTroop(createdId, playerId, unitType)");
-        RequireContains(startTroops, "RecordAIStartTroopDiagnosticBatch(");
+        Require(!startTroops.Contains("RecordAIStartTroopDiagnosticBatch("), "removed troop diagnostics must stay out of production");
         // Marker and identity validation are exercised above through the production policy.
         RequireContains(isolation, "GameTribeManagerAPI.Instance.UnassignUnit(tribeId, unitId)");
         RequireContains(isolation, "assignmentIssued = tribeApi.AssignUnit(privateTribeId, protectedTroop.UnitId);");
@@ -208,24 +200,18 @@ internal static class Program
         RequireContains(isolation, "TribeContainsOnlyProtectedUnit(tribe, protectedTroop.UnitId)");
         RequireContains(isolation, "DoesTribeMembershipIncludeUnit(tribe, unitId)");
         RequireContains(isolation, "tribe->r_UnitsInGroup < membersBefore");
-        RequireContains(isolation, "unit->r_AITribeRole != ProtectedAIBehaviourType");
+        RequireContains(isolation, "AIStartTroopRestorePolicy.ValidateUnit(saved, unit->r_GlobalId, unit->r_AliveState,");
+        RequireContains(isolation, "unit->r_AITribeRole, unit->r_AITribeRoleRelatedUnknown, out failureReason");
+        RequireContains(isolation, "unit->r_AITribeRole = ProtectedAIBehaviourType;");
         RequireContains(isolation, "RepairFailureLog.ShouldLog(failureSignature)");
         RequireContains(isolation, "RepairFailureLog.MarkRecovered()");
-        RequireContains(diagnostics, "AIStartTroopDiagnosticOffsets = { 0, 1, 10, 250 }");
-        RequireContains(diagnostics, "int unitId = checked(spanIndex + 1);");
-        RequireContains(diagnostics, "defensiveTotal={resources->N00004014}");
-        RequireContains(diagnostics, "armySizeLimit={resources->N00003EF1}");
-        RequireContains(diagnostics, "roleBuckets=[{units.RoleBuckets}]");
-        RequireContains(diagnostics, "markerCorrect={units.MarkerCorrect}");
-        RequireContains(diagnostics, "privateTribeCorrect={units.PrivateTribeCorrect}");
-        RequireContains(diagnostics, "Shared.DebugLogHelper.IsCurrentNativeLibraryVersion()");
         RequireContains(startTroops, "LogError(\"AddStartTroops failed:\"");
         RequireContains(startTroops, "LogError(\"RunDelayedStartTroopProcessing failed:\"");
         RequireContains(mapLifecycle, "LogError(\"OnStartMap failed:\"");
         RequireContains(plugin, "logSuccess: false");
         RequireContains(plugin, "logRoutineActivity: false");
         RequireContains(plugin, "SerpLocalization.SetRoutineLoggingEnabled(false)");
-        RequireContains(presetSupport, "internal static void Register(");
+        RequireContains(presetSupport, "public static void Register(");
         RequireContains(normalizedPresetSupport, "xamlSourceFile,\n                true);");
         RequireContains(activationGate, "bool logRoutineActivity = true");
         Require(isolation.IndexOf("Protected spawned AI start troop", StringComparison.Ordinal) < 0,

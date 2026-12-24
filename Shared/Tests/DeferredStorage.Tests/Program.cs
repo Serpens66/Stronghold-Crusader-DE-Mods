@@ -192,15 +192,8 @@ static class Program
         custom.Observe(customPre);
         customPre.CustomValidationRules = true;
         var effectiveCustom = Effective(customPre);
-        var reset = typeof(BuildingPlacementValidationEventArgs).GetMethod("Reset",
-            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
-        if (reset != null)
-        {
-            reset.Invoke(customPre, new object[] { EventHookPhase.Post, 2, placement.X, placement.Y,
-                placement.Mapper, placement.Size, (byte)0 });
-            custom.Observe(customPre, effectiveCustom);
-        }
-        else custom.Observe(Event(EventHookPhase.Post), effectiveCustom);
+        customPre.CustomValidationRules = false; // The pooled Pre object has been reset for Post.
+        custom.Observe(Event(EventHookPhase.Post), effectiveCustom);
         Check(!custom.IsRejectedWithoutSpawn(false), "a custom validator override remains diagnostically uncertain");
 
         var uncertain = new StoragePlacementBackend.ValidationObservation(2, placement, () => (0, 0));

@@ -11,8 +11,8 @@ $semantic = Join-Path $baseline $current.semanticDirectory
 $python = 'D:\CDesktopLink\Portable\Python\WinPy64\python\python.exe'
 $catalog = Join-Path $semantic 'knowledge\native-field-catalog.json'
 $plan = Join-Path $semantic 'knowledge\native-field-ghidra.json'
-$ghidra = Join-Path $workspace '.tools\ghidra-12.1.3\ghidra_12.1.3_PUBLIC\support\analyzeHeadless.bat'
-$jdk = Join-Path $workspace '.tools\temurin-jdk-21.0.12.1+1\jdk-21.0.12.1+1'
+$ghidra = Join-Path 'D:\CDesktopLink\Unterlagen\AI Agent Tools\Programme' 'ghidra-current\support\analyzeHeadless.bat'
+$jdk = Join-Path 'D:\CDesktopLink\Unterlagen\AI Agent Tools\Programme' 'java-current'
 $env:JAVA_HOME = $jdk
 . (Join-Path $workspace 'Shared\Tools\Paths\WorkPaths.ps1')
 . (Join-Path $workspace 'Shared\Tools\Steam\SteamPackPolicy.ps1')

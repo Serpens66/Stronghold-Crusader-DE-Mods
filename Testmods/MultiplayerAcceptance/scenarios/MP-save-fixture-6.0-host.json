@@ -1,0 +1,19 @@
+{
+  "enabled": true,
+  "series": "MP-save-fixture-6.0",
+  "role": "host",
+  "saveFixture": {
+    "sha256": "d6a7a570d0086c09538b41b16c1f509d45dd311d09780b5a8130de2c6eebeaa7",
+    "archiveTick": 212864,
+    "aiOverlay": "absent"
+  },
+  "steps": [
+    { "id": "menu", "do": "WaitMainMenu", "timeoutMs": 180000, "stopOnFail": true, "allowErrors": true },
+    { "id": "host", "do": "Mp.Host", "args": ["coop-trail"], "timeoutMs": 120000, "stopOnFail": true },
+    { "id": "partner", "do": "Mp.WaitMembers", "args": ["2"], "timeoutMs": 180000, "stopOnFail": true },
+    { "id": "ready", "do": "Mp.Ready", "args": ["after-peers"], "timeoutMs": 180000, "allowErrors": true, "stopOnFail": true },
+    { "id": "load", "do": "Mp.LoadSave", "args": ["saved-settings"], "timeoutMs": 180000, "stopOnFail": true },
+    { "id": "real-mp", "do": "Mp.ExpectRealMultiplayer", "stopOnFail": true },
+    { "id": "first-ticks", "do": "WaitTicks", "args": ["35"], "timeoutMs": 30000, "stopOnFail": true }
+  ]
+}

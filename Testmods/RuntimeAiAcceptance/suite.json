@@ -1,0 +1,59 @@
+{
+  "suite": "RuntimeAiAcceptance",
+  "kind": "framework",
+  "modules": [
+    "SpectatorAcceptance"
+  ],
+  "actions": [
+    "AiMilitary.Arm",
+    "AiMilitary.Cleared",
+    "AiMilitary.Complete",
+    "AiMilitary.Reload",
+    "AiMilitary.ResumeBriefing",
+    "AiMilitary.Save",
+    "AiMilitary.WaitOwner",
+    "AiUi.Box",
+    "AiUi.Cancel",
+    "AiUi.Check",
+    "AiUi.DisabledEditor",
+    "AiUi.EditorOwner",
+    "AiUi.Menu",
+    "AiUi.NoAiPreviewOwner",
+    "AiUi.Place",
+    "AiUi.Prepare",
+    "AiUi.Select",
+    "AiUi.SelectionTransitions"
+  ],
+  "tests": [
+    {
+      "id": "SP-ai-box",
+      "role": "sp",
+      "locale": "de-DE",
+      "mods": [
+        "Spectator"
+      ]
+    },
+    {
+      "id": "SP-ai-military",
+      "role": "sp"
+    },
+    {
+      "id": "SP-ai-placement",
+      "role": "sp",
+      "mods": [
+        "Spectator"
+      ]
+    },
+    {
+      "id": "SP-ai-ui",
+      "role": "sp",
+      "mods": [
+        "Spectator"
+      ]
+    },
+    {
+      "id": "SP-area-budget",
+      "role": "sp"
+    }
+  ]
+}

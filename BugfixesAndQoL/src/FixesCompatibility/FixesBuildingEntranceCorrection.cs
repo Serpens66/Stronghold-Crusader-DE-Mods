@@ -56,7 +56,8 @@ namespace BugfixesAndQoL.FixesCompatibility
             if (enabled && !CheckIntegrity())
             {
                 if (multiplayer)
-                    SimulationAgreement.ReportFault(Feature + ": the agreed building entrance correction is unavailable at mission start.");
+                    SimulationAgreement.ReportFault(BugfixesAndQoLPlugin.PluginGuid, Feature, "building-entrance-hook-changed",
+                        "The agreed building entrance correction is unavailable at mission start.");
                 enabled = false;
             }
             if (activation != IntPtr.Zero)

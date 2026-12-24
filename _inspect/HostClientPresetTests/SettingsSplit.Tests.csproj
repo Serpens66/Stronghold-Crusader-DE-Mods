@@ -7,16 +7,9 @@
     <StartupObject>SettingsSplitPresetTests</StartupObject>
   </PropertyGroup>
   <ItemGroup>
-    <Reference Include="ExtendedData.Core"><HintPath>..\..\ExtendedData\BepInEx\plugins\ExtendedData_Serp\ExtendedData.Core.dll</HintPath></Reference>
     <Reference Include="netstandard"/>
     <Compile Include="SettingsSplitPresetTests.cs"/>
     <Compile Include="..\..\Shared\Tools\Paths\TestWorkDirectory.cs"/>
-    <Compile Include="..\..\ExtendedData\src\ExtendedDataSettingsViewModel.cs"/>
-    <Compile Include="..\..\ExtendedData\src\ExtendedDataFeatureActivation.cs"/>
-    <Compile Include="..\..\ExtendedData\src\TrailModSelectionItem.cs"/>
-    <Compile Include="..\..\ExtendedData\src\TrailModCompatibilityInfo.cs"/>
-    <Compile Include="..\..\ExtendedData\src\CoopPackageBlockMessages.cs"/>
-    <Compile Include="..\..\ExtendedData\src\MissionAssetException.cs"/>
     <Compile Include="..\..\Shared\Runtime\Diagnostics\DevDiag.cs"/>
     <Compile Include="..\..\Spectator\src\SpectatorViewModel.cs"/>
     <Compile Include="..\..\Spectator\src\SpectatorFeatureActivation.cs"/>

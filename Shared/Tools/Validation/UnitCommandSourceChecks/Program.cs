@@ -28,7 +28,9 @@ if (args.Contains("--update-plan"))
         .OrderBy(m => m.GetProperty("BuildOrder").GetInt32()).ThenBy(m => m.GetProperty("Name").GetString())
         .Select(m => m.GetProperty("Project").GetString()).ToList();
     foreach (var name in plan.RootElement.GetProperty("TestMods").EnumerateArray())
-        reviewed.Add(Path.GetRelativePath(root, Directory.GetFiles(Path.Combine(root, "Testmods", name.GetString()), "*.csproj")
+        reviewed.Add(Path.GetRelativePath(root, new[] { "Testmods", "Entwürfe" }
+            .Select(folder => Path.Combine(root, folder, name.GetString())).Where(Directory.Exists)
+            .SelectMany(folder => Directory.GetFiles(folder, "*.csproj"))
             .Single(p => !Path.GetFileName(p).Contains(".PolicyTests."))));
     projects = reviewed.ToArray();
 }
@@ -37,12 +39,12 @@ if (args.Contains("--really-alive"))
         "APIShared/APIShared.csproj", "BugfixesAndQoL/BugfixesAndQoL.csproj",
         "ExtraFeatures/ExtraFeatures.csproj", "ImprovedHunters/ImprovedHunters.csproj",
         "RandomEvents/RandomEvents.csproj", "StartConditions/StartConditions.csproj",
-        "Testmods/AIDefenseTest/AIDefenseTest.csproj",
+        "Entwürfe/AIDefenseTest/AIDefenseTest.csproj",
         "Testmods/EnemyGatePathfindingTest/EnemyGatePathfindingTest.csproj",
         "Pathfinding/Pathfinding.csproj",
-        "Testmods/OutpostTest/OutpostTest.csproj",
-        "Testmods/StockpileAccessFixTest/StockpileAccessFixTest.csproj",
-        "Testmods/VirtualUnitsPrototype/VirtualUnitsPrototype.csproj"
+        "Entwürfe/OutpostTest/OutpostTest.csproj",
+        "Entwürfe/StockpileAccessFixTest/StockpileAccessFixTest.csproj",
+        "Entwürfe/VirtualUnitsPrototype/VirtualUnitsPrototype.csproj"
     };
 if (args.Contains("--projects-file"))
     projects = File.ReadAllLines(Path.Combine(root, args[Array.IndexOf(args, "--projects-file") + 1])).Where(p => !string.IsNullOrWhiteSpace(p)).ToArray();
@@ -97,14 +99,25 @@ foreach (var relative in orderedProjects)
     bool diagnosticsEnabled = args.Contains("--diagnostic");
     if (diagnosticsEnabled) defines = defines.Append("SERP_DEVDIAG");
     var parse = new CSharpParseOptions(LanguageVersion.Preview, preprocessorSymbols: defines);
-    var sources = xml.Descendants().Where(e => e.Name.LocalName == "Compile" && e.Attribute("Include") != null).SelectMany(e => {
-        string path = Path.GetFullPath(Path.Combine(folder, (string)e.Attribute("Include")));
+    string[] ExpandCompileItems(string pattern, bool required)
+    {
+        string path = Path.GetFullPath(Path.Combine(folder, pattern));
         if (!path.Contains('*')) return new[] { path };
         int wildcard = path.IndexOf('*');
         string directory = path.Substring(0, wildcard).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        if (!Directory.Exists(directory)) throw new DirectoryNotFoundException(directory);
+        if (!Directory.Exists(directory))
+        {
+            if (required) throw new DirectoryNotFoundException(directory);
+            return Array.Empty<string>();
+        }
         return Directory.GetFiles(directory, Path.GetFileName(path),
             path.Contains("**") ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly);
+    }
+    // Honour the item's own Exclude like MSBuild (APIShared builds ProjectileEvents into its bootstrap).
+    var sources = xml.Descendants().Where(e => e.Name.LocalName == "Compile" && e.Attribute("Include") != null).SelectMany(e => {
+        var excluded = ((string)e.Attribute("Exclude") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .SelectMany(x => ExpandCompileItems(x, false)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return ExpandCompileItems((string)e.Attribute("Include"), true).Where(p => !excluded.Contains(p));
     }).Distinct().ToArray();
     bool coreProject = xml.Root.Attribute("Sdk") != null;
     if (coreProject)

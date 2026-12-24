@@ -6,23 +6,11 @@ Ziel: Schon die erste Antwort enthält nur belastbare Befunde. Eine spätere Nac
 
 ## Ablauf: erst sammeln, dann verifizieren, dann melden
 
-- **Phase 1 – Kandidaten sammeln:** Auffälligkeiten intern notieren. Ein Kandidat ist noch kein Befund und wird nie ungeprüft ausgegeben, auch nicht als Zwischenstand.
-- **Phase 2 – jeden Kandidaten einzeln verifizieren** (Pflicht vor der Meldung):
-  - den vollständigen Pfad lesen: alle Aufrufer, vorgelagerte Guards und Validierungen, Initialisierungs- und Teardownreihenfolge, Thread-/Dispatcherkontext, reale Wertebereiche der Eingaben;
-  - prüfen, ob der Fall anderswo bereits behandelt ist: APIShared, `Shared/`, Script Extender, Fixes-Mod, Vanilla. Hängt der Befund von Vanillas nativem Verhalten ab, gilt der Audit aus [native-analysis.md](native-analysis.md);
-  - bewusste Projektentscheidungen berücksichtigen, statt sie als Fehler zu melden (z. B. dauerhaft installierte Hooks mit logischer Aktivierung → [native-hooks.md](native-hooks.md); Diagnose nur in `/devdiag`-Builds; absichtlich vanillagleiches Verhalten);
-  - **Widerlegungsversuch:** aktiv nach dem Code, Vertrag oder Zustand suchen, der den Befund entkräften würde. Erst wenn das ernsthaft gescheitert ist, gilt der Befund;
-  - einen **konkreten Fehlerfall** formulieren: welche Eingabe bzw. welcher Zustand führt über welchen Pfad zu welchem falschen Ergebnis oder Absturz. Ohne konkreten Fehlerfall kein Fehlerbefund.
-- **Phase 3 – melden:** nur das Ergebnis der Verifikation.
+Allgemeine Richtlinie: [Befunde einzeln verifizieren](<D:/CDesktopLink/Unterlagen/AI Agent Tools/Richtlinien/reviews-und-pruefungen.md>). Die SHCDE-Ergänzungen dieser Datei bleiben maßgeblich. Abhängigkeiten hier insbesondere gegen APIShared, Shared, Script Extender, Fixes-Mod und Vanilla prüfen. Bei nativer Verhaltensabhängigkeit zusätzlich [native-analysis.md](native-analysis.md) lesen.
 
 ## Einstufung und Format
 
-- **Bestätigt:** Pfad nachverfolgt, Fehlerfall konkret, Widerlegung gescheitert → als Befund melden.
-- **Plausibel, nicht bestätigt:** nur in einem getrennten Abschnitt und mit Angabe, was zur Bestätigung fehlt (z. B. Laufzeittest, nicht verfügbare Quelle). Nie mit bestätigten Befunden mischen.
-- **Alles andere verwerfen**, ohne es zu melden.
-- Je Befund: Ort (`datei:zeile`), Fehlerfall, Beleg (die relevanten Stellen des Pfads), warum vorhandene Guards nicht greifen, Schwere und Auswirkung.
-- Stil-, Lesbarkeits- und Geschmacksfragen sowie Verbesserungsideen getrennt als „Hinweise“, nie als Fehler.
-- **Qualität vor Menge:** keine Mindestanzahl. „Keine bestätigten Fehler gefunden“ ist ein gültiges Ergebnis. Zum Schluss den Prüfumfang nennen: was geprüft wurde und was nicht.
+Allgemeine Richtlinie: [Einstufung und Nachweis von Befunden](<D:/CDesktopLink/Unterlagen/AI Agent Tools/Richtlinien/reviews-und-pruefungen.md>). Die SHCDE-Ergänzungen dieser Datei bleiben maßgeblich.
 
 ## Typische Fehlalarme in diesem Workspace
 
@@ -39,16 +27,8 @@ Vor der Meldung gezielt ausschließen:
 
 ## Korrekturen genauso streng prüfen
 
-Für Korrekturen gilt dasselbe zweiphasige Verfahren wie für Befunde:
-
-- Nur für bestätigte Befunde vorschlagen.
-- Nachweisen, dass die Korrektur den konkreten Fehlerfall tatsächlich behebt: den Pfad mit der Korrektur erneut durchgehen.
-- Alle Nebenwirkungen prüfen: alle Aufrufer und Nutzer des geänderten Codes, später gelesene Zustände und Felder, Thread und Timing, MP-Synchronität, Kompatibilität mit Script Extender, Fixes-Mod und APIShared, Verhalten im Karteneditor und beim Save-Laden.
-- **Widerlegungsversuch auch hier:** aktiv nach einem Fall suchen, den die Korrektur verschlechtert oder neu kaputt macht.
-- Verhaltensgleichheit außerhalb des Fehlerfalls belegen. Verhaltensänderungen nur vorschlagen; der Nutzer entscheidet.
-- Betroffene vorhandene Tests nennen und anpassen (Root-`AGENTS.md` §4).
-- Nicht ausreichend abgesicherte Korrekturen ausdrücklich so kennzeichnen, statt sie als Lösung zu präsentieren.
+Allgemeine Richtlinie: [Korrekturen genauso streng prüfen](<D:/CDesktopLink/Unterlagen/AI Agent Tools/Richtlinien/reviews-und-pruefungen.md>). Die SHCDE-Ergänzungen dieser Datei bleiben maßgeblich. SHCDE-Ergänzung: MP-Synchronität, Editor, Save-Laden sowie Kompatibilität mit Script Extender, Fixes-Mod und APIShared einbeziehen. Bewusst veröffentlichte Hooks nach [native-hooks.md](native-hooks.md) behandeln.
 
 ## Unteragenten
 
-Bei größeren Prüfungen ist ein unabhängiger Prüf-Unteragent sinnvoll: Er erhält die Kandidaten bzw. Korrekturen mit dem Auftrag, jede einzeln zu widerlegen; gemeldet wird nur, was diese Prüfung übersteht. Der koordinierende Chat kontrolliert das Ergebnis selbst (Root-`AGENTS.md` §3); die Delegation ersetzt die eigene Verifikation nicht.
+Allgemeine Richtlinie: [Zusammenarbeit](<D:/CDesktopLink/Unterlagen/AI Agent Tools/Richtlinien/allgemeines-arbeiten.md>). Die SHCDE-Ergänzungen dieser Datei bleiben maßgeblich. Bei größeren Reviews kann eine unabhängige Widerlegung der Kandidaten helfen; der koordinierende Chat verifiziert weiterhin selbst.

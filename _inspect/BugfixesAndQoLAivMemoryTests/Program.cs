@@ -13,6 +13,7 @@ namespace BugfixesAndQoL
 
         private static int Main()
         {
+            Run("remember only lobby rotations and recover old selectors", RememberLobbyRotations);
             Run("current format resolves changed AIV and AIC files", ResolvesChangedFiles);
             Run("legacy snapshot migrates to references", MigratesLegacySnapshot);
             Run("missing files fail safely", MissingFilesFailSafely);
@@ -63,6 +64,31 @@ namespace BugfixesAndQoL
             Assert(target.imageData[0] == 7, "current custom-lord image was replaced");
             Assert(result.LoadedAivs == 1 && result.MissingAivs == 0 && !result.MissingAic,
                 "unexpected apply result");
+        }
+
+        private static void RememberLobbyRotations()
+        {
+            foreach (int value in new[] { -101, -1, 0, 1, 2, 3, 4, 5, int.MaxValue })
+            {
+                var source = BuildSource(11, 21);
+                source.rotation = value;
+                bool valid = value >= 0 && value <= 4;
+                Assert(AiSelectionRepair.CanRemember(source) == valid, "write gate for " + value);
+                foreach (string payload in new[] { AiAivSelectionCodec.Encode(source), EncodeLegacy(source) })
+                {
+                    Assert(AiAivSelectionCodec.TryDecode(payload, out var snapshot, out _, out string error), error);
+                    var target = new FRONT_Multiplayer.MPAIVInfo { lordType = 4, rotation = 2 };
+                    var aiv = BuildAiv(101, 99);
+                    var aic = BuildAic(201, 98);
+                    AiAivSelectionCodec.Apply(snapshot, target,
+                        new List<CustomisationFileManager.CustomAIV> { aiv },
+                        new List<CustomisationFileManager.CustomLordConfig> { aic });
+                    Assert(target.rotation == (valid ? value : 0), "restore rotation for " + value);
+                    Assert(ReferenceEquals(target.aivs[0], aiv) && ReferenceEquals(target.lordConfig, aic),
+                        "lost valid assets for " + value);
+                    Assert(source.rotation == value, "changed live selection");
+                }
+            }
         }
 
         private static void MigratesLegacySnapshot()

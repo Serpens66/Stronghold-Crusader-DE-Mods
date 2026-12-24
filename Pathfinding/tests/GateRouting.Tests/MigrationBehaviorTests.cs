@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using APIShared;
 namespace Pathfinding.GateRouting
 {
@@ -28,6 +29,50 @@ namespace Pathfinding.GateRouting
             check(!fresh.IsCurrent,"explicit invalidation invalidates caches without a new route");
             routes.Publish(RouteTilePolicySnapshot.Empty);
             check(routes.TryCaptureRoutePolicy(2,out var empty)&&empty.IsCurrent&&empty.IsDirectionAllowed(0,0),"disable publishes current inactive policy");
+            const int firstSlotlessGate = 400;
+            var slotlessIds = new int[8];
+            var slotlessGlobals = new uint[firstSlotlessGate + slotlessIds.Length];
+            var slotlessRecords = new NativeGateAccessRecord[slotlessGlobals.Length];
+            var identities = new Dictionary<int, RouteTilePolicySnapshot.GateIdentity>();
+            for (int i = 0; i < slotlessIds.Length; i++)
+            {
+                int gate = firstSlotlessGate + i;
+                int player = i + 1;
+                uint global = (uint)(1000 + gate);
+                ushort allowed = (ushort)(1 << player);
+                ushort blocked = (ushort)(0x1FE ^ allowed);
+                slotlessIds[i] = gate;
+                slotlessGlobals[gate] = global;
+                slotlessRecords[gate] = new NativeGateAccessRecord(true, player, 0, allowed, 0, blocked);
+                identities.Add(gate, new RouteTilePolicySnapshot.GateIdentity(global, player, 0, blocked));
+            }
+            var slotless = new NativeGateAccessSnapshot(slotlessRecords, 3, slotlessGlobals, slotlessBridgeGateIds: slotlessIds);
+            var published = slotless.WithDiagnosticPublication(1, 2);
+            var sameRecordsWithoutSlotless = new NativeGateAccessSnapshot(slotlessRecords, 3, slotlessGlobals);
+            check(published.PolicyEquals(slotless) && !published.PolicyEquals(sameRecordsWithoutSlotless),
+                "publication retains slotless building IDs and detects a change to native ownership");
+            var replacedGlobals = (uint[])slotlessGlobals.Clone();
+            replacedGlobals[firstSlotlessGate]++;
+            var replaced = new NativeGateAccessSnapshot(slotlessRecords, 4, replacedGlobals, slotlessBridgeGateIds: slotlessIds);
+            check(!slotless.PolicyEquals(replaced), "a reused physical gate slot forces a new slotless publication");
+
+            var allCovered = new RouteTilePolicySnapshot(masks, 3, gateIdentities: identities,
+                coveredSlotlessGates: new HashSet<int>(slotlessIds));
+            var missingDeckCoverage = new RouteTilePolicySnapshot(masks, 3, gateIdentities: identities,
+                maskedGates: new HashSet<int>(slotlessIds));
+            for (int i = 0; i < slotlessIds.Length; i++)
+            {
+                int gate = slotlessIds[i], owner = i + 1;
+                uint global = slotlessGlobals[gate];
+                ushort blocked = identities[gate].BlockedPlayers;
+                check(published.MatchesGateIdentity(gate, global) &&
+                    allCovered.HasSlotlessCoverage(gate, global, owner, 0, blocked),
+                    "slotless use for each owner requires the matching independent gate and deck mask");
+                check(!allCovered.HasSlotlessCoverage(gate, global, owner, 0, 0) &&
+                    !allCovered.HasSlotlessCoverage(gate, global, owner, 2, blocked) &&
+                    !missingDeckCoverage.HasSlotlessCoverage(gate, global, owner, 0, blocked),
+                    "a changed team or capture and gate-only coverage do not qualify slotless routing");
+            }
             return count;
         }
     }

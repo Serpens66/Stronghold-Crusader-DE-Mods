@@ -3,19 +3,199 @@
   "Author": "Serpens66",
   "Name": "Bugfixes and QoL",
   "Description": "Bug fixes and quality-of-life improvements for Stronghold Crusader Definitive Edition.",
-  "Version": "1.0.246",
+  "Version": "1.0.273",
   "Website": "https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/tree/main",
   "MinimumScriptExtenderVersion": "2.14.4",
   "MaximumScriptExtenderVersion": "",
   "Dependencies": [
     {
       "GUID": "APIShared_Serp",
-      "MinimumVersion": "0.84.1"
+      "MinimumVersion": "0.101.0"
     }
   ],
   "Manifest": 1,
   "NetworkMode": 1,
   "SerpChangelog": [
+    {
+      "Version": "1.0.273",
+      "Changes": [
+        "Invalid castle rotations no longer overwrite remembered AI selections. Older selections with an invalid rotation now use automatic facing and keep their castle and AI settings."
+      ]
+    },
+    {
+      "Version": "1.0.272",
+      "Changes": [
+        "Use the pin in the control group panel to keep occupied groups visible at the bottom left. The separate # button shows group numbers above your units or their health bars. Both options hide with the HUD and start off each time you launch the game.",
+        "The local Control group buttons setting is enabled by default. Requires APIShared 0.101.0 or newer."
+      ]
+    },
+    {
+      "Version": "1.0.271",
+      "Changes": [
+        "New fix, on by default: diagonal crenel rows really alternate between high and low as they look, so ladders, Assassins and siege towers can use the low ones. Applies to all players, the AI and the map editor and corrects existing crenels when a save or map is loaded. All multiplayer participants need the same version."
+      ]
+    },
+    {
+      "Version": "1.0.270",
+      "Changes": [
+        "Fix a save failure when the AI switches from ammunition to construction orders. Preserve terrain history when a save skips moat data."
+      ]
+    },
+    {
+      "Version": "1.0.269",
+      "Changes": [
+        "Trail Maker locks Host/Player and Default inputs and restores Author values during editing. Requires APIShared 0.100.0."
+      ]
+    },
+    {
+      "Version": "1.0.268",
+      "Changes": [
+        "Choose Fixed, Host or Default for this mod or individual settings in the Trail Maker. Requires APIShared 0.99.0.",
+        "Use the integrated APIShared Trail customization provider."
+      ]
+    },
+    {
+      "Version": "1.0.267",
+      "Changes": [
+        "Keep building-specific area construction, quarry and water carrier adjustments away from custom variants."
+      ]
+    },
+    {
+      "Version": "1.0.266",
+      "Changes": [
+        "Restore the ground that was present when a moat was dug, including terrain painted by another mod. Terrain mods can use the shared paint hook alongside moat restoration.",
+        "Keep the restored ground when the editor moat-removal brush visits the same tile more than once."
+      ]
+    },
+    {
+      "Version": "1.0.265",
+      "Changes": [
+        "Keep gatehouse captures synchronized in multiplayer, including when players use different Fixes 1.31.1 siege settings."
+      ]
+    },
+    {
+      "Version": "1.0.264",
+      "Changes": [
+        "Use a troop variant’s effective movement profile when checking an AI wall approach."
+      ]
+    },
+    {
+      "Version": "1.0.263",
+      "Changes": [
+        "Include protection against Vanilla region-search buffer overflow through APIShared 0.88.4. Its central Mod Options startup switch can disable the protection for troubleshooting, independently of Pathfinding."
+      ]
+    },
+    {
+      "Version": "1.0.262",
+      "Changes": [
+        "Hold Ctrl to place a single moat tile or draw a moat line on ground where a moat was removed or a plan was canceled.",
+        "The editor pathfinding refresh option now also clears moat work tasks when you remove a moat with the normal editor tool."
+      ]
+    },
+    {
+      "Version": "1.0.261",
+      "Changes": [
+        "Prevent the sprite-sheet merge from running when too little system or graphics memory is available. The game starts with its original textures in that case, even if the option is set to On.",
+        "Use smaller texture pages where possible and build them directly on the graphics card to reduce the merge's memory use. The merge needs APIShared 0.88.1 or later."
+      ]
+    },
+    {
+      "Version": "1.0.260",
+      "Changes": [
+        "During a multiplayer resync, restore the host's AI market order history and keep credit for goods already delivered. Preserve the game's repaired pending purchase amounts.",
+        "Let multiplayer matches start when another player does not support map pings. Requires APIShared 0.87.6.",
+        "With Fixes mod corrections enabled, prevent a needless Fixes error log entry when the unit that captured a gatehouse no longer exists. Gameplay is unchanged."
+      ]
+    },
+    {
+      "Version": "1.0.259",
+      "Changes": [
+        "In multiplayer, let AI Engage melee groups switch to another building when they cannot reach their target in the final siege phase."
+      ]
+    },
+    {
+      "Version": "1.0.258",
+      "Changes": [
+        "Place map pings from chat or the minimap. Hold Shift to place several. Multiplayer pings follow chat recipients and mute settings.",
+        "Close Attack Here targeting when an attack is accepted, when the button is clicked again, or when Stop is used.",
+        "Let AI tunnelers fight above ground in raids and let AI lords recruit the next available raid unit when there is no tunneler guild.",
+        "Tie mounted Keep recovery to both the trapped-unit rescue and Fixes correction settings, as well as the original Fixes option."
+      ]
+    },
+    {
+      "Version": "1.0.257",
+      "Changes": [
+        "Name the affected feature and error when a fix has to stop a multiplayer game. Requires APIShared 0.87.4."
+      ]
+    },
+    {
+      "Version": "1.0.256",
+      "Changes": [
+        "Drag along a map grid axis to place a single row of buildings. Drag diagonally to fill blocks, including partial blocks at the edge.",
+        "Select two quarry sites with a straight drag or up to four with a diagonal drag."
+      ]
+    },
+    {
+      "Version": "1.0.255",
+      "Changes": [
+        "Use the full trapped-unit rescue in multiplayer as well as singleplayer and the map editor, preserving pending rescues, order ownership and schedules during resync. Requires APIShared 0.86.0."
+      ]
+    },
+    {
+      "Version": "1.0.254",
+      "Changes": [
+        "Keep AI storage and area construction placement checks accurate with Script Extender 2.15. Requires APIShared 0.83.0.",
+        "Restore pitch and moat line placement with Script Extender 2.15."
+      ]
+    },
+    {
+      "Version": "1.0.253",
+      "Changes": [
+        "Allow AI lords to build, rebuild and keep stables without a route to their keep, including when starting with completed castles. This host option is on by default."
+      ]
+    },
+    {
+      "Version": "1.0.252",
+      "Changes": [
+        "AI Engage groups can attack walls with a clear direct ground route when their assault finds no enemy unit target.",
+        "AI melee Engage groups can pick another building when they find no attack point for the stored target in the final siege phase.",
+        "Synchronize confirmed Engage building failures in multiplayer and preserve approved target rejections across save and resync.",
+        "Share the AI raid attack-point observer through APIShared 0.79.6."
+      ]
+    },
+    {
+      "Version": "1.0.251",
+      "Changes": [
+        "Keep multiplayer surrender, automatic ally deliveries, in-game save loading, quarry placement, area demolition, and pitch or moat lines synchronized when mod network registrations occur in a different order."
+      ]
+    },
+    {
+      "Version": "1.0.250",
+      "Changes": [
+        "Keep Lord home-teleport protection and trapped-unit recovery working together through shared unit relocation.",
+        "Disable recovery safely when one of its required native hooks changes, including changes already reported by another check."
+      ]
+    },
+    {
+      "Version": "1.0.249",
+      "Changes": [
+        "Right-clicking a notification skips the message you clicked. A queued follow-up and unrelated speech, such as a keep-placement warning, continue to play.",
+        "Restore normal minimap right-clicks when the last notification ends."
+      ]
+    },
+    {
+      "Version": "1.0.248",
+      "Changes": [
+        "Extend Area construction to siege tents and tunnels. Drag to preview multiple sites and release to build as many as your resources and selected engineers or tunnelers allow.",
+        "Placeable siege tent previews use the player's colour. Area construction plays one placement sound per drag and one engineer acknowledgement for siege tents."
+      ]
+    },
+    {
+      "Version": "1.0.247",
+      "Changes": [
+        "Split Keep crenels crossable into separate Human and AI (+Editor) host options. Human is on by default. AI (+Editor) is off by default and covers all walls in the map editor."
+      ]
+    },
     {
       "Version": "1.0.246",
       "Changes": [
@@ -30,15 +210,13 @@
     {
       "Version": "1.0.245",
       "Changes": [
-        "Keep Ctrl-drag pitch and moat placement available with Script Extender 2.15 on the supported game version.",
-        "Keep storage placement checks reliable when Script Extender 2.15 reuses placement event data."
+        "Fix the built-in Snake2 castle's second stockpile so it touches the starting stockpile and can be built. The host can toggle this fix for the next game under AIV Fixes. It is on by default."
       ]
     },
     {
       "Version": "1.0.244",
       "Changes": [
-        "Continue placing later storage buildings in a prebuilt AI castle when the game explicitly rejects one storage placement.",
-        "Reduce idle overhead in area construction while keeping active drags, pending placement requests and cancellation responsive."
+        "Show the selected savegame's map name above the Load Game preview when Extended map, save and trail dialogs is enabled."
       ]
     },
     {

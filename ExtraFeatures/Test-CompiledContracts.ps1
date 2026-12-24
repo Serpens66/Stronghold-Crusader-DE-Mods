@@ -58,6 +58,45 @@ try {
     $matureRuntime = $assembly.GetType('ExtraFeatures.MatureTreeHarvestRuntime', $true)
     [void]$matureRuntime.GetMethod('ValidateLayout', $flags).Invoke($null, @())
     Write-Output 'PASS: compiled mature tree host setting and installed Extender vegetation layout.'
+    $defenseRuntime = $assembly.GetType('ExtraFeatures.AIDefenseRepairRuntime', $true)
+    $nested = [Reflection.BindingFlags]'NonPublic'
+    $construct = [Reflection.BindingFlags]'NonPublic,Instance'
+    $targetType = $defenseRuntime.GetNestedType('DefenseTargetKey', $nested)
+    $familyType = $defenseRuntime.GetNestedType('DefenseFamily', $nested)
+    $identityType = $defenseRuntime.GetNestedType('LiveDefenseIdentity', $nested)
+    $targetConstructor = $targetType.GetConstructors($construct)[0]
+    $identityConstructor = $identityType.GetConstructors($construct)[0]
+    $tower = [Enum]::Parse($familyType, 'Tower')
+    $gate = [Enum]::Parse($familyType, 'Gate')
+    $observed = $targetConstructor.Invoke(@(2, 20, 33, $tower))
+    $differentSite = $targetConstructor.Invoke(@(2, 21, 33, $tower))
+    $differentFamily = $targetConstructor.Invoke(@(2, 20, 33, $gate))
+    $identity = $identityConstructor.Invoke(@(3, [uint32]44, $observed, 36, 42))
+    $read = $defenseRuntime.GetMethod('ReadDefenseIdentity', $flags)
+    $write = $defenseRuntime.GetMethod('WriteDefenseIdentity', $flags)
+    $stream = [IO.MemoryStream]::new()
+    $writer = [IO.BinaryWriter]::new($stream)
+    $reader = [IO.BinaryReader]::new($stream)
+    try {
+        [void]$write.Invoke($null, @($writer, $identity))
+        $writer.Flush()
+        $stream.Position = 0
+        $result = $read.Invoke($null, @($reader, 8, $observed))
+        if ($identityType.GetProperty('NativeAnchorX', $construct).GetValue($result) -ne 36 -or
+            $identityType.GetProperty('NativeAnchorY', $construct).GetValue($result) -ne 42) {
+            throw 'The witnessed spawn alias lost its distinct native anchor in the repair payload.'
+        }
+        foreach ($invalid in @($differentSite, $differentFamily)) {
+            $stream.Position = 0
+            try {
+                [void]$read.Invoke($null, @($reader, 8, $invalid))
+                throw 'An AI defense repair identity was accepted for a different observed target.'
+            } catch {
+                if ($_.Exception.InnerException -isnot [IO.InvalidDataException]) { throw }
+            }
+        }
+        Write-Output 'PASS: compiled defense repair rejects cross-site and cross-family bindings and preserves witnessed spawn aliases.'
+    } finally { $reader.Dispose(); $writer.Dispose(); $stream.Dispose() }
     $civilian = $type.GetMethod('IsHumanCivilian', $flags)
     $siege = $type.GetMethod('IsSiegeEngine', $flags)
     if (-not $civilian -or -not $siege) { throw 'Classification test adapter needs updating.' }

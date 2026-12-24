@@ -20,7 +20,6 @@ namespace ExtraFeatures
 {
     internal sealed unsafe partial class KnightDismountRuntime
     {
-        private const int StableHorseSlotCount = 4;
         private const int ChoreProtocolVersion = 2;
         private const int MountAction = KnightTransformationPacket.StartMountAction;
         private const int DismountAction = KnightTransformationPacket.StartDismountAction;
@@ -173,6 +172,8 @@ namespace ExtraFeatures
             if (initialized)
                 return;
 
+            if (!saveRegistered || !networkInitialized)
+                throw new InvalidOperationException("Knight transformation infrastructure unavailable.");
             deactivated = false;
             initialized = true;
             // A full refresh instead of a plain Hide: when queued from another thread it may run
@@ -489,8 +490,8 @@ namespace ExtraFeatures
                 int unitId = selection[i].UnitId;
                 if (unitId <= 0 || !APIShared.UnitAccess.TryGetById(unitApi, unitId, out GameUnit* unit, out _))
                     continue;
-                if (IsOwnAliveUnit(unit, localPlayerId, eChimps.CHIMP_TYPE_KNIGHT)) { knight = true; return; }
-                if (IsOwnAliveUnit(unit, localPlayerId, eChimps.CHIMP_TYPE_SWORDSMAN)) swordsman = true;
+                if (IsOwnAliveUnit(unitId, unit, localPlayerId, eChimps.CHIMP_TYPE_KNIGHT)) { knight = true; return; }
+                if (IsOwnAliveUnit(unitId, unit, localPlayerId, eChimps.CHIMP_TYPE_SWORDSMAN)) swordsman = true;
             }
 
             Span<GameUnit> units = unitApi.GetUnitsAsSpan();
@@ -498,7 +499,8 @@ namespace ExtraFeatures
             {
                 ref GameUnit candidate = ref units[spanIndex];
                 if ((ushort)candidate.r_UnitHover == 0 || !APIShared.UnitAccess.IsReallyAlive(in candidate) ||
-                    candidate.r_ControllableForPlayerId != localPlayerId)
+                    candidate.r_ControllableForPlayerId != localPlayerId ||
+                    APIShared.VariantIdentity.Unit(spanIndex + 1, candidate.r_GlobalId, out _) != APIShared.VariantKind.Original)
                     continue;
                 if (candidate.r_UnitChimp == eChimps.CHIMP_TYPE_KNIGHT) { knight = true; return; }
                 if (candidate.r_UnitChimp == eChimps.CHIMP_TYPE_SWORDSMAN) swordsman = true;
@@ -517,11 +519,13 @@ namespace ExtraFeatures
             return troopPanel != null;
         }
 
-        private static bool IsOwnAliveUnit(GameUnit* unit, int localPlayerId, eChimps unitType)
+        private static bool IsOwnAliveUnit(int unitId, GameUnit* unit, int localPlayerId, eChimps unitType, bool simulation = false)
         {
             return unit != null &&
                 APIShared.UnitAccess.IsReallyAlive(unit) &&
                 unit->r_UnitChimp == unitType &&
+                (simulation ? APIShared.VariantIdentity.IsOriginalUnit(unitId, unit->r_GlobalId) :
+                    APIShared.VariantIdentity.Unit(unitId, unit->r_GlobalId, out _) == APIShared.VariantKind.Original) &&
                 unit->r_ControllableForPlayerId == localPlayerId;
         }
 

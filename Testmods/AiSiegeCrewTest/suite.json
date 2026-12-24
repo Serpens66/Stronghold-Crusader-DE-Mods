@@ -1,0 +1,57 @@
+{
+  "suite": "AiSiegeCrewTest",
+  "kind": "api",
+  "guid": "AiSiegeCrewTest_Serp",
+  "tests": [
+    {
+      "id": "AiSiegeCrewTest.control-peasant",
+      "scenario": "control-peasant",
+      "role": "sp"
+    },
+    {
+      "id": "AiSiegeCrewTest.ready-cycles",
+      "scenario": "ready-cycles",
+      "role": "sp"
+    },
+    {
+      "id": "AiSiegeCrewTest.save-before-off",
+      "scenario": "save-before-off",
+      "role": "sp"
+    },
+    {
+      "id": "AiSiegeCrewTest.save-before-on",
+      "scenario": "save-before-on",
+      "role": "sp"
+    },
+    {
+      "id": "AiSiegeCrewTest.save-happened-off",
+      "scenario": "save-happened-off",
+      "role": "sp"
+    },
+    {
+      "id": "AiSiegeCrewTest.save-happened-on",
+      "scenario": "save-happened-on",
+      "role": "sp"
+    },
+    {
+      "id": "AiSiegeCrewTest.siege-direction-control",
+      "scenario": "siege-direction-control",
+      "role": "sp"
+    },
+    {
+      "id": "AiSiegeCrewTest.siege-direction-fixed",
+      "scenario": "siege-direction-fixed",
+      "role": "sp"
+    },
+    {
+      "id": "AiSiegeCrewTest.slow-engineer",
+      "scenario": "slow-engineer",
+      "role": "sp"
+    },
+    {
+      "id": "AiSiegeCrewTest.slow-peasant",
+      "scenario": "slow-peasant",
+      "role": "sp"
+    }
+  ]
+}

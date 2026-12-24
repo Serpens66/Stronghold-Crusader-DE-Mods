@@ -1,0 +1,103 @@
+{
+  "enabled": true,
+  "quitWhenDone": true,
+  "series": "MP-coop-leave-ready",
+  "role": "client",
+  "relay": [
+    {
+      "from": "host",
+      "step": "departure-cancelled",
+      "checkpoint": "departure-cancelled"
+    },
+    {
+      "from": "host",
+      "step": "departure-ready",
+      "checkpoint": "host-ready"
+    }
+  ],
+  "steps": [
+    {
+      "id": "menu",
+      "do": "WaitMainMenu",
+      "timeoutMs": 180000,
+      "stopOnFail": true
+    },
+    {
+      "id": "content-api",
+      "do": "ExpectPlugin",
+      "args": [
+        "APIShared_Serp",
+        "0.102.5"
+      ],
+      "timeoutMs": 45000,
+      "stopOnFail": true
+    },
+    {
+      "id": "departure-lobby",
+      "do": "Mp.Follow",
+      "args": [
+        "lobby"
+      ],
+      "timeoutMs": 180000,
+      "stopOnFail": true
+    },
+    {
+      "id": "departure-setup",
+      "do": "Coop.ExpectSetup",
+      "args": [
+        "1",
+        "1"
+      ],
+      "timeoutMs": 90000,
+      "stopOnFail": true
+    },
+    {
+      "id": "departure-mark",
+      "do": "Mark",
+      "args": [
+        "departure"
+      ]
+    },
+    {
+      "id": "departure-ready",
+      "do": "Mp.Ready",
+      "timeoutMs": 90000,
+      "allowErrors": true,
+      "stopOnFail": true
+    },
+    {
+      "id": "wait-host",
+      "do": "Paired.WaitCheckpoint",
+      "args": [
+        "host-ready"
+      ],
+      "timeoutMs": 45000,
+      "stopOnFail": true
+    },
+    {
+      "id": "depart",
+      "do": "Mp.Leave",
+      "stopOnFail": true
+    },
+    {
+      "id": "departure-cancelled",
+      "do": "Paired.WaitCheckpoint",
+      "args": [
+        "departure-cancelled"
+      ],
+      "timeoutMs": 30000,
+      "stopOnFail": true
+    },
+    {
+      "id": "departure-no-start",
+      "do": "ExpectSince",
+      "args": [
+        "departure",
+        "Mission started session=",
+        "0",
+        "0"
+      ],
+      "stopOnFail": true
+    }
+  ]
+}

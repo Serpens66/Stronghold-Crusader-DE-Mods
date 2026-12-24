@@ -8,6 +8,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Reflection;
 using static Iced.Intel.AssemblerRegisters;
 
 namespace BugfixesAndQoL.GatehouseLivingCapture
@@ -34,6 +35,7 @@ namespace BugfixesAndQoL.GatehouseLivingCapture
                 NativeAudit.Run();
                 TestLifePredicate();
                 TestActivation();
+                TestAdmission();
                 TestAdapter();
                 Console.WriteLine("PASS: installed GameUnit layout, life helper, real RedBird span/patch/JE, registers, XMM, stack, entry/backedge, inactive/invalid/error paths.");
                 return 0;
@@ -82,6 +84,43 @@ namespace BugfixesAndQoL.GatehouseLivingCapture
             runtime.SetEnabled(false, true);
             Require((int)typeof(CaptureRuntime).GetField("active", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(runtime) == 0, "main switch disables correction");
             Console.WriteLine("PASS: feature/main switches, unpublished state, disable and reactivation.");
+        }
+
+        private static void TestAdmission()
+        {
+            var runtime = new CaptureRuntime(null);
+            const BindingFlags fields = BindingFlags.Instance | BindingFlags.NonPublic;
+            var original = NativeDefinition.Original;
+            byte* entry = stackalloc byte[NativeDefinition.HookLength + 2];
+            Marshal.Copy(original, 0, (IntPtr)entry, original.Length);
+            entry[original.Length] = 0x74;
+            entry[original.Length + 1] = 0x63;
+            typeof(CaptureRuntime).GetField("referenceAddress", fields).SetValue(runtime, (ulong)entry);
+            Require(!runtime.IsReady && runtime.ValidateAdmission(false) == null, "pristine fallback is safe");
+            Require(runtime.ValidateAdmission(true) != null, "pristine code cannot admit an enabled hook");
+            entry[0] = 0xE9;
+            Require(runtime.ValidateAdmission(false) != null, "third-party entry cannot admit Vanilla fallback");
+
+            typeof(CaptureRuntime).GetField("published", fields).SetValue(runtime, true);
+            typeof(CaptureRuntime).GetField("hookIntegrity", fields).SetValue(runtime, (Func<bool>)(() => true));
+            Require(runtime.IsReady && runtime.ValidateAdmission(true) == null && runtime.ValidateAdmission(false) == null,
+                "intact owned hook admits either mode");
+            entry[original.Length] = 0x75;
+            Require(runtime.ValidateAdmission(true) != null && runtime.ValidateAdmission(false) != null,
+                "modified native continuation is unsafe in both modes");
+
+            var active = typeof(CaptureRuntime).GetField("active", fields);
+            runtime.SetEnabled(true, true);
+            runtime.Admit(false);
+            runtime.SetEnabled(true, false);
+            runtime.SetEnabled(true, true);
+            Require((int)active.GetValue(runtime) == 0, "settings reapplication cannot reactivate the MP fallback");
+            runtime.Retire();
+            Require((int)active.GetValue(runtime) == 1, "retirement restores the standalone setting");
+            runtime.Admit(true);
+            runtime.SetEnabled(false, true);
+            Require((int)active.GetValue(runtime) == 0, "admission does not override the host setting");
+            Console.WriteLine("PASS: gate capture admission, foreign code refusal, shared fallback and retirement.");
         }
 
         private static void TestAdapter()

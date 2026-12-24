@@ -26,11 +26,11 @@ namespace ExtraFeatures
         {
             projectileResyncReady = EngineRunEvents.TryRegister(ExtraFeaturesPlugin.PluginGuid,
                 ProjectileResyncRecord, () => { }, SuspendProjectileTrackingDuringRepair, out string reason) &&
-                MultiplayerResyncEvents.TryRegister(ExtraFeaturesPlugin.PluginGuid,
-                    ProjectileResyncRecord, BeginProjectileRepair, CompleteProjectileRepair, out reason) &&
-                MultiplayerResyncData.TryRegister<PlagueFlagDiseaseRegistry>(ExtraFeaturesPlugin.PluginGuid,
+                MultiplayerResync.TryRegister<PlagueFlagDiseaseRegistry>(ExtraFeaturesPlugin.PluginGuid,
                     ProjectileResyncRecord, 1, MaximumProjectileResyncBytes, CaptureProjectileResync,
-                    PrepareProjectileResync, CommitProjectileResync, out reason);
+                    PrepareProjectileResync, CommitProjectileResync, out reason,
+                    BeginProjectileRepair, CompleteProjectileRepair,
+                    checkpoint: CaptureProjectileCheckpoint, automatic: true);
             if (!projectileResyncReady)
                 Shared.DebugLogHelper.LogError(log, "Vanilla-duration Disease multiplayer repair is unavailable: " + reason);
         }
@@ -45,7 +45,12 @@ namespace ExtraFeatures
 
         private byte[] CaptureProjectileResync()
         {
-            if (!projectileRepairing || !Shared.GameplayModActivationGate.IsAllowed)
+            return projectileRepairing ? CaptureProjectileCheckpoint() : Array.Empty<byte>();
+        }
+
+        private byte[] CaptureProjectileCheckpoint()
+        {
+            if (!Shared.GameplayModActivationGate.IsAllowed)
                 return Array.Empty<byte>();
             if (!trackingAvailable)
                 throw new InvalidDataException("Disease origin tracking failed on an admitted peer.");

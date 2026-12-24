@@ -39,7 +39,8 @@ namespace BugfixesAndQoL.SiegeCrew
             if (enabled && Volatile.Read(ref hook)?.IsApplied != true)
             {
                 if (multiplayer)
-                    SimulationAgreement.ReportFault(AgreementFeature + ": the agreed correction changed at mission start.");
+                    SimulationAgreement.ReportFault(BugfixesAndQoLPlugin.PluginGuid, AgreementFeature, "start-hook-integrity-lost",
+                        "The agreed Fixes siege-tent direction correction changed at mission start.");
                 enabled = false;
             }
             Volatile.Write(ref active, enabled);
@@ -67,7 +68,8 @@ namespace BugfixesAndQoL.SiegeCrew
                     if (result.IsApplied) return;
                     Volatile.Write(ref active, false);
                     if (Volatile.Read(ref activeMultiplayer))
-                        SimulationAgreement.ReportFault(AgreementFeature + ": the agreed correction was lost.");
+                        SimulationAgreement.ReportFault(BugfixesAndQoLPlugin.PluginGuid, AgreementFeature, "hook-integrity-lost",
+                            "The agreed Fixes siege-tent direction correction was lost.");
                 };
                 Shared.DebugLogHelper.LogInfo(log, "Fixes 1.31.1 siege-tent direction correction installed.");
             }

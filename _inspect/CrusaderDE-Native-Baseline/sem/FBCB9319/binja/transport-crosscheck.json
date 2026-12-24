@@ -1,0 +1,236 @@
+{
+  "capturedAt": "2026-12-13T19:19:13.889168+00:00",
+  "binaryHash": "FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2",
+  "binaryPath": "E:\\ProgrammeE\\Steam\\steamapps\\common\\Stronghold Crusader Definitive Edition\\Stronghold Crusader Definitive Edition_Data\\Plugins\\x86_64\\CrusaderDE.dll",
+  "tools": {
+    "capstone": "5.0.7",
+    "pefile": "2023.2.7"
+  },
+  "method": "Linear Capstone disassembly with skipdata over executable PE section raw bytes; exact memory displacements and resolved RIP targets matched against the enumerated targets. Function attribution uses hash-bound semantic export spans. No native code executed.",
+  "limits": [
+    "Known exact instruction references only; register aliases, derived pointers, indirect or bulk-memory writers may be absent.",
+    "This is not a universal proof of allocation size, validation or thread safety.",
+    "Function-span hashes pin bytes, not inferred prototypes or whole-DLL semantic completeness."
+  ],
+  "sections": [
+    {
+      "name": ".text",
+      "rva": "0x1000",
+      "rawBytes": 2134528
+    }
+  ],
+  "targets": {
+    "0x36fa44": "receive_write_offset",
+    "0x36fa48": "receive_read_offset",
+    "0x180a98690": "outgoing_cursor",
+    "0x1888e3d64": "receive_write_absolute",
+    "0x1888e3d68": "receive_read_absolute"
+  },
+  "references": [
+    {
+      "target": "receive_write_offset",
+      "instructionRva": "0x21287",
+      "functionRva": "0x211A0",
+      "bytes": "899344fa3600",
+      "mnemonic": "mov",
+      "operands": "dword ptr [rbx + 0x36fa44], edx"
+    },
+    {
+      "target": "receive_read_offset",
+      "instructionRva": "0x23631",
+      "functionRva": "0x23620",
+      "bytes": "4489a948fa3600",
+      "mnemonic": "mov",
+      "operands": "dword ptr [rcx + 0x36fa48], r13d"
+    },
+    {
+      "target": "receive_write_offset",
+      "instructionRva": "0x237ef",
+      "functionRva": "0x23620",
+      "bytes": "4489ab44fa3600",
+      "mnemonic": "mov",
+      "operands": "dword ptr [rbx + 0x36fa44], r13d"
+    },
+    {
+      "target": "receive_read_offset",
+      "instructionRva": "0x23c30",
+      "functionRva": "0x23C30",
+      "bytes": "48638148fa3600",
+      "mnemonic": "movsxd",
+      "operands": "rax, dword ptr [rcx + 0x36fa48]"
+    },
+    {
+      "target": "receive_write_offset",
+      "instructionRva": "0x23c3a",
+      "functionRva": "0x23C30",
+      "bytes": "3b8144fa3600",
+      "mnemonic": "cmp",
+      "operands": "eax, dword ptr [rcx + 0x36fa44]"
+    },
+    {
+      "target": "receive_read_offset",
+      "instructionRva": "0x23c4f",
+      "functionRva": "0x23C30",
+      "bytes": "49638148fa3600",
+      "mnemonic": "movsxd",
+      "operands": "rax, dword ptr [r9 + 0x36fa48]"
+    },
+    {
+      "target": "receive_read_offset",
+      "instructionRva": "0x23c61",
+      "functionRva": "0x23C30",
+      "bytes": "418b9148fa3600",
+      "mnemonic": "mov",
+      "operands": "edx, dword ptr [r9 + 0x36fa48]"
+    },
+    {
+      "target": "receive_read_offset",
+      "instructionRva": "0x23c73",
+      "functionRva": "0x23C30",
+      "bytes": "41898948fa3600",
+      "mnemonic": "mov",
+      "operands": "dword ptr [r9 + 0x36fa48], ecx"
+    },
+    {
+      "target": "receive_write_offset",
+      "instructionRva": "0x23e87",
+      "functionRva": "0x23E70",
+      "bytes": "48638944fa3600",
+      "mnemonic": "movsxd",
+      "operands": "rcx, dword ptr [rcx + 0x36fa44]"
+    },
+    {
+      "target": "receive_write_offset",
+      "instructionRva": "0x23eba",
+      "functionRva": "0x23E70",
+      "bytes": "48638b44fa3600",
+      "mnemonic": "movsxd",
+      "operands": "rcx, dword ptr [rbx + 0x36fa44]"
+    },
+    {
+      "target": "receive_write_offset",
+      "instructionRva": "0x23ec7",
+      "functionRva": "0x23E70",
+      "bytes": "898344fa3600",
+      "mnemonic": "mov",
+      "operands": "dword ptr [rbx + 0x36fa44], eax"
+    },
+    {
+      "target": "receive_write_offset",
+      "instructionRva": "0x23edc",
+      "functionRva": "0x23E70",
+      "bytes": "ff8344fa3600",
+      "mnemonic": "inc",
+      "operands": "dword ptr [rbx + 0x36fa44]"
+    },
+    {
+      "target": "receive_write_offset",
+      "instructionRva": "0x23ee2",
+      "functionRva": "0x23E70",
+      "bytes": "48638344fa3600",
+      "mnemonic": "movsxd",
+      "operands": "rax, dword ptr [rbx + 0x36fa44]"
+    },
+    {
+      "target": "receive_write_offset",
+      "instructionRva": "0x23ef1",
+      "functionRva": "0x23E70",
+      "bytes": "01bb44fa3600",
+      "mnemonic": "add",
+      "operands": "dword ptr [rbx + 0x36fa44], edi"
+    },
+    {
+      "target": "outgoing_cursor",
+      "instructionRva": "0x19d010",
+      "functionRva": "0x19D010",
+      "bytes": "c70576b68f0004000000",
+      "mnemonic": "mov",
+      "operands": "dword ptr [rip + 0x8fb676], 4"
+    },
+    {
+      "target": "outgoing_cursor",
+      "instructionRva": "0x19d3cf",
+      "functionRva": "0x19D3C0",
+      "bytes": "48631dbab28f00",
+      "mnemonic": "movsxd",
+      "operands": "rbx, dword ptr [rip + 0x8fb2ba]"
+    },
+    {
+      "target": "outgoing_cursor",
+      "instructionRva": "0x19d40e",
+      "functionRva": "0x19D3C0",
+      "bytes": "89057cb28f00",
+      "mnemonic": "mov",
+      "operands": "dword ptr [rip + 0x8fb27c], eax"
+    },
+    {
+      "target": "outgoing_cursor",
+      "instructionRva": "0x1a3da0",
+      "functionRva": "0x1A3DA0",
+      "bytes": "4c6305e9488f00",
+      "mnemonic": "movsxd",
+      "operands": "r8, dword ptr [rip + 0x8f48e9]"
+    }
+  ],
+  "functionSpans": [
+    {
+      "rva": "0x211a0",
+      "size": 2372,
+      "sha256": "612EEC8CDA146C15C21DD5247DE778CB3985C86A93B6CC4701119EF28607FE0E"
+    },
+    {
+      "rva": "0x23620",
+      "size": 478,
+      "sha256": "6F813063948698B617247E1E39A79692C64CE5E48C46A5E3E68137C14324630D"
+    },
+    {
+      "rva": "0x23e70",
+      "size": 146,
+      "sha256": "CF36EEC4E61D64B5D35F78052D012D2918ABAD9C5C2F4964F889B39C1C898451"
+    },
+    {
+      "rva": "0x23c30",
+      "size": 88,
+      "sha256": "26A2279465CD761C1D1FDAC56E5314E5CE8F24BB314A62741E34BBD06A5F9256"
+    },
+    {
+      "rva": "0x86480",
+      "size": 57,
+      "sha256": "7881C8C56D13913097C182997011390B087DFEEBE2037285F188875174663B6B"
+    },
+    {
+      "rva": "0x19d3c0",
+      "size": 108,
+      "sha256": "56BFF9F8B3C94FF7D316E172FA28ABFF29BDDFDE9F6C402223431FE76A3532A6"
+    },
+    {
+      "rva": "0x19d010",
+      "size": 21,
+      "sha256": "D288F100BF368858CE39C02775DBD489CA9F6A72722CD2E18F77E06812356207"
+    },
+    {
+      "rva": "0x19ce70",
+      "size": 29,
+      "sha256": "7043AEF71991E091C8B19BDC3036C09C360CA1BFF751DBE2FFA0CCBD8FC7B116"
+    },
+    {
+      "rva": "0x1a3da0",
+      "size": 22,
+      "sha256": "36BF9B8B96C79FB2B32B6D6472EAD94C1A23B13096FDF6119AA7D4A4D69B5A17"
+    },
+    {
+      "rva": "0x86680",
+      "size": 2290,
+      "sha256": "6E9D18128D83E7433A7860CA4CA86C2CCAE06693F8855F33FD08634B14A64107"
+    },
+    {
+      "rva": "0x1a4a30",
+      "size": 3,
+      "sha256": "B6CBECECF1B07E74F37D57710C68C31F0B92CB08D51093252B321B07542E177B"
+    }
+  ],
+  "derivedLayoutDistances": {
+    "receiveWriteMinusBuffer": "0xf4240",
+    "outgoingCursorMinusBuffer": "0xf4240"
+  }
+}

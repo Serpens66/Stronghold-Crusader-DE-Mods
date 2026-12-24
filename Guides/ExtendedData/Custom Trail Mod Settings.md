@@ -4,56 +4,37 @@
 
 ## English
 
-`ExtendedData` can store shared gameplay settings in a Map or beside a Trail mission. Compatible installed mods are discovered automatically, so authors normally configure everything in the Map Editor or Trail Maker instead of editing JSON.
+Open **Mod settings** in the **Trail Maker** with APIShared 0.100.0 or later. Each supported mod has a rule selector above the settings. It applies to all eligible settings, including hidden ones. Use the smaller selector before a title to change a single rule. **Mixed** means the rules differ.
 
-This guide is for Map and Trail authors. Mod developers should use [ExtendedData compatibility for mod authors](Mod%20Compatibilty%20ExtendedData.md#english).
+| Rule | When playing |
+| --- | --- |
+| Author | Uses the value that was visible when the author saved. |
+| Host/Player | Uses the player's own setting in single player or the host's setting in multiplayer. |
+| Default | Uses the mod's default. No entry is written for this setting. |
 
-### Create a Map or Trail with mod settings
+Select Author to edit the displayed value. Host/Player and Default lock the input and preview the value used for testing. Switching back restores your author value until you close the mission. Related tables share one selector.
 
-1. Install ExtendedData and the gameplay mods you want to use.
-2. Open your Map in the **Map Editor** or your mission in the **Trail Maker**. In ExtendedData's mod settings, open **MOD SETTINGS IN MAPS AND CUSTOM TRAILS** and choose the behavior for each compatible mod.
-3. Use **Mod default** for the mod's baseline, **Player/host** to let the player or host use their own value, or **Fixed value** to use the value you set in that mod's settings.
-4. Save the Map or mission with **Include modsettings** enabled. For a Trail, leave **Include modsettings** enabled during Workshop upload too.
-5. Test the saved Map or Trail. When sharing a Trail folder, keep the files generated beside each mission together. ExtendedData checks Lord requirements before starting a mission.
+### Save a mission or map
 
-To export a Coop Trail, select **Coop Trail** in the Trail Maker. It packages up to 40 existing missions; the first two occupied player slots become host and guest. Place an AI in the second occupied slot if needed; the guest replaces it. Everyone playing needs the same Coop package. For normal preset creation, see [Extensible ModSettings Presets](ModSettings%20Presets.md#english).
+1. Set the rules and values. New missions use your last manual rule choices, initially Author. Opening or testing an existing mission loads its own rules without changing your preferences.
+2. Keep **Include modsettings** checked when saving a Trail mission. For maps, select how to save settings in the Map Editor.
+3. If a previously saved mod is missing, keep it checked to retain its data or uncheck it to remove it. Cancel to leave the file alone. To remove an installed mod, set the entire mod to Default before saving. Repeat for each affected mission.
 
-If a mod does not appear in ExtendedData, check whether it supports these mission settings. If a mission reports a missing mod, install that mod before starting it.
+### Trail Maker authoring and tests
 
-### For advanced users
+Personal, bundled, and external normal presets can be loaded into the draft. The common source selector always offers **Mod defaults**, and additionally offers **Trail settings** or **Map settings** when those valid sources exist. This lets an author reload the saved Trail settings or use the selected Map as a template without modifying either source.
 
-The sections below explain authoring details, generated files, multiplayer behavior, and optional JSON editing. A “sidecar” is an additional file kept beside its matching mission. You do not need to edit JSON for the normal Map Editor or Trail Maker workflow.
-
-#### Choose the settings to store
-
-1. Install and enable `ExtendedData` and every compatible gameplay mod the Map or Trail should use.
-2. Open the Map Editor or Trail Maker and load or create the Map or mission.
-3. Open the `ExtendedData` mod settings and expand a compatible mod.
-4. Choose one mode for every relevant setting:
-   - **Mod default** uses the safe baseline supplied by that mod. For most gameplay mods this disables the mod or feature.
-   - **Player/host** uses the normal saved setting of the singleplayer user or multiplayer host. The mission permits the setting but does not prescribe its value.
-   - **Fixed value** stores the value currently shown in the owning mod and applies that value during the mission.
-5. Configure fixed values in the owning mod's settings panel, then save the Map or Trail mission.
-
-The selector on a mod heading changes all its settings at once. `Mixed` means that the settings use different modes. Large related lists, including Unit Costs and Extra Features market multipliers, are presented as one atomic selection.
-
-Only persistent `[SyncHostOnly]` settings can become Map or Trail rules. Personal, per-player, local, transient and `[MissionIndependent]` Host settings are not stored as mission rules.
-
-#### Trail Maker authoring and tests
-
-Opening a saved Trail Maker mission loads its matching sidecar into an editable temporary **Trail** context; without a sidecar it uses the safe mod defaults. A new unsaved mission also starts with safe default values in an editable draft, but its available settings initially use **Fixed value** so the values shown in the owning mods can be saved as creator values. Select **Mod default** for any setting that should instead remain at its mod-defined baseline. Personal, bundled, and external normal presets can be loaded into the draft. The common source selector always offers **Mod defaults**, and additionally offers **Trail settings** or **Map settings** when those valid sources exist. This lets an author reload the saved Trail settings or use the selected Map as a template without modifying either source.
-
-ExtendedData keeps the editable authoring draft while the mission is tested, restarted, opened in the Map Editor, or returned to the Trail Maker. **Include modsettings** beside the Trail Maker Save button controls whether saving writes the draft as a sidecar; it is enabled by default. Disabling it deliberately removes an existing sidecar after the mission is saved. The normal preset Save dialog can create a personal preset from the draft, but can never overwrite a Trail, Map archive, or Coop package. Leaving the authoring context discards the mission draft and restores the previous mission-dependent Host settings; personal edits remain saved. If a draft cannot be loaded or restored safely, ExtendedData falls back to editable mod defaults rather than retaining a partial preset.
+APIShared keeps the editable authoring draft while the mission is tested, restarted, opened in the Map Editor, or returned to the Trail Maker. **Include modsettings** beside the Trail Maker Save button controls whether saving writes the draft as a sidecar; it is enabled by default. Disabling it deliberately removes an existing sidecar after the mission is saved. The normal preset Save dialog can create a personal preset from the draft, but can never overwrite a Trail, Map archive, or Coop package. Leaving the authoring context discards the mission draft and restores the previous mission-dependent Host settings; personal edits remain saved. If a draft cannot be loaded or restored safely, APIShared falls back to editable mod defaults rather than retaining a partial preset.
 
 #### Resulting files
 
-The Map Editor Save dialog shows **Include modsettings**. It starts unchecked when the opened Map has no ExtendedData entry, including a new Map, but can be checked to add settings on this save. It starts checked when the Map already contains the entry. Its tooltip points to Extended Data's **MOD SETTINGS IN MAPS AND CUSTOM TRAILS** section, where the stored Mod default, Player/host, and Fixed value modes are selected. Saving with the option checked writes the schema-3 document into the appended Map archive as:
+The Map Editor keeps existing settings by default. **Use current settings** saves your personal values using your last manual Trail Maker rules. **Save without settings** removes embedded settings and is the default for new maps without settings. The archive entry is
 
 ```text
 _SE_ModData_ExtendedData-MapModSettings.msgpack
 ```
 
-Despite its suffix, this entry contains UTF-8 JSON. It is separate from `modmap.json`, whose GUID-based namespaces remain unchanged. Disabling the option deliberately removes only this ExtendedData entry; other archive and mod data remain untouched. If settings cannot be saved safely, saving is stopped or rolled back and an error is reported.
+Despite its suffix, this entry contains UTF-8 JSON. It is separate from `modmap.json`, whose GUID-based namespaces remain unchanged. Disabling the option deliberately removes only this APIShared entry; other archive and mod data remain untouched. If settings cannot be saved safely, saving is stopped or rolled back and an error is reported.
 
 Saving `Trail_Mission_1.trail` creates the optional sidecar:
 
@@ -81,7 +62,7 @@ CoopMissions/01.coopmission.json
 CoopMissions/01.lordrequirements.json
 ```
 
-The sidecar binds the selected Custom Lord slots and their AIC/AIV checksums to the mission. It includes the selected `.modlord.json` and Fixes values where available. Keep it beside the matching mission when moving or publishing a Trail. ExtendedData checks it before launch. A Lord whose package contains additional gameplay files must have the matching Script Extender package installed and registered at startup; missing or different required content blocks the mission. Optional media does not by itself make a package mandatory.
+The sidecar binds the selected Custom Lord slots and their AIC/AIV checksums to the mission. It includes the selected `.modlord.json` and Fixes values where available. Keep it beside the matching mission when moving or publishing a Trail. APIShared checks it before launch. A Lord whose package contains additional gameplay files must have the matching Script Extender package installed and registered at startup; missing or different required content blocks the mission. Optional media does not by itself make a package mandatory.
 
 #### Custom Lord metadata and media
 
@@ -103,13 +84,13 @@ Each Coop mission carries an unchanged copy of its Trail and the map extracted f
 
 #### What players need
 
-Players need `ExtendedData`, APIShared satisfying the installed mods' declared minimum versions, and every mod explicitly mentioned by the Map or mission. A missing mentioned mod is reported when the preset is activated. Unmentioned mods and settings use their mod-defined safe baseline instead of arbitrary local gameplay values.
+If a mod is missing, you may continue after the warning. Its settings are skipped. Required content and multiplayer compatibility checks still apply.
 
 After the mission ends, compatible mods restore the previous mission-dependent Host settings. Personal edits remain saved. Selecting a Custom Trail first shows a read-only preview: mods absent from its sidecar retain their personal values during selection. Starting that mission directly applies its settings as a read-only mission context, with the safe baseline for unmentioned mods and settings.
 
 For a free Singleplayer Skirmish or Multiplayer host lobby, selecting a Map with valid embedded settings initializes an editable Map working copy. A Trail opened through **Customize** initializes the editable Trail working copy instead; its Map settings remain available only as an explicit source in the common selector. Changing the selected Map or leaving the lobby restores the previous mission-dependent Host settings; personal edits remain saved. Launching from the editable copy applies its current values as a read-only mission snapshot.
 
-Only the Multiplayer host can activate or clear Map settings. ExtendedData authenticates the host packet and binds it to the selected Map name and CRC. Late joiners receive the active state, while malformed data is rejected without partially applying it.
+Only the Multiplayer host can activate or clear Map settings. APIShared authenticates the host packet and binds it to the selected Map name and CRC. Late joiners receive the active state, while malformed data is rejected without partially applying it.
 
 #### JSON format
 
@@ -133,15 +114,15 @@ Schema 3 uses the owning BepInEx plugin GUID as each key below `mods`:
 }
 ```
 
-Names in `playerSettings` use **Player/host**. Values in `overrides` use **Fixed value**. A property cannot occur in both collections; unlisted properties use **Mod default**. Names and value types must exactly match the installed compatible mod.
+Names in `playerSettings` use **Host/Player**. Values in `overrides` use **Author**. A property cannot occur in both collections; unlisted properties use **Default**. Names and value types must exactly match the installed compatible mod.
 
-See the [larger mission-settings example](../../ExtendedData/Examples/01.modtrail.json.example).
+See the larger mission-settings example in the [APIShared repository](https://github.com/SHCDE-APIShared/APIShared) under `examples/Trails/01.modtrail.json.example`.
 
 #### Troubleshooting
 
 - If a mod is absent, confirm that it supports the mission-preset contract and search `BepInEx/LogOutput.log` for `Map/Trail mod settings`.
 - If a mod is reported missing, install the plugin whose GUID is named by the mission.
-- If a fixed value is wrong, reopen the Map or mission in its editor, select **Fixed value**, set the value in the owning mod, and save again.
+- To update a map, choose Use current settings after adjusting your personal settings and Trail Maker rules. For a mission, select Author and edit the value directly.
 - When moving files manually, keep `.trail` and `.modtrail.json` base names identical.
 
 ### Personal values and mission rules
@@ -152,56 +133,37 @@ See [ModSettings Presets: Personal values and mission rules](ModSettings%20Prese
 
 ## Deutsch
 
-`ExtendedData` kann gemeinsame Gameplay-Einstellungen in einer Map oder neben einer Trail-Mission speichern. Installierte kompatible Mods werden automatisch erkannt, sodass Ersteller normalerweise alles im Map Editor oder Trail Maker konfigurieren und kein JSON von Hand bearbeiten müssen.
+Öffne mit APIShared ab 0.100.0 im **Trail Maker** die **Modsettings**. Das obere Dropdown eines Mods setzt alle unterstützten Regeln, auch für ausgeblendete Einstellungen. Ändere einzelne Regeln direkt vor dem jeweiligen Titel. **Gemischt** zeigt unterschiedliche Regeln an.
 
-Dieser Guide richtet sich an Map- und Trail-Ersteller. Modentwickler verwenden [ExtendedData-Kompatibilität für Modentwickler](Mod%20Compatibilty%20ExtendedData.md#deutsch).
+| Regel | Wirkung beim Spielen |
+| --- | --- |
+| Autor | Übernimmt den Wert, der beim Speichern eingestellt war. |
+| Host/Spieler | Verwendet im Einzelspieler die eigene Einstellung und im Mehrspieler die des Hosts. |
+| Standard | Verwendet den Standardwert des Mods. Für diese Einstellung entfällt der Eintrag. |
 
-### Map oder Trail mit Mod-Einstellungen erstellen
+Wähle Autor, um den angezeigten Wert zu bearbeiten. Host/Spieler und Standard sperren das Eingabefeld und zeigen den Wert für das Testspiel. Beim Zurückwechseln bleibt dein Autorenwert bis zum Schließen der Mission erhalten. Zusammengehörige Tabellen haben eine gemeinsame Auswahl.
 
-1. Installiere ExtendedData und die Gameplay-Mods, die du verwenden möchtest.
-2. Öffne deine Map im **Map Editor** oder deine Mission im **Trail Maker**. Öffne in den Mod-Einstellungen von ExtendedData **MODSETTINGS IN MAPS UND CUSTOM TRAILS** und wähle das Verhalten für jeden kompatiblen Mod.
-3. Verwende **Mod-Standard** für den Ausgangswert des Mods, **Spieler/Host** für den eigenen Wert des Spielers oder Hosts oder **Fester Wert** für den Wert, den du in den Einstellungen des jeweiligen Mods festlegst.
-4. Speichere die Map oder Mission mit aktivierter Option **Modsettings einschließen**. Aktiviere beim Workshop-Upload eines Trails **Modsettings aufnehmen**.
-5. Teste die gespeicherte Map oder den Trail. Wenn du einen Trail-Ordner weitergibst, behalte die neben den Missionen erzeugten Dateien zusammen. ExtendedData prüft Lord-Anforderungen vor dem Missionsstart.
+### Mission oder Karte speichern
 
-Für einen Koop-Trail wähle **Koop-Trail** im Trail Maker. Damit werden bis zu 40 vorhandene Missionen verpackt; die ersten beiden belegten Spielerplätze werden Host und Gast. Belege bei Bedarf den zweiten belegten Platz mit einer KI; der Gast ersetzt sie. Alle Mitspieler benötigen dasselbe Koop-Paket. Wie du normale Presets erstellst, steht in [Erweiterbare ModSettings-Presets](ModSettings%20Presets.md#deutsch).
+1. Wähle Regeln und Werte. Neue Missionen verwenden deine zuletzt manuell gewählten Regeln. Anfangs gilt Autor. Öffnen und Testen einer bestehenden Mission lädt ihre eigenen Regeln und lässt deine persönlichen Vorgaben unverändert.
+2. Lass beim Speichern einer Trailmission **Modsettings einschließen** angehakt. Bei Karten wählst du im Karteneditor, welche Einstellungen gespeichert werden sollen.
+3. Fehlt ein zuvor gespeicherter Mod, bleibt er mit Haken erhalten. Entferne seinen Haken, um seine Daten zu löschen. Abbrechen lässt die Datei unverändert. Für einen installierten Mod wähle oben Standard. Wiederhole das für jede betroffene Mission.
 
-Erscheint ein Mod nicht in ExtendedData, prüfe, ob er diese Missionseinstellungen unterstützt. Meldet eine Mission einen fehlenden Mod, installiere ihn vor dem Start.
+### Trail-Maker-Bearbeitung und Tests
 
-### Für Fortgeschrittene
+Persönliche, mitgelieferte und externe normale Presets können in den Entwurf geladen werden. Der gemeinsame Quellenwähler bietet immer **Mod-Standards** und bei gültiger Quelle zusätzlich **Trail-Einstellungen** beziehungsweise **Map-Einstellungen**. Damit kann der Autor die gespeicherten Trail-Einstellungen erneut laden oder die ausgewählte Map als Vorlage verwenden, ohne eine der Quelldateien zu verändern.
 
-Die folgenden Abschnitte erklären die Bearbeitung im Detail, erzeugte Dateien, das Multiplayer-Verhalten und die optionale JSON-Bearbeitung. Ein „Sidecar“ ist eine zusätzliche Datei, die neben der zugehörigen Mission liegt. Für den normalen Ablauf im Map Editor oder Trail Maker musst du kein JSON bearbeiten.
-
-#### Zu speichernde Einstellungen auswählen
-
-1. Installiere und aktiviere `ExtendedData` sowie alle kompatiblen Gameplay-Mods, die die Map oder der Trail verwenden soll.
-2. Öffne den Map Editor oder Trail Maker und lade oder erstelle die Map beziehungsweise Mission.
-3. Öffne die Mod-Einstellungen von `ExtendedData` und klappe einen kompatiblen Mod auf.
-4. Wähle für jede relevante Einstellung einen Modus:
-   - **Mod-Standard** verwendet den sicheren Ausgangswert des jeweiligen Mods. Bei den meisten Gameplay-Mods deaktiviert dies den Mod oder das Feature.
-   - **Spieler/Host** verwendet die normale gespeicherte Einstellung des Einzelspielers beziehungsweise Multiplayer-Hosts. Die Mission erlaubt den Wert, schreibt ihn aber nicht vor.
-   - **Fester Wert** speichert den aktuell im zugehörigen Mod angezeigten Wert und wendet ihn während der Mission an.
-5. Konfiguriere feste Werte in den Einstellungen des jeweiligen Mods und speichere anschließend die Map oder Trail-Mission.
-
-Der Auswahlknopf an einer Mod-Überschrift ändert alle zugehörigen Einstellungen gleichzeitig. `Gemischt` bedeutet, dass verschiedene Modi verwendet werden. Große zusammengehörige Listen, darunter Unit Costs und die Markt-Multiplikatoren von Extra Features, erscheinen als eine gemeinsame Auswahl.
-
-Nur dauerhafte `[SyncHostOnly]`-Einstellungen können zu Map- oder Trail-Regeln werden. Persönliche, spielerspezifische, lokale und vorübergehende Einstellungen sowie mit `[MissionIndependent]` markierte Hostwerte werden nicht als Missionsvorgaben gespeichert.
-
-#### Trail-Maker-Bearbeitung und Tests
-
-Beim Öffnen einer gespeicherten Trail-Maker-Mission wird das passende Sidecar als bearbeitbarer temporärer **Trail**-Kontext geladen; ohne Sidecar gelten die sicheren Mod-Standardwerte. Auch eine neue ungespeicherte Mission beginnt mit sicheren Standardwerten in einem bearbeitbaren Entwurf. Ihre verfügbaren Einstellungen stehen zunächst auf **Fester Wert**, damit die in den zugehörigen Mods angezeigten Werte als Erstellerwerte gespeichert werden können. Wähle **Mod-Standard** für Einstellungen, die stattdessen auf der moddefinierten Ausgangslage bleiben sollen. Persönliche, mitgelieferte und externe normale Presets können in den Entwurf geladen werden. Der gemeinsame Quellenwähler bietet immer **Mod-Standards** und bei gültiger Quelle zusätzlich **Trail-Einstellungen** beziehungsweise **Map-Einstellungen**. Damit kann der Autor die gespeicherten Trail-Einstellungen erneut laden oder die ausgewählte Map als Vorlage verwenden, ohne eine der Quelldateien zu verändern.
-
-ExtendedData behält den bearbeitbaren Entwurf während eines Tests, Neustarts, Wechsels in den Map Editor oder der Rückkehr zum Trail Maker bei. **Modsettings einschließen** neben dem Speichern-Button des Trail Makers legt fest, ob der Entwurf als Sidecar geschrieben wird; die Option ist standardmäßig aktiv. Beim Deaktivieren wird ein vorhandenes Sidecar nach dem Speichern der Mission bewusst entfernt. Über den normalen Preset-Speicherdialog kann aus dem Entwurf ein persönliches Preset entstehen; Trail-, Map- und Koop-Dateien können dort niemals überschrieben werden. Beim Verlassen des Bearbeitungskontexts wird der Missionsentwurf verworfen und die vorherigen missionsabhängigen Hostwerte werden wiederhergestellt; persönliche Änderungen bleiben gespeichert. Kann ein Entwurf nicht sicher geladen oder wiederhergestellt werden, verwendet ExtendedData bearbeitbare Mod-Standardwerte statt eines unvollständigen Presets.
+APIShared behält den bearbeitbaren Entwurf während eines Tests, Neustarts, Wechsels in den Map Editor oder der Rückkehr zum Trail Maker bei. **Modsettings einschließen** neben dem Speichern-Button des Trail Makers legt fest, ob der Entwurf als Sidecar geschrieben wird; die Option ist standardmäßig aktiv. Beim Deaktivieren wird ein vorhandenes Sidecar nach dem Speichern der Mission bewusst entfernt. Über den normalen Preset-Speicherdialog kann aus dem Entwurf ein persönliches Preset entstehen; Trail-, Map- und Koop-Dateien können dort niemals überschrieben werden. Beim Verlassen des Bearbeitungskontexts wird der Missionsentwurf verworfen und die vorherigen missionsabhängigen Hostwerte werden wiederhergestellt; persönliche Änderungen bleiben gespeichert. Kann ein Entwurf nicht sicher geladen oder wiederhergestellt werden, verwendet APIShared bearbeitbare Mod-Standardwerte statt eines unvollständigen Presets.
 
 #### Erzeugte Dateien
 
-Der Speicherdialog des Map Editors zeigt **Modsettings einschließen**. Bei einer neuen Map oder einer Map ohne ExtendedData-Eintrag ist die Option zunächst nicht angehakt; sie kann für das erstmalige Speichern der Einstellungen aktiviert werden. Enthält die Map den Eintrag bereits, ist sie zunächst angehakt. Der Tooltip verweist auf den Abschnitt **MODSETTINGS IN MAPS UND CUSTOM TRAILS** in Extended Data, in dem die Modi Mod-Standard, Spieler/Host und Fester Wert gewählt werden. Ist die Option angehakt, wird das Schema-3-Dokument unter folgendem Namen in das angehängte Map-Archiv geschrieben:
+Der Karteneditor wählt bei Karten mit Modsettings **Gespeicherte beibehalten** vor. **Aktuelle übernehmen** verwendet deine persönlichen Werte und die zuletzt manuell gewählten Regeln des Trail Makers. **Keine speichern** entfernt eingebettete Modsettings und ist bei Karten ohne Modsettings vorausgewählt. Der Archiveintrag heißt
 
 ```text
 _SE_ModData_ExtendedData-MapModSettings.msgpack
 ```
 
-Trotz der Dateiendung enthält dieser Eintrag UTF-8-JSON. Er ist von `modmap.json` getrennt, deren GUID-basierte Namensräume unverändert bleiben. Beim Deaktivieren wird bewusst nur dieser ExtendedData-Eintrag entfernt; andere Archiv- und Moddaten bleiben unangetastet. Können die Einstellungen nicht sicher gespeichert werden, wird der Speichervorgang abgebrochen oder zurückgerollt und ein Fehler gemeldet.
+Trotz der Dateiendung enthält dieser Eintrag UTF-8-JSON. Er ist von `modmap.json` getrennt, deren GUID-basierte Namensräume unverändert bleiben. Beim Deaktivieren wird bewusst nur dieser APIShared-Eintrag entfernt; andere Archiv- und Moddaten bleiben unangetastet. Können die Einstellungen nicht sicher gespeichert werden, wird der Speichervorgang abgebrochen oder zurückgerollt und ein Fehler gemeldet.
 
 Beim Speichern von `Trail_Mission_1.trail` entsteht das optionale Sidecar:
 
@@ -229,7 +191,7 @@ CoopMissions/01.coopmission.json
 CoopMissions/01.lordrequirements.json
 ```
 
-Das Sidecar bindet die ausgewählten Custom-Lord-Plätze und ihre AIC-/AIV-Prüfsummen an die Mission. Es enthält, soweit vorhanden, die ausgewählten `.modlord.json`- und Fixes-Werte. Beim Verschieben oder Veröffentlichen eines Trails muss es neben der zugehörigen Mission bleiben. ExtendedData prüft es vor dem Start. Enthält das Lord-Paket zusätzliche Gameplay-Dateien, muss das passende Script-Extender-Paket installiert und beim Spielstart registriert sein; fehlende oder abweichende erforderliche Inhalte blockieren die Mission. Optionale Medien allein machen ein Paket nicht verpflichtend.
+Das Sidecar bindet die ausgewählten Custom-Lord-Plätze und ihre AIC-/AIV-Prüfsummen an die Mission. Es enthält, soweit vorhanden, die ausgewählten `.modlord.json`- und Fixes-Werte. Beim Verschieben oder Veröffentlichen eines Trails muss es neben der zugehörigen Mission bleiben. APIShared prüft es vor dem Start. Enthält das Lord-Paket zusätzliche Gameplay-Dateien, muss das passende Script-Extender-Paket installiert und beim Spielstart registriert sein; fehlende oder abweichende erforderliche Inhalte blockieren die Mission. Optionale Medien allein machen ein Paket nicht verpflichtend.
 
 #### Custom-Lord-Metadaten und Medien
 
@@ -251,13 +213,13 @@ Jede Koop-Mission enthält eine unveränderte Kopie ihres Trails und die daraus 
 
 #### Voraussetzungen für Spieler
 
-Spieler benötigen `ExtendedData`, APIShared mit den von den installierten Mods deklarierten Mindestversionen und jeden von der Map oder Mission ausdrücklich genannten Mod. Ein fehlender genannter Mod wird bei der Aktivierung des Presets gemeldet. Nicht genannte Mods und Einstellungen verwenden ihre moddefinierte sichere Ausgangslage statt beliebiger lokaler Gameplay-Werte.
+Fehlt ein Mod, kannst du nach der Warnung ohne seine Einstellungen starten. Erforderliche Inhalte und die Multiplayer-Kompatibilität werden weiterhin geprüft.
 
 Nach Missionsende stellen kompatible Mods die vorherigen missionsabhängigen Hostwerte wieder her; persönliche Änderungen bleiben gespeichert. Die Auswahl eines Custom Trails zeigt zunächst eine schreibgeschützte Vorschau: Mods, die nicht im Sidecar genannt werden, behalten während der Auswahl ihre persönlichen Werte. Beim direkten Start werden die Missionseinstellungen als schreibgeschützter Kontext angewendet; für nicht genannte Mods und Einstellungen gilt die sichere Ausgangslage.
 
 In einem freien Einzelspieler-Scharmützel oder einer Multiplayer-Host-Lobby initialisiert die Auswahl einer Map mit gültigen eingebetteten Einstellungen eine bearbeitbare Map-Arbeitskopie. Ein über **Customize** geöffneter Trail initialisiert stattdessen seine bearbeitbare Trail-Arbeitskopie; die Map-Einstellungen stehen nur als ausdrücklich ladbare Quelle im gemeinsamen Wähler bereit. Die Auswahl einer anderen Map oder das Verlassen der Lobby stellt die vorherigen missionsabhängigen Hostwerte wieder her; persönliche Änderungen bleiben gespeichert. Beim Start aus der bearbeitbaren Kopie werden deren aktuelle Werte als schreibgeschützter Missions-Snapshot angewendet.
 
-Nur der Multiplayer-Host kann Map-Einstellungen aktivieren oder löschen. ExtendedData authentifiziert das Host-Paket und bindet es an Namen und CRC der ausgewählten Map. Später beitretende Spieler erhalten den aktiven Zustand; fehlerhafte Daten werden ohne teilweise Anwendung abgelehnt.
+Nur der Multiplayer-Host kann Map-Einstellungen aktivieren oder löschen. APIShared authentifiziert das Host-Paket und bindet es an Namen und CRC der ausgewählten Map. Später beitretende Spieler erhalten den aktiven Zustand; fehlerhafte Daten werden ohne teilweise Anwendung abgelehnt.
 
 #### JSON-Format
 
@@ -281,15 +243,15 @@ Schema 3 verwendet die BepInEx-Plugin-GUID des jeweiligen Mods als Schlüssel un
 }
 ```
 
-Namen in `playerSettings` verwenden **Spieler/Host**. Werte in `overrides` verwenden **Fester Wert**. Eine Eigenschaft darf nicht in beiden Sammlungen vorkommen; nicht aufgeführte Eigenschaften verwenden **Mod-Standard**. Namen und Werttypen müssen exakt zum installierten kompatiblen Mod passen.
+Namen in `playerSettings` verwenden **Host/Spieler**. Werte in `overrides` verwenden **Autor**. Eine Eigenschaft darf nicht in beiden Sammlungen vorkommen; nicht aufgeführte Eigenschaften verwenden **Standard**. Namen und Werttypen müssen exakt zum installierten kompatiblen Mod passen.
 
-Siehe das [größere Beispiel für Missionseinstellungen](../../ExtendedData/Examples/01.modtrail.json.example).
+Siehe das größere Beispiel für Missionseinstellungen im [APIShared-Repository](https://github.com/SHCDE-APIShared/APIShared) unter `examples/Trails/01.modtrail.json.example`.
 
 #### Fehlerbehebung
 
 - Fehlt ein Mod, prüfe dessen Unterstützung des Missions-Preset-Vertrags und suche in `BepInEx/LogOutput.log` nach `Map/Trail mod settings`.
 - Wird ein Mod als fehlend gemeldet, installiere das Plugin mit der von der Mission genannten GUID.
-- Ist ein fester Wert falsch, öffne die Map oder Mission erneut im Editor, wähle **Fester Wert**, setze den Wert im zugehörigen Mod und speichere erneut.
+- Zum Aktualisieren einer Karte ändere deine persönlichen Werte und die Regeln im Trail Maker und wähle Aktuelle übernehmen. Für eine Mission wähle Autor und ändere den Wert direkt.
 - Beim manuellen Verschieben müssen `.trail` und `.modtrail.json` denselben Basisnamen behalten.
 
 ### Persönliche Werte und Missionsvorgaben

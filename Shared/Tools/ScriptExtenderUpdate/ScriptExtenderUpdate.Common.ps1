@@ -137,7 +137,16 @@ function Assert-SERuntimeModPreflight([object]$Mod, [string]$Workspace) {
 
     $forbiddenJson = 'System\.Web\.Extensions|JavaScriptSerializer|System\.Text\.Json|Newtonsoft\.Json|DataContractJsonSerializer|JsonUtility'
     # Search file contents explicitly; piped path strings only search filenames.
-    $jsonHits = @(Select-String -LiteralPath $sources -Pattern $forbiddenJson)
+    $apiRoot = if ($env:SHCDE_BRANCH_API_ROOT) { $env:SHCDE_BRANCH_API_ROOT } else { Join-Path $Workspace 'APIShared' }
+    $vanillaLordParser = Join-Path $apiRoot 'src\Units\Identity\UnitVariantLordFiles.cs'
+    $vanillaParserBinding = @(
+        'var target = AccessTools.Method(AccessTools.TypeByName("UnityEngine.JsonUtility"), "FromJson", new[] { typeof(string), typeof(Type) })'
+        '?? throw new InvalidOperationException("JsonUtility.FromJson(string, Type) not found.");'
+    )
+    $jsonHits = @(Select-String -LiteralPath $sources -Pattern $forbiddenJson | Where-Object {
+        # APIShared patches the game's parser here. The mod's own JSON still uses DependencyFreeJson.
+        $_.Line -notmatch '^\s*//' -and ($_.Path -ne $vanillaLordParser -or $vanillaParserBinding -cnotcontains $_.Line.Trim())
+    })
     $projectHits = @($items.Reference | Where-Object { $_.Identity -match $forbiddenJson })
     if ($jsonHits -or $projectHits) {
         $details = @($jsonHits | ForEach-Object { $_.Path + ':' + $_.LineNumber }) + @($projectHits | ForEach-Object { 'Reference: ' + $_.Identity })

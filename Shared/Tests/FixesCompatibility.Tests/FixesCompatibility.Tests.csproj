@@ -5,7 +5,8 @@
   <ItemGroup>
     <Compile Include="..\..\Runtime\Compatibility\FixesStartupGate.cs" Link="FixesStartupGate.cs" />
     <Compile Include="..\..\Runtime\Persistence\DependencyFreeJson.cs" Link="DependencyFreeJson.cs" />
-    <Compile Include="..\..\..\ExtendedData\src\TypedPreferenceSnapshotCodec.cs" Link="TypedPreferenceSnapshotCodec.cs" />
+    <Compile Include="..\..\..\APIShared\src\ModSettings\Internal\DependencyFreeJson.cs" Link="ApiJson.cs" />
+    <Compile Include="..\..\..\APIShared\src\Trails\TypedPreferenceSnapshotCodec.cs" Link="TypedPreferenceSnapshotCodec.cs" />
     <!-- Read-only boundary: exercise the current canonical external preference schema itself. -->
     <Compile Include="$(FixesSourceRoot)\src\shcde-fixes\Config\CustomLordPreferencesEntry.cs" Link="ExternalPreferences.cs" />
   </ItemGroup>

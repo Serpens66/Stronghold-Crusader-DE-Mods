@@ -1,0 +1,39 @@
+{
+  "suite": "SkinAcceptance",
+  "kind": "framework",
+  "modules": [],
+  "actions": [
+    "Skin.AnimationLease",
+    "Skin.Configure",
+    "Skin.InterpolationRetention",
+    "Skin.Override",
+    "Skin.Preview",
+    "Skin.World"
+  ],
+  "tests": [
+    {
+      "id": "SP-interpolation-retention",
+      "role": "sp",
+      "mods": [
+        "SkinTest"
+      ],
+      "requiresDraft": "SkinTest"
+    },
+    {
+      "id": "SP-skin-compatibility",
+      "role": "sp",
+      "draft": "SkinTest",
+      "mods": [
+        "SkinTest"
+      ]
+    },
+    {
+      "id": "SP-skin-visual",
+      "role": "sp",
+      "draft": "SkinTest",
+      "mods": [
+        "SkinTest"
+      ]
+    }
+  ]
+}

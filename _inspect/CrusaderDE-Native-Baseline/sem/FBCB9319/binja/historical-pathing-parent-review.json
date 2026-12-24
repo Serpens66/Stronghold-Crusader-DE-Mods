@@ -1,0 +1,36 @@
+{
+  "reviewDate": "2026-12-13",
+  "method": "Parent independently checked canonical old-DE/HD hashes and6/8 raw reads while original/extracted images were available, decoded all3 HD allocator call contexts, checked own-view closure and corpus accounting/source hashes. No native/game execution.",
+  "olderDeHash": "17F8DD4A92FF6125BD6A3A70ABC80C727682E489696C218D146A7EA6D2F88BF4",
+  "hdHash": "3BB0A8C1E72331B3A30A5AA93ED94BECA0081B476B04C1960E26D5B45387AC5A",
+  "oldDeRawPeComparisons": 6,
+  "hdRawPeComparisons": 8,
+  "hdAllocatorCallArguments": {
+    "0x50753f": 4,
+    "0x50767f": 3,
+    "0x53074c": 1
+  },
+  "hdFunctionDiscoveryFailuresDoNotProveAbsentCode": true,
+  "corpus": {
+    "paths": 7324,
+    "headerSkipped": 6031,
+    "decodedPaths": 1293,
+    "uniqueContents": 848,
+    "aliases": 445,
+    "decodedSection1031": 848,
+    "errors": 0,
+    "activeClass5or7": 0,
+    "activeTypes": {
+      "3": 141,
+      "4": 838,
+      "1": 6
+    },
+    "manifestSha256": "7CAC6D1740CA3BD962F07DFF80AFE43E10DE334BC81FD9DA843B1EA3C31F555F"
+  },
+  "exportedExeAndProjectRemoved": true,
+  "limits": [
+    "No universal absence outside decoded corpus.",
+    "No historical semantic name established for portal5/7.",
+    "Past writer/AI110 causality cannot be recreated from missing transition traces."
+  ]
+}

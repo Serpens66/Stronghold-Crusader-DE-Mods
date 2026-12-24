@@ -36,7 +36,8 @@ TypeDefinition Type(string name) => metadata.TypeDefinitions.Select(metadata.Get
 var provider = Type("FriendlyMoatTraversalProvider");
 var fields = provider.GetFields().Select(handle => metadata.GetString(metadata.GetFieldDefinition(handle).Name)).ToHashSet(StringComparer.Ordinal);
 foreach (string name in new[] { "settings", "anchorAvailable", "anchorMaskNext", "fireRules", "fireEscapes", "replanWaits", "replanSolos", "fireTiles",
-    "plagueTiles", "replanSettled", "tribeOrderSequence", "fireRulesActive", "plagueRulesActive" })
+    "plagueTiles", "replanSettled", "tribeOrderSequence", "fireRulesActive", "plagueRulesActive",
+    "replanTileCount", "replanHeldReasons", "replanProbeOutcomes" })
     Check(fields.Contains(name), "Missing compiled reflection field: " + name);
 var methods = provider.GetMethods().Select(metadata.GetMethodDefinition).ToArray();
 foreach (var expected in new[] { ("ApplyMissionOptions", 1), ("CaptureMovementCases", 1), ("RestoreMovementCases", 1), ("ResetReplanWatch", 0), ("ResetFireEscapes", 0) })

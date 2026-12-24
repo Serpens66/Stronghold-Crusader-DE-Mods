@@ -284,7 +284,7 @@ if (-not $SourceOnly) {
     }
 }
 
-foreach ($consumerBuild in @('BugfixesAndQoL\build.bat', 'ExtendedData\build.bat', 'ExtraFeatures\build.bat', 'Helpers\ActiveAIVDetector\build.bat')) {
+foreach ($consumerBuild in @('BugfixesAndQoL\build.bat', 'ExtraFeatures\build.bat', 'Helpers\ActiveAIVDetector\build.bat')) {
     $consumerBuildSource = [IO.File]::ReadAllText((Join-Path $config.Root $consumerBuild))
     Assert-True ($consumerBuildSource -match 'if defined SHCDE_API_SHARED_DIR set "API_SHARED_DIR=%SHCDE_API_SHARED_DIR%"') "$consumerBuild must honor the release APIShared override."
     Assert-True ($consumerBuildSource -match '/p:ApiSharedDir="%API_SHARED_DIR%"') "$consumerBuild must forward the APIShared directory to MSBuild."
@@ -306,11 +306,9 @@ Assert-True (-not (Test-RelevantProjectPath -Project 'BuildingCosts' -Path 'Buil
 Assert-True (-not (Test-RelevantProjectPath -Project 'BuildingCosts' -Path 'BuildingCosts/README.md')) 'Project README files must be ignored.'
 Assert-True (-not (Test-RelevantProjectPath -Project 'BuildingCosts' -Path 'BuildingCosts/Findings/NativeNotes.md')) 'Nested Markdown files must be ignored.'
 Assert-True (-not (Test-RelevantProjectPath -Project 'BuildingCosts' -Path 'BuildingCosts/release.bat')) 'Release automation must be ignored.'
-Assert-True (-not (Test-RelevantProjectPath -Project 'ExtendedData' -Path 'ExtendedData/README.md')) 'ExtendedData README must be ignored.'
-Assert-True (-not (Test-RelevantProjectPath -Project 'ExtendedData' -Path 'ExtendedData/BepInEx/plugins/ExtendedData_Serp/README.md')) 'Package-tree Markdown files must be ignored.'
-$extendedDataBuildSource = [IO.File]::ReadAllText((Join-Path $config.Root 'ExtendedData\build.bat'))
-Assert-True ($extendedDataBuildSource -notmatch '(?i)README\.md') 'ExtendedData build must not copy or require README.md.'
-Assert-True (-not (Test-Path -LiteralPath (Join-Path $config.Root 'ExtendedData\BepInEx\plugins\ExtendedData_Serp\README.md') -PathType Leaf)) 'ExtendedData package must not contain README.md.'
+Assert-True (-not (Test-RelevantProjectPath -Project 'BuildingCosts' -Path 'BuildingCosts/README.md')) 'BuildingCosts README must be ignored.'
+Assert-True (-not (Test-RelevantProjectPath -Project 'BuildingCosts' -Path 'BuildingCosts/BepInEx/plugins/BuildingCosts_Serp/README.md')) 'Package-tree Markdown files must be ignored.'
+Assert-True (-not (Test-Path -LiteralPath (Join-Path $config.Root 'BuildingCosts\BepInEx\plugins\BuildingCosts_Serp\README.md') -PathType Leaf)) 'BuildingCosts package must not contain README.md.'
 
 $sample = @'
 public const string BuildingCostsTitle = "BuildingCosts.Title";

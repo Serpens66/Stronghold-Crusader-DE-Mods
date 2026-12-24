@@ -1,0 +1,148 @@
+Vanilla QoL 0.7.0 für Stronghold Crusader Definitive Edition (Windows x64)
+Testfassung. Der Funktionsumfang ist unvollständig. Einzelspieler und Schlachten wurden lokal getestet. Die gemeinsame Partie mit einem unveränderten Mitspieler ist noch zu prüfen.
+
+INSTALLATION & MOD CHECK (ENGLISH)  |  INSTALLATION UND MOD-PRÜFUNG (DEUTSCH)
+English instructions follow the German checklist. BepInEx is included.
+
+DEUTSCH
+Nur der Spieler, der Vanilla QoL nutzen möchte, installiert das Paket. Der
+Mitspieler kann mit dem unveränderten Spiel derselben Version spielen.
+Der gemeinsame Multiplayer-Test mit einem Vanilla-Spieler steht noch aus.
+
+1. Vorbereiten
+   Spiel schließen. In der Steam-Bibliothek Rechtsklick auf das Spiel,
+   dann „Verwalten“ > „Lokale Dateien durchsuchen“. Der Spielordner enthält
+   „Stronghold Crusader Definitive Edition.exe“. Spielstände und eigene
+   Einstellungen sichern. Bei einem unveränderten Spiel weiter mit Schritt 3.
+
+2. Alte Mods und frühere Versionen auslagern
+   • Modprofile und automatische Mod-Installationen deaktivieren. Keine alten
+     Mod- oder Vanilla-Startskripte verwenden. Sie können den Loader umschalten.
+   • Einen Sicherungsordner außerhalb des Spielordners anlegen. Den GESAMTEN
+     bisherigen Ordner BepInEx samt Konfiguration dorthin verschieben. Auch die
+     bisherigen Loader-Dateien winhttp.dll, doorstop_config.ini und
+     .doorstop_version sowie ggf. winhttp.dll.mods-disabled dort sichern.
+     Die Ordner beim Wechsel zwischen Modpack und Vanilla QoL getrennt halten.
+   • Nur „plugins“ zu leeren reicht nicht. Unter BepInEx\patchers können
+     APIShared.DependencyBootstrap.dll oder SHCDESE.KillSwitch liegen.
+     Auch umbenannte Unterordner in „plugins“ können noch geladen werden.
+   • Andere Loader oder direkte Änderungen an Spieldateien nach Anleitung
+     des jeweiligen Mods rückgängig machen. Bei unbekannten Resten das Spiel
+     in einen leeren Ordner neu installieren. Eine Steam-Dateiprüfung allein
+     belegt nicht, dass zusätzliche Moddateien entfernt wurden.
+
+3. Installieren
+   Den gesamten Inhalt von VanillaQoL.zip direkt in den Spielordner entpacken.
+   BepInEx ist enthalten. Falls alte Loader-Dateien überschrieben werden
+   sollen, abbrechen und Schritt 2 prüfen. Die folgenden Pfade beginnen
+   direkt neben der Spiel-EXE, ohne zusätzlichen Ordner „VanillaQoL“.
+   [ ] winhttp.dll und doorstop_config.ini
+   [ ] BepInEx\core\BepInEx.dll
+   [ ] BepInEx\plugins\VanillaQoL_Serp\VanillaQoL.dll
+
+4. Vor dem Multiplayer prüfen
+   [ ] Unter BepInEx\plugins einschließlich aller Unterordner liegt nur eine
+       DLL, nämlich die oben genannte VanillaQoL.dll. BepInEx\patchers fehlt
+       oder ist leer. Die Bibliotheken in BepInEx\core gehören zum Paket.
+   [ ] Über Steam bis ins Hauptmenü starten. BepInEx\LogOutput.log öffnen.
+       Im Abschnitt des letzten Starts nach „Vanilla QoL initialized.“ suchen.
+       Keine weiteren Spielmods dürfen geladen sein. Auf Fehler und Hinweise
+       zu übersprungenen Plugins achten. Fehlt ein aktuelles Log, den
+       Entpackpfad und den aktiven Loader aus Schritt 3 prüfen.
+   [ ] Script Extender (000shcdese), APIShared_Serp und SerpsMods_Serp
+       sind als Konflikte hinterlegt. BepInEx kann Vanilla QoL dann überspringen.
+       Auch „fixes“ und andere Plugins für diese Installation auslagern.
+       Die automatische Prüfung erfasst nur die drei genannten Kennungen.
+       Bei Fehlern vor dem Beitritt das Spiel schließen und ab Schritt 2 prüfen.
+
+ENGLISH
+Only the player using Vanilla QoL needs this package. The other player can
+keep the unmodified game at the same version. A multiplayer test with a
+vanilla player is still pending.
+
+1. Prepare
+   Close the game. In your Steam Library, right-click the game and choose
+   Manage > Browse local files. Look for “Stronghold Crusader Definitive
+   Edition.exe”. Back up your saves and personal settings. If the game has
+   never been modified, go to step 3.
+
+2. Set aside old mods and previous versions
+   • Disable mod profiles and automatic mod deployment. Avoid old modded
+     or vanilla launch scripts, which can switch the loader on or off.
+   • Create a backup folder outside the game folder. Move the ENTIRE old
+     BepInEx folder there, including its configuration. Move the old loader
+     files winhttp.dll, doorstop_config.ini and .doorstop_version there too,
+     along with winhttp.dll.mods-disabled if present. Keep the modpack and
+     Vanilla QoL folders separate when switching between them.
+   • Clearing “plugins” alone can leave APIShared.DependencyBootstrap.dll
+     or SHCDESE.KillSwitch in BepInEx\patchers. Renaming a folder inside
+     “plugins” can still leave its DLLs active.
+   • Follow each mod’s removal instructions for other loaders or changes to
+     original game files. If you cannot identify leftover files, reinstall
+     into an empty folder. Steam’s file verification alone cannot confirm
+     that extra mod files are gone.
+
+3. Install
+   Extract the full contents of VanillaQoL.zip directly into the game folder.
+   BepInEx is included. If asked to overwrite old loader files, cancel and
+   revisit step 2. Check these paths relative to the game executable.
+   There should be no extra “VanillaQoL” folder above them.
+   [ ] winhttp.dll and doorstop_config.ini
+   [ ] BepInEx\core\BepInEx.dll
+   [ ] BepInEx\plugins\VanillaQoL_Serp\VanillaQoL.dll
+
+4. Check before joining multiplayer
+   [ ] The only DLL anywhere under BepInEx\plugins is VanillaQoL.dll in
+       the path above. BepInEx\patchers is empty or absent. The libraries
+       in BepInEx\core are part of the package.
+   [ ] Launch through Steam and reach the main menu. Open BepInEx\LogOutput.log.
+       Find “Vanilla QoL initialized.” in the latest startup section. Check
+       for other game mods, errors or skipped plugins. If the log is missing
+       or out of date, check the extraction path and loader in step 3.
+   [ ] Script Extender (000shcdese), APIShared_Serp and SerpsMods_Serp are
+       declared conflicts. BepInEx may skip Vanilla QoL if it detects them.
+       Keep “fixes” and other plugins out of this installation too. Automatic
+       conflict detection covers only those three IDs. If any check fails,
+       close the game and repeat from step 2 before joining a match.
+
+To switch back, close the game and move this package’s BepInEx folder and
+loader files out of the game folder. For plain vanilla, leave them out.
+To restore the previous setup, put the original backup back as a set.
+
+EINSTELLUNGEN UND BEDIENUNG (DEUTSCH)
+
+Nach dem ersten Start liegt BepInEx\config\VanillaQoL_Serp.cfg vor. Bei geschlossenem Spiel bearbeiten. AutosaveMinutes ist ein Intervall von 0 bis 1440 Minuten, 0 bedeutet aus. Das lokale Autosave ersetzt nur VanillaQoL Autosave.sav im Spielstandordner. HoldVideoFrame hält die Radarvideoanzeige während der Sprache sichtbar. Die Sperrliste für Einladungen lässt sich bei geschlossenem Spiel durch Entfernen der Datei Dokumente\SHCDE\VanillaQoL\SteamInviteBlacklist.json zurücksetzen.
+
+Bei Warenlieferungen multipliziert Shift die Menge pro Klick mit fünf, Strg teilt sie durch fünf. Beides zusammen verwendet die normale Menge. Mittelklick auf ein Truppensymbol springt zu einem ausgewählten Mitglied, bei eigenen Truppen auch außerhalb des Bildausschnitts. Im Einzelspieler ändern die Tempotasten die Geschwindigkeit in Fünferschritten, mit Shift in 25er-Schritten.
+
+Zum Wechsel auf reines Vanilla bei beendetem Spiel alle Dateien des Pakets aus dem Spielordner herausnehmen. Eigene Konfiguration und Spielstände aufbewahren. Vor Tests Kopien der Spielstände sichern. Das Paket enthält keine persönlichen Einstellungen.
+BepInEx 5.4.23.5 stammt aus https://github.com/BepInEx/BepInEx/releases/tag/v5.4.23.5
+
+
+Weitere Bedienung
+
+• Unter „Waren senden“ öffnet der kleine Pfeil in der Fußzeile die Einstellungen für automatische Lieferungen. Wähle vorher einen Verbündeten und die Ware. Prüfe Mindestmenge, Höchstmenge, Intervall und Reserve, bevor du die Regel aktivierst. Die Regeln gelten nur in der aktuellen Partie.
+• Alt und Bestätigen im Dialog „Waren senden“ öffnet eine Rückfrage zur wiederkehrenden Lieferung. Erst nach Bestätigung startet die Regel für diese Ware und diesen Verbündeten. Die erste Lieferung folgt nach dem Intervall. Dieselbe Kombination beendet die Regel nach Bestätigung. Alt und „Exit“ im Sendedialog verwirft alle Regeln. Kein automatischer Chat. DeliverySeconds liegt zwischen 1 und 300, voreingestellt sind 30 Spielsekunden. DeliveryReserve gilt für den eigenen Bestand je Ware. DeliveryRecipientLimit (0 = aus) überspringt eine Lieferung, falls der aktuelle Bestand des Verbündeten zusammen mit der Festmenge die angegebene Grenze überstiege. Gleichzeitige Lieferungen können diese Grenze überschreiten. Bei knapper Befehlskapazität entfällt die aktuelle Lieferung. Die Regeln gelten nur für die laufende Sitzung.
+• MarketOrder enthält die Waren-IDs in Pfeilreihenfolge. Löschen der Zeile stellt beim nächsten Start die HD-Reihenfolge her. TrailLength (0–10, Standard 5) und TrailMaximum (0–60000, Standard 10000) steuern die zusätzlichen Geschossspuren.
+• In den KI-Einstellungen oben rechts das Profil wechseln. Die Einstellung gilt für das Speichern beim Schließen und die spätere Auswahl beim Hinzufügen eines Lords. Die sortierbaren Listen dienen der Übersicht. Burgen und KI weiterhin über den Spieldialog auswählen. Die Leisten der Mehrspieler-Karten- und Spielstandsliste setzen ein passendes Fensterlayout voraus.
+• Alt+H schaltet zusätzliche Lebensbalken für beschädigte Truppen im Bild sowie für beschädigte Gebäude um. Bei anderen Spielern sind nur gewöhnliche Gebäude, Tore und Türme berücksichtigt. Oben erscheinen Trefferpunkte der eigenen Auswahl und fremder markierter Truppen. Bei vielen Gruppen führt die Seitentaste rechts zur nächsten Seite. HealthShortcut in der Config ändert das Tastenkürzel, None schaltet es aus. Karten zeigen die HP je Spieler und Truppentyp, eine Krone kennzeichnet den Lord. Zeige auf ein Gruppensymbol, um die Summe auf diesen Typ einzugrenzen. Die Zielmarke am Torhaus, die Schuttkante am Graben und das Einblenden der Gerbereianimation werden lokal korrigiert. Diese Anzeigen brauchen den geprüften Spielstand der DLL von V2.8.2 und können nach einem Spielupdate entfallen.
+• Die Schaltfläche für Kartenmarkierungen und der Mittelklick auf die Minikarte setzen eine lokale Markierung. Alt+P setzt auf der Weltkarte einen Ring auf das Feld unter dem Mauszeiger. Wenn die Kacheln zum angezeigten Radarbild passen, siehst du die Markierung in beiden Ansichten. Nur du siehst diese Markierungen. Ein Rechtsklick auf ein laufendes Meldungsvideo kann das Video mit zugehöriger laufender Sprache beenden. Der Text und die interne Wartezeit können bleiben.
+• In der Editor-Kartenliste sortiert F6 nach Spielerzahl. Der Tooltip zeigt die Spielerzahl oder bei Spielständen den Kartennamen. Rechtsklick auf die Liste zeigt verfügbare Aktionen für die aktuelle Auswahl. Entf in der fokussierten Liste öffnet für eigene Karten, Spielstände und lokale Trails eine Rückfrage. Bestätigtes Löschen ist endgültig. Originalkarten beim Bearbeiten mit neuem Namen speichern.
+• Über das Bausymbol am linken HUD-Rand öffnest du den CastlePlanner. Dort kannst du Burgen suchen, die vier Anzeigegruppen filtern und Größe und Deckkraft mit Schiebereglern ändern. Die Auswahl oder Alt+B legt den Bergfried eines Bauplans auf den eigenen Bergfried, falls vorhanden, sonst auf die Mitte der Ansicht, erneut Alt+B blendet ihn aus. Alt+N wechselt den Plan, zusätzlich Shift blättert zurück. Alt+R dreht die Vorschau und Alt+M verschiebt sie zur aktuellen Bildmitte. PreferredFile gibt den Startplan mit der Endung .aivjson an. Die Dateien werden in CustomLords und dessen direkten Unterordnern gesucht. Die Vorschau prüft keine Baukosten oder Hindernisse. ToggleWithAlt, Scale und Opacity steuern Taste, Größe und Deckkraft.
+• Als Zuschauer ohne gesteuerten Spieler öffnest du die Vergleichsliste mit dem Kronensymbol oder Alt+L. Alt+K blättert zwischen den sechs Statistikseiten, mit Shift rückwärts, Alt+J blendet ausgeschiedene Spieler ein oder aus. OverviewPage und HideDefeated bestimmen die Startansicht. Seite fünf zeigt Goldbestand, Armee, Beliebtheit und Bevölkerungshöchststand. Auf Seite sechs bestimmt OverviewColumns die vier Spalten, zum Beispiel Gold,Army,Popularity,Fear. Die verfügbaren Namen stehen in der Konfigurationsdatei. OverviewSort 5 bis 8 sortiert nach einer der vier Spalten der aktuellen Seite. OverviewDescending kehrt die Reihenfolge um. DateWithoutHud und OverviewWithoutHud sind standardmäßig aus. DateX und DateY liegen zwischen 0 und 1.
+• Beim ersten Hauptmenü fordert der Mod über Steam Updates für veraltete Abonnements an. Vor einer gemeinsamen Partie Downloads abschließen und identische Kartenstände prüfen.
+• SuppressMessages schaltet im laufenden Spiel KI-Lord-Stimmen und erkannte Lord-Videos aus. Textmeldungen und die Wartezeit des Spiels bleiben erhalten. Standardmäßig ist diese Option aus.
+• Alt+T öffnet eine lokale Texteingabe im Einzelspieler. Enter zeigt den Text in den Chatzeilen an. Esc schließt die Eingabe. Es geht keine Nachricht an andere Spieler.
+• In den KI-Einstellungen kannst du AIC und AIV suchen und als Vorlage speichern oder laden. VanillaQoL und das Modpack verwenden dieselbe AivAicPresets.json. Im Multiplayer ist pro Lord eine Burg möglich, im Einzelspieler bis zu acht. Für größere Vorlagen bleibt das Überschreiben gesperrt. Verwende einen neuen Namen. Die Zufallsauswahl bietet Filter für Standard-Lords, lokale und Workshop-Lords.
+• Als Host merkst du dir durch Schließen der KI-Einstellungen die letzte Auswahl je Lord und Spielmodus. Beim nächsten Hinzufügen stellt der Mod sie nur bei vorhandenen Dateien wieder her. Keine Anwendung im Koop und Trail-Editor. Zum Zurücksetzen bei geschlossenem Spiel Dokumente\SHCDE\VanillaQoL\LordChoices.json entfernen. AvoidDuplicateRandomLords bevorzugt beim einzelnen Zufallsgegner noch nicht verwendete verfügbare Standard-Lords. RandomLordPool begrenzt die Einzelauswahl auf eine Liste von Vanilla-Nummern (0 bis 28, durch Kommas getrennt). Ohne verfügbare Einträge zieht das Spiel wie gewohnt. Mit LordProfile kannst du mehrere Sätze deiner KI-Vorgaben unter unterschiedlichen Namen führen. Ein leerer Name verwendet deine bisherigen Vorgaben.
+• Fehlt beim Laden eines Gefechts die ursprüngliche Karte, behält der Mod die Kartenangabe für das erneute Speichern. Ein Neustart dieser Partie erfordert weiterhin die Originalkarte.
+
+
+Bau und Reparatur in der laufenden Partie
+• Beim ausgewählten beschädigten Gebäude mit dem Hammer reparieren. Shift beim Klick reiht bis zu 64 eigene Reparaturen ein. Die Gebäudeauswahl bleibt erhalten. Der Preis am Hammer gilt für das einzelne Gebäude. Berücksichtigt werden nur beschädigbare Typen mit einem positiven Holz- oder Steinpreis ohne Gold, Eisen und Pech. Vanilla rechnet den Schaden anteilig in ganzen Einheiten ab, mindestens eine je benötigtem Material. Gesperrte Ziele bei Gegnernähe werden einzeln übersprungen. Nach dem Abzug erneut beauftragen. Auch fehlende Vorräte können den Auftrag verhindern.
+• Shift halten und mit der linken Maustaste ein Rechteck ziehen. Beim Loslassen versucht Vanilla, an den Rasterpunkten zu bauen. Grün zeigt geeigneten Boden, Rot einen erkannten Konflikt und Gelb ungeklärte Plätze. Beim Einzelbau markieren Punkte geeignete Felder grün, einfachen Bewuchs gelb und fehlenden Bodenbeitrag rot. Hindernisse, Baugrenzen und Kosten prüft das Spiel pro Bauplatz. Unterstützt sind unter anderem Wohnhäuser, Werkstätten, Mühlen, Farmen, Brunnen, Holzfäller, Eisenminen und Pechgruben. Steinbrüche und Lager weiterhin einzeln setzen. Bei Farmen, Steinbruch, Eisenmine und Pechgrube erscheint der Bodenbedarf für den einzelnen Bauplatz.
+• Abrisswerkzeug wählen und ohne Shift ziehen. Rechtsklick auf das Werkzeug öffnet die Filter. Anfangs ist nur „Gebäude“ gewählt. Weitere Filter gelten für positive und negative Angstobjekte, Hundezwinger, Fallgruben, Lager, Befestigungen mit Treppen, Mauern, Pech, ausgehobene Gräben und einzelne Dekorationen. Shift beim Ziehen beschränkt den Abriss unabhängig von den Filtern auf den Typ am Startpunkt. Ohne passendes Startziel bleibt die Auswahl leer. Ein einzelner Klick verwendet den normalen Abriss. Bei ausgeschalteter Rechteckauswahl gilt die Vanilla-Bedienung. Nur vollständig umschlossene eigene Ziele mit X kommen infrage. Ein X kann für einen ganzen Lagerverbund oder ein Tor mit Zugbrücken stehen. Alle zugehörigen Teile müssen im Rechteck liegen. Beim Abriss des Vorratslagers können die Vorräte verloren gehen. Steinbrüche, geplante Gräben, brennendes Pech und unklare Ziele sind ausgenommen. Bei nahen Dekorationen kann der Abriss ausfallen. Die Markierung garantiert keinen Abriss.
+• „Hier angreifen“ erneut anklicken, um die normale Zielauswahl zu verlassen. Laufende Aufträge bleiben erhalten. Nach einem erzwungenen Angriff auf eine Mauer oder ein Gebäude endet die Zielauswahl ebenfalls. Öl, Tunnel und Stopp behalten die Vanilla-Bedienung.
+• Entlassene Einheiten verschwinden bei der nächsten Aktualisierung aus den Kontrollgruppen. Diese Änderungen benötigen die geprüfte Spiel-DLL. Bei einem Konflikt an einer der vier Stellen steht im Log ein Fehler.
+• Pro Geste höchstens 64 Aufträge. Beim Flächenbau Shift bis zum Loslassen halten. Rechtsklick oder Esc bricht ausstehende Aktionen ab. Bereits übermittelte Befehle bleiben wirksam. Die Flächenwerkzeuge sind im Karteneditor aus.
+• Der Markt zeigt in der Übersicht und auf den Kategorieseiten zwei Reihen mit den 20 Waren in der konfigurierten Reihenfolge. Unter jeder Ware stehen Bestand sowie Kauf- und Verkaufspreis wie in der Vanilla-Übersicht. Ein Klick öffnet den gewählten Artikel. Handel und Preise bleiben unverändert.

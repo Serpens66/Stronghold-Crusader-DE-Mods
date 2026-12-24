@@ -74,9 +74,15 @@ namespace UnitLimit
         {
             lock (syncRoot)
             {
-                return countsByOwnerAndUnit.TryGetValue(new SiegeTentCountKey(playerId, unitType), out int count)
-                    ? count
-                    : 0;
+                if (!countsByOwnerAndUnit.TryGetValue(new SiegeTentCountKey(playerId, unitType), out int count)) return 0;
+                var marks = APIShared.Buildings.Variants.BuildingVariants.Current.Marks;
+                for (int i = 0; i < marks.Count; i++)
+                {
+                    var mark = marks[i];
+                    if (snapshotsById.TryGetValue(mark.BuildingId, out var tent) &&
+                        tent.GlobalId == mark.GlobalId && tent.OwnerId == playerId && tent.UnitType == unitType) count--;
+                }
+                return Math.Max(0, count);
             }
         }
 
@@ -301,7 +307,7 @@ namespace UnitLimit
                 return false;
             }
 
-            snapshot = new SiegeTentSnapshot(building.r_PlayerIdOwner, unitType);
+            snapshot = new SiegeTentSnapshot(building.r_PlayerIdOwner, unitType, building.r_GlobalId);
             return true;
         }
 
@@ -391,8 +397,11 @@ namespace UnitLimit
             public readonly int OwnerId;
             public readonly eChimps UnitType;
 
-            public SiegeTentSnapshot(int ownerId, eChimps unitType)
+            public readonly uint GlobalId;
+
+            public SiegeTentSnapshot(int ownerId, eChimps unitType, uint globalId)
             {
+                GlobalId = globalId;
                 OwnerId = ownerId;
                 UnitType = unitType;
             }

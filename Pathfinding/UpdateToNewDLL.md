@@ -175,8 +175,7 @@ same hash; Extender APIs only, no RVA of MoatMove's own):
 
 ### Assassin single routes through the anchor core (`src/AnchorRouting.cs`, `TryPublishAnchorSingle`)
 
-Reference SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2` (audit 30.10.2026, summary in
-PathfindingRoadmap.md). No new RVA: the decision reads path-manager fields of the builder call already validated
+Reference SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2` (see the [Assassin search branch in the native baseline](../_inspect/CrusaderDE-Native-Baseline/sem/FBCB9319/knowledge/GROUND_ROUTE_BUILDERS.md#0xf4930-per-unit-route-builder)). No new RVA: the decision reads path-manager fields of the builder call already validated
 for anchor publication (`+0x80`, `+0x84`, `+0x88`, `+0x94`) and the path region grid (`0x50EC690`, through
 the command runtime's `pathRegionGrid`). In `0xF4930`, an Assassin request (`+0x88 != 0`, `+0x80 == 0`) with start and
 target in one region runs `0xDA590` first; only its failure reaches `0xD9C40`. The core's ground route replaces
@@ -186,7 +185,7 @@ this branch order and the four fields on a new DLL; the feature stays hash-gated
 ### Failed ground builds (`src/GroundFailureProofs.cs`, installed by `FriendlyMoatTraversalProvider.InstallGroundFailureProofs`)
 
 Feature owner: MoatMove (anchor core active). Reference SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`
-(audit 30.10.2026, summary in PathfindingRoadmap.md). Inside one group move a start in a proven-closed failure set
+(see the [ground search failure audit](../_inspect/CrusaderDE-Native-Baseline/sem/FBCB9319/knowledge/GROUND_ROUTE_BUILDERS.md#0xf4930-failure-path-and-the-state-of-a-failed-ground-search-audit-30102026)). Inside one group move a start in a proven-closed failure set
 replays `0xF4930`'s ground failure path without `0xDAAC0`/`0xDA590`; the region gate (`0xE2F60`) and the direct
 attempt (`0xF32B0` for profile 0, `0xF3060` otherwise) still run natively, once each, as in Vanilla.
 
@@ -396,6 +395,11 @@ The independent default-enabled `EnableRallyTerrainSlowdownFix` captures
 effective movement delay before the type handler and restores it at the
 common cadence hook. Full audit and hook contracts:
 `../_inspect/CrusaderDE-Native-Baseline/sem/FBCB9319/knowledge/RALLY_TERRAIN_SLOWDOWN.md`.
+
+APIShared owns the seven rally placement patch spans. Pathfinding registers a
+request during LibraryLoaded and toggles demand through
+`EnableAssemblyPointPlacementFix`. Re-audit placement separately from unit
+recruitment and rally movement, then test with the placement setting on and off.
 
 For a native update, re-audit the entire recruitment/rally/type-handler/
 dispatcher/movement/arrival/terrain chain for all 26 supported types.
@@ -793,6 +797,10 @@ immutable instructions plus unmodified live own span, actual backend displacemen
 member predicates, EAX/RCX/R13/RSI identities and all continuation registers/flags.
 The native stub performs no managed transition; its Windows x64 GS:30 token and
 generation/global identity bind the reusable table to one executing command.
+Only its reject exit sets a receipt byte in that command's table entry. The
+queue reads the stamped receipt at Move Post, even if a nested move invalidated
+the placement search after this member was skipped. The native slot is still
+cleared on invalidation, so later members receive no receipt from a stale plan.
 
 The enclosing runtime is full-hash bound. There is no signature-only update
 fallback for this semantic closure. An unknown DLL inherits the enclosing runtime's
@@ -828,6 +836,27 @@ exceptions, queue insertion/execution distinction, zero-Post skips, formation
 protocol7/full-selection identity and topology invalidation on update. See native
 knowledge/MANUAL_GROUP_ADMISSION.md and the production/native execution fixtures.
 Real game/editor latency and host/client results remain independent acceptance.
+
+#### Fighting members on the forced 118E00 dispatch (2026-12-13, GRP-05)
+
+Owner: `ManualRegionAdmissionBatch.PrepareCombatMembersForCommonMove`, called from the
+118E00 detour (`ObserveCommonGroupMove`) only when the mod forces the member dispatch.
+Reference SHA-256 FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2.
+No new hook or patch: two read-only byte contracts in `InstallManualGroupAdmission`
+(unmodified load image) and raw unit-manager reads/writes, like the 118F50 gate.
+- 118E00 member predicates, RVA 0x118EE9..0x118F50 (seven compares and their jumps to
+  0x118FBE): +0x6E4 == 2, +0x8F8 == 0, +0x8F6 == 0 (word), byte +0xA6B == 0,
+  +0x918 != 0x6A (0x118F28, the melee skip), +0xA9E != 0, +0x6EC != 1. The offline test
+  decodes 0x118EDD..0x118F50 and requires exactly these seven exits before the gate.
+- 11B520 melee writes, RVA 0x11BF63..0x11BF99: `cmp si,0x6A` / `movzx +0x9A4; neg ax;
+  shl ax,2; mov +0x92A,ax` / `mov +0x918,0x65`. Our write reproduces these bytes for
+  admitted members in 0x6A that pass every other predicate; 118E00 then writes its own
+  order unchanged. Also read: global +0x6F0, tribe +0x930 (GameUnit 2D4).
+Meaning (static audit): +0x92A is a signed engage pause counted up to 0 in 182B00 and
+required to be 0 by the contact step 195170; 195170/193B80 save the state in +0x91E;
+1853F0 -> 1976C0 restores it and replans to +0x744/+0x746 after the fight.
+On a byte mismatch the whole manual admission stays off (fail-closed, same owner as
+the gate); no pattern fallback, the field meanings are bound to this hash.
 
 
 
@@ -896,7 +925,29 @@ remain separate from these offline proofs.
 Reference native SHA-256 remains FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2.
 No native hook or public API is added. Protocol 10 preserves the 16-field wire
 layout and permits one surviving member of a gesture begun with multiple units.
-Current full selection count/hash remain mandatory at synchronized execution.
+The full selection count/hash requirement at execution applied to protocol 10.
+
+### Frozen formation orders (protocol 16)
+
+Keep the authenticated formation channel and explicit 22-field formatter in sync
+on all peers. Freeze the sorted roster, unit global IDs, exclusions and assigned
+tiles before release. Block index zero carries the whole order when compressible.
+Otherwise send one-based blocks of up to 120 raw rows, retaining the same operation,
+tribe identity and full roster hash. Recheck the Extender limit (currently 1200 bytes
+including the packet ID) and native Chore scheduling when updating either dependency.
+
+Every block must pass native sender and current tribe authorization. Only a complete
+order may invoke movement. Validate ordering and the full roster hash after joining,
+then match surviving identities to their original destinations. Orders without a
+slot plan still require the unchanged selection. Never replay a partial send.
+A newer operation from that sender supersedes an unfinished order. The receiver
+clears staged state on transient reset and does not persist it to saves.
+
+Regression coverage includes Formations.Tests, FormationAuthorityTests and the
+paired MP-large-formation and MP-split-formation scenarios. Verify one application
+per sender, identical destinations after losses on each peer and subsequent reload.
+The largest two-peer in-game case verified here used six Chores per player in one
+tick. Offline assembly of 84 blocks does not establish native transport capacity.
 
 Ground rejection ownership requires coherent fresh anchor feedback, mode1,
 kind5, fileAC, image41, command17/detail-10 and no hovered unit/building/wall.
@@ -905,6 +956,27 @@ other reject sprites, mode5 attacks and interaction details1/3 do not qualify.
 An owned two-tile drag consumes its rejected release without staging any move
 or voice. A confirmed Move keeps its press anchor. Vanilla/unclassified clicks
 retain the native path. Once claimed, dispatch/UI errors cannot restore the edge.
+
+Wall move priority (12.12.2026, BEF-07/GRP-01, `src/UnitCommands/Integration/WallMovePriority.cs`): inline hook
+at 0x8E8A8, 15 bytes `4A0FBF8426E6060000 6683F83B 7710` (MOVSX RAX,[RSI+R12+6E6]; CMP AX,3B; JA 8E8C7),
+resume 0x8E8B7 (mask `49B8000000108001000C 490FA3C0 7230` validated), accepted continuation 0x8EF78
+(`488D3D31FEFC03 EB0E`, the continuation of Vanilla's successful mode-0 query at 0x8E8F1). Only incoming
+edge 0x8E843 plus the fall-through from 0x8E8A0 (byte-wise rel8/rel32 scan, 12.12.2026). Live registers: CL
+overTopHalf (0x2D4D78), DL Ctrl ([RSP+0xE8]), R14 representative of 0x18D460, RSI = R14*0x490, R12 unit
+manager; the stub saves all volatile registers, XMM0-5 and flags like 0x8E207 (same aligned frame of
+0x8C5F0). Ladder-capable types are read once from the DWORD table 0x32BDB0 (0x181E00) of the load image.
+The witness is FortificationMovePriority's (building 0, member rule DirectTile) restricted to members that
+pass Vanilla's single-unit gate; it is consumed at 0x8F325 like the roof priority. Requires the roof priority
+to be installed; otherwise Error PATHFINDING_WALL_MOVE_PRIORITY_UNAVAILABLE and Vanilla. A changed image must
+re-audit the gate order 0x8E82E..0x8E8F1, the mask, the table and the register contract; hash-bound, no
+pattern fallback (register liveness cannot be proven by a signature).
+
+Formation climb confirmation (12.12.2026, G18/FOR-01, `FormationClimbMoveAllowed`): the accepted
+ground/structure branch (edges 0x8F360/0x8F367) reaches 0x8F419; with wall hover 0x3A11E34 == 1 it
+writes detail -1, image B5, file AC, command 1 and R13D 4, and the kind table 0x90088[R13D+1]
+sends 4 to 0x90054 (kind 5). 0x8F432 is the only image-B5 writer in .text; all other R13D=4 sites
+(0x8CEBB, 0x8DC7B, 0x8E7FB, 0x8F3E4, 0x8D8AE) write image 41. A changed image must re-audit the
+kind table, the single B5 writer and that this cursor still releases an ordinary Move.
 
 Survivor refresh runs under EngineInterface.threadLock then stateSync, using the
 existing LocalSelectionAPI completed snapshot and UnitAccess.IsReallyAlive.
@@ -948,7 +1020,7 @@ let an exception unwind through the kernel; a failed callback discards the nativ
 and fails at the same predicate, and the following searches still agree. `GateRouting.Tests` checks that
 `DirectionMask` and `IsDirectionAllowed` of every captured gate snapshot decide identically.
 
-#### Stockpile wall eligibility (2026-11-13, current contract `0x01000003`)
+#### Stockpile wall eligibility (2026-11-13, contract `0x01000003`)
 
 `PathfindingAssassin.dll` and `AssassinNativeSearch.Tables` append a UInt32
 `NonClimbWallFlags` (offset 96, x64 table size 104). The managed binding supplies
@@ -976,6 +1048,14 @@ the productive managed/native search, group field, reachability and cache checks
 on both directions of this edge, with real-wall and ordinary-connection controls.
 On a native/SDK update, re-audit the flag semantics and the existing search,
 reconstruction and physical transition chain; a matching C ABI alone is insufficient.
+
+#### Replacement Move during a climb (2026-12-13)
+
+The existing synchronized player wrapper and Extender group publisher stage an ordinary Move. The accepted-target boundary clears pending replacements on Stop. The native `11B520` and `118E00` movement loops skip active climbers, which leaves their packed route and transition state intact. No additional native span is patched.
+
+For a ladder, `1988F0` writes the exit coordinates into Next2 X/Y without updating the packed Next2 tile ID. Match those coordinates to the reserved exit, then check the packed Current ID after `187110` has committed the landing. The existing `19AB10` completion then calls `196280` at `19B156`. Before redirecting its UnitMoveHere event, match the old destination, landing height, cleared climb flag and still-present record ID and serial. The slotless executor sees the replacement as the same landing replan. If an ordinary ground cursor rejects a selected climber's current approach, the existing `8F325` witness checks the verified landing against the requested tile. Native selection and target vetoes still apply. The synchronized click separately checks the actor's reservation.
+
+For an Assassin, `16CD70` completes the climb around `180A80` and returns to ordinary movement. During a descent the lower tile is committed before the animation ends. By the first ordinary tick the next walk step can already have started. Check the original landing coordinates and height, then use the same validated start tile as `196280`. The deferred Assassin Move enables the same scoped path-manager climb mode at +0x88 as the normal admitted group Move. Both paths qualify the new destination at capture and before publication. Save/load carries the actor identity and existing order alongside the replacement. The existing cancellation was audited with the native Stop dispatcher and is used only through that dispatcher.
 
 #### Managed command acceptance and Assassin scope lifetime (2026-11-14)
 
@@ -1065,6 +1145,54 @@ No pattern fallback: the replica is bound to the two audited bodies. A different
 `exactFloodMembership` false and the hook calls Vanilla's original as before. On a new DLL repeat the audit of both
 bodies and of `0x11B520`'s retry loop, update the hashes, and run the replica test in the engine harness
 (`tests/Engine`, `FloodMembershipExactTests`) plus a DEVDIAG run (`uc.flood.exactMismatch` must stay absent).
+
+### Current group flood slot bound (2026-12-13, `src/UnitCommands/Native/LadderFloodSlotBound.cs`)
+
+Feature owner: the group-move selector (`SlotlessLadderGroupMove.cs`, `BoundCurrentGroupFloodSlot`, called
+from the existing E1D30 detour after the original selector). Reference SHA-256
+`FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`. For an active Pathfinding move with a
+matching `0x11B520` frame and the current flood seed at the order target, a selector result at or beyond
+the flood tail becomes `0xE1D30`'s own end-of-list output (audit: `MANUAL_GROUP_ADMISSION.md` "Slot selector
+0xE1D30 and the post-flood writers 0x119EE0/0x119E30"). The member-dispatch replica uses the same ordinary
+`DA590` neighbor order, one selector cursor for all spacings, and the 3,999-entry assignable queue prefix.
+
+| Entry | Reference RVA | Binding |
+|---|---|---|
+| Slot selector | `0xE1D30` | Body `0x13F` bytes, SHA-256 `A68568DF...4596A2`; end-of-list output `0xE1E30..0xE1E5F` (index 0). |
+| Ground flood | `0xDA590` | Body `0x4BC` bytes (to `0xDAA4C`), SHA-256 `1F1DFB43...8F043E`: stamps before enqueueing, tail `+0x155F44`. |
+| Moat flood | `0xDAFD0` | Body `0x678` bytes (to `0xDB648`), SHA-256 `0944E419...658F3E`: same queue, tail wraps only after all tiles. |
+| Group move | `0x11B520` | Body `0xCF5` bytes, SHA-256 `D101952A...ABCACDB`: cursor reset, `inc [rdi+0x14]` after each selector call (`0x11BB4A`), cap 4000, output to `+0x934/+0x936`. |
+| Data | path manager `0x60AD660`: queue `+0x155F6C` (int tile ids), rows `+0x28F3EC` (short), tail `+0x155F44`; tribe manager `0x7CC6720`: output `+0x0C`/`+0x10`, cursor `+0x14`; row table `0x402FF2C` (int, index row * 3) | Read and written exactly as `0xE1D30` reads and writes them. |
+
+No pattern fallback: the bound is a replica of one selector branch and depends on the four audited bodies; the contract
+is the SHA-256 of each body in the unmodified load image. A mismatch leaves `ladderFloodSlotBound` false, logs an error
+and also keeps the slotless-ladder flood admission (`TryAdmitLadderFloodMembers`) off, so such group moves are rejected
+as in Vanilla. On a new DLL repeat the audit of the four bodies, update the hashes and run `LadderFloodSlotBoundTests`
+in `tests/Engine` (selector transcription, stale-entry counter-check, installed-DLL contract).
+
+### Native group flood distances and Assassin slots
+
+`NativeGroupFloodCorrections.cs` uses the same fixed image `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`.
+Only `0x11B520` directly calls `0x119EE0` (at `0x11B9C5`) and `0xE0AC0` (at `0x11BB1E`). Both new entry detours
+use a 10-byte Indirect span. The writer takes `(tribeManager, tribeId)` and returns void. The structure selector
+takes `(pathManager, spacing, x, y, distanceLimit)` and returns a tile ID or zero. Audit all call sites, the
+`0x119F90` ordinal lookup, `0x119E30` cap writer, `0x123460` ordering, all three selectors and their queue writers
+(`0xDA590`, `0xDAFD0`, `0xD9C40`) before changing the fixed-image binding.
+
+After a genuine `0x124740` override the writer uses the recorded flood generation to qualify the distance grid
+at `0x5225B10` against the stamp grid at `0x52C2550`. It preserves the native active and exclusion tests.
+An unstamped member receives the cap writer's source `+0x932` at `+0x93A`, relative to the unit manager plus
+its 1-based ID times `0x490`. No command frame survives dispatch. Native unit repair includes the result.
+
+Both Assassin selectors use the same target-seeded queue as the standard selector. A stale hit is treated as
+the native zero return and restores the tribe manager output triple so that the caller owns the standard
+fallback. The readiness checks use the published entry spans and the two optional simulation agreements.
+No additional APIShared resync records are registered by this correction.
+
+For the paired group regression use `MP-pathfinding-target-ladder` on both peers, add `group-flood` as the
+second argument to `ArmPairedTargetLadder`, and set the host's `EnableImprovedManualUnitCommands` to `false`.
+The test calls the native group routine on both peers at the same tick, compares all archer targets and
+distance words, and waits for an archer to reach the wall and the next checksum interval to elapse.
 
 
 ### Shared command runtime: address inventory and recovery contract (moved from MoatMove, 2026-10-30)
@@ -1342,10 +1470,10 @@ Setting `EnableEnemyDrawbridgeClosure` (host, child of `EnableEnemyGatePathfindi
 drawbridges in front of gatehouses count as raised for the route planning of every player the
 gate does not admit. Two parts that are only consistent together (`DrawbridgeDeckClosure.IsActive`):
 
-1. **Region closure** (`DrawbridgeDeckClosure`): two permanent NativeX64 detours, scheme Indirect,
-   installed when the setting is first wanted (initial library load without thread suspension,
-   otherwise on a later settings change with suspension), never unpatched; the setting only
-   switches the logical state.
+1. **Region closure** (`DrawbridgeDeckClosure`) registers with APIShared's
+   `NativeGateTopology` during LibraryLoaded. Pathfinding checks its setting
+   when opening a new search window. APIShared's `DrawbridgeTopology` and
+   `PathDirectionJournal` handle geometry and exact direction-byte restoration.
    - `0xC4BF0` temporarily close (1) / open (2) / restore (0) all gates, `void(buildingManager, mode)`.
      After every mode-1 call lowered decks in front of a gatehouse portal are cut from all
      non-deck neighbours; the gate aperture edge (Vanilla's own open value from `0xD8CE0`) and
@@ -1370,7 +1498,7 @@ gate does not admit. Two parts that are only consistent together (`DrawbridgeDec
 
 Reference image: `CrusaderDE.dll` SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`.
 The whole feature is hash-bound (`isFixedLayoutHashValidated` from the plugin plus the constant
-in the class): on any other build one `PATHFINDING_DRAWBRIDGE_CLOSURE_INACTIVE` error is logged,
+in the class): on any other build one `PATHFINDING_DRAWBRIDGE_CLOSURE_INACTIVE` error is logged while the closure is wanted,
 nothing is hooked or written and the mask stays off (gatehouse masks unaffected). No pattern
 fallback: several data tables below have no independent second anchor.
 
@@ -1413,6 +1541,73 @@ fallback: several data tables below have no independent second anchor.
   - for the in-game acceptance restore the former testmod (see above), adapt its read-only inspector
     to the new layout and run its `bridge-<save>` scenarios (saves `test_gates_bridge*.sav`).
 
+#### Optional ground portals at lowered drawbridges (2026-12-09)
+
+`EnableDrawbridgeGroundPortals` is a host setting, defaults to off, and requires
+the enemy gate and drawbridge-closure settings. `DrawbridgeDeckClosure` keeps
+the existing `C4BF0` cut and restoration journal and the existing `F4540`
+A/B/C projection. After the native portal refresh and that projection, it
+collects extra ground transitions for an open gate with a valid native entry
+and live coupled lowered deck. The collector walks the bridge footprint using
+reciprocal direction bits and retains an actual adjacent tile pair for each
+cross-PCL deck or deck-to-support edge. It uses both portal sides and publishes each reciprocal witness in both
+directions. A transition
+carries the live gate ID and global ID, the reciprocal aperture pair, and the
+player mask from the current immutable gate access snapshot. Identity, owner,
+capturer, live alliance masks and the gate-rule revision must agree. APIShared
+`GroundPortals` binds the resulting transitions to the current world and
+component generation. An unavailable or stale provider leaves the legacy
+routing in effect.
+
+For bridges with a native gate record, the legacy cut can put the deck and
+corridor in the same component. Both directions therefore use the same gate
+permission. A neighboring different gate or bridge is omitted from the rim
+collector, and unrelated players receive no new egress through an aliased
+corridor component.
+
+When a live gatehouse has no native record, the same provider recognizes an
+aligned, same-owner bridge from the two native aperture coordinates and the
+bridge footprint. A zero building slot is accepted only when there is no
+active record of the same identity in slots 1–199, including records that
+have been allocated but have yet to write the slot back to the building.
+The ordinary flood already closes the actual gate apertures through
+`D8CE0`. Each reciprocal aperture between distinct positive components
+supplies its own two directed transitions when the gate reopens. The opposite
+aperture can be used without its own bridge. This requires a lowered deck, the
+existing owner/capture/alliance access snapshot, and the matching gate and deck
+direction masks. The tile masks block unrelated players' deck ingress even when
+a native PCL includes an alternate connection around the gate. The former native
+coarse connectivity inside that PCL is still intact. Closed gates, raised
+bridges, standalone bridges, and gates without a verifiable aperture pair
+receive no new connections. The provider requests dry ladder composition from
+APIShared. The existing flood and PCL allocation limit are untouched.
+
+The guarded building-attack cursor precheck still tries its original
+`E2610` ground result and can cache its ordinary rejections. An augmented
+ground route may lift only that early rejection in the two modes that permit
+ground. The exact native probe for the bound unit still makes the cursor
+decision using its movement profile and live gate restrictions. A cached
+native rejection applies again when the supplemental proof no longer exists.
+
+The read-only Orange baseline on 2026-12-09 used the original provider only.
+Archer 925/661 started in component 67 and gates 247 and 49 were open in
+native slots 5 and 6. The two observations had the following region numbers.
+
+| Legacy drawbridge closure | Observation | Target PCLs | Native A/B/C in slots 5 and 6 |
+| --- | --- | --- | --- |
+| On | [756b526072dc](../.work/a/orange-baseline/001/756b526072dc/LogOutput.log) | 92 and 94 | 1/67/67 |
+| Off | [720fc571bc73](../.work/a/orange-baseline/001/720fc571bc73/LogOutput.log) | 70 and 70 | 1/70/67 |
+
+In both runs the observed physical connections stayed the same through 500
+ticks and the seven recorded moat jobs stayed at progress zero. The observation
+issued no digging order. A later matched run issued the jobs and observed
+[7/7 completed with the first provider](../.work/a/orange-baseline/001/101f905fa450/LogOutput.log)
+at 1,700 ticks and [0/7 with legacy routing](../.work/a/orange-baseline/001/95ad683bf3cc/LogOutput.log)
+at 2,400 ticks. Those runs preceded the reverse witness and no-slot changes.
+For a new native hash re-audit the
+artificial cut and portal refresh above, the live direction and aperture
+witnesses, the gate-access publication and the early cursor rejection path.
+
 ### Building attack cursor with friendly-moat traversal
 
 Reference SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`.
@@ -1432,3 +1627,466 @@ new native version. Left state 3 or a nonzero right release finishes an
 otherwise pending query synchronously. An unvalidated input binding or a call
 outside the tracked run retains the existing candidate-by-candidate path. The
 budget is per engine run, including paused runs that still dispatch cursor input.
+
+#### Shared Assassin cursor reachability (2026-12-06, contract `0x01000004`)
+
+`bfq_assassin_cursor_reaches` resumes a reverse flood from the current cursor target over the existing Assassin edge predicates. The caller invalidates this field on a new target, mission, tick, placement revision or climb-endpoint policy. Its queue and seen tiles are independent of the simulation's route fields. Exhausting it can reject any unseen selected Assassin without running that unit's native planner. A seen start still needs the exact unit probe and the current gate policy. The native cursor result and the synchronized command own their respective permissions.
+
+### Manual movement probe through installed ladders
+
+Reference SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`.
+`ManualLadderProbe` uses the existing `18E1E0` scratch snapshot and no new native
+hook. The passive `E2610` observer retains the next PCL for the one pending
+player/source/target/mode query. At a failed final-tile probe, manager `+0xC0`
+must select the ladder-inclusive path and `DF720` must have written the approach
+X/Y at manager `+0x18/+0x1C`. Both must match a type-1 record in the bounded
+live table refreshed by `F4540` and `D7D50`. `196280` instead plans the first leg
+via `F4630`, which reserves one of 50 actor slots. The probe checks the dry legs
+and capacity without invoking `F4630`. The existing snapshot restores the unit
+and path manager after all legs.
+
+When `DF720` finds no ladder from the current PCL, its native fallback may
+select an open class-3 or class-4 gate whose opposite side is the next PCL.
+That fallback writes the **far** XY to the same manager fields. The probe
+uses the native live-table order, actor class permission, building identity,
+and the 50-slot limit to match that result. A fresh dry probe must reach the
+far endpoint before evaluating the remaining route from that endpoint in
+scratch memory. Each portal slot is visited at most once per proof.
+
+For a dry IncludeAll probe, APIShared can capture the real ladder chosen by
+DF720 even when its approach belongs to a later region reached through an
+additional drawbridge connection. Pathfinding checks the live slot, serial,
+subject, direction, components and endpoints, then runs the dry builder to the
+actual approach and proves the remaining route from the ladder exit in the
+existing scratch snapshot. Group and cursor region rejections can request this
+exact proof for the individual actor. They never cache its result as a shared
+region answer. Ladder-only and wet-prefix admission keep their existing rules.
+
+
+A verified additional moat route can end at an installed ladder. `E7C40`
+already runs inside the moat branch of `196280`. For the exact command and
+current actor, its result supplies the proved dry entrance component to
+`E2610` and `DF720`; the actual start coordinates stay unchanged. `DF720`
+chooses by the maximum axis distance from Current plus eight per participant
+(`79C0`), with scores strictly below 1000 and the first slot winning ties.
+Recheck the chosen slot and record identity at use. `F4630` still registers
+the participant. On success `196280` uses the selected entrance as its local
+movement destination. The builder receives the qualified wet route only for
+that destination and its real movement start. The native command retains its
+final target through the climb.
+
+After the short live-edge cursor check, the existing friendly reverse field
+can examine the ladder entrance. Selected members share one work budget per
+group evaluation. The cursor pool has a third lazy field so the entrance can
+continue on the next tick alongside the dry and wet fields for the final tile.
+Only the ladder entrance reverse-field query enables that reserve.
+
+On a new hash re-audit `18E1E0`, `E2610`, `DF720`, `E2F60`, `196280`, `F4630`
+and `19AB10` together. Include the `E7C40` branch and `79C0` ranking for moat
+approaches. Confirm table lifetime, identity and capacity checks,
+selected approach fields, query direction/mode, path-manager write closure,
+and the start and exit position fields. Verify physical arrival on a low wall
+using an installed sole own ladder, from singleton and mixed selections. Also
+verify approaches that require an open gate or a friendly moat before the ladder.
+
+### Mixed Assassin AttackUnit dispatch
+
+Reference SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`.
+Only `11E960` case 4 uses these adapters. The tribe target-order Pre event
+qualifies the target identity and applicable members before native stores.
+The stationary dry-target path tests exact approaches and can bind a
+friendly-moat approach for another member when traversal is enabled. The
+native builder revalidates the live plan, unit identity and final tile
+before reusing that route.
+
+For a moving target, the same handler covers the original command and
+Vanilla continuation with `a6 == 1`. It calls the verified `118310`
+leaf once with the live tribe-manager pointer, tribe leader, target index
+and two XY outputs. Case 4 calls the same leaf at `11EDF0` after processing
+the first set of recipients. The target is hostile and outside the attacking
+group. The leader writes in that first pass can change attack state,
+movement cursor and route length. The leaf reads the leader's current
+position and effective pace, and the hostile target's current position,
+effective pace and packed path. None of those inputs change in the first
+pass. Revalidate the full `118310..11859C` body and live bytes when porting,
+including both unwind ranges. The leaf SHA-256 on this image is
+`A97B053750F6C0823C1AF591EC43690A513CA54489C92E5536A877C75C6EF2D6`.
+
+The supplemental contact uses the predicted tile and preserves the exact
+native target identity. It shares at most eight native climb probes across
+the order. A recipient on the predicted target's ordinary ground component
+can use a supplemental contact from a shared ground proof when the leader
+is in another component. The proof checks a directed line with shared
+suffixes and uses a bounded reverse field when the line ends at an
+obstacle. The limits are 16,384 direct edges and 8,192 field expansions
+per command, including contact rotations. If the shared proof produces no
+ordinary witness, one isolated dry native probe can verify a contact for
+one ordinary recipient on the predicted target's component. Each extra
+ordinary recipient gets a distinct score-1 contact only if the live native
+placement is empty. A native movement-only placement keeps its original
+continuation. The engine owns path construction, target publication and
+continuation. Native ranged publication retains its own path and target
+rules. An ordinary companion is excluded before its old order is touched
+only when the dry native region query rejects access, every potential
+native contact lies inside that target region, and the companion has no
+applicable additional friendly moat traversal. Every active-adapter
+decision verifies the target arguments that reached the actual native
+frame after Extender Pre subscribers have run.
+
+After the Assassin has crossed, the mixed tribe's native leader can still
+be in the original component. The same native reissue can supply an
+ordinary ground contact for the Assassin already on the target's side
+when the leader is proven excluded. This applies to the predicted tile
+while the defender moves and its current tile after it settles. The
+contact uses ordinary movement mode, with no second climb authorization.
+When the Assassin is already the native leader on the target's side, the
+reissue keeps Vanilla's positive assignments and applies only proven
+ordinary exclusions. A predicted target still on a wall uses the same
+exact crest contact rules as a stationary target there. A prediction on
+ordinary ground uses the ground rules. An unknown contact component
+leaves the affected recipient to Vanilla.
+
+| Displaced span | Command frame | Decided continuation |
+|---|---|---|
+| `11EBE6..11EBF5` | EDX is the active unit ID | Excluded member goes to `11ED82` before the two-word reset at `11EC00`. The BugfixesAndQoL healer classifier starts at `11EBF5` |
+| `11EF87..11EFBB` | R10D is the same member's ID, R15 points to the native candidate score | An exact attack tile goes through the native tile-to-X/Y calculation and the score-1 fallthrough at `11EFBB`. Moving supplements preserve R15 at `[rsp+0x78]` and mark `[rsp+0x44]`. Exclusions go to `11F11D` |
+| `11F052..11F060` | `[RSP+0x48]` is the current member's ID | An exact Assassin climb supplies the successful result of the all-Assassin check, and the original branch writes `manager+0x88` |
+| `11F11D..11F12B` | The high dword of the nonnegative tribe offset at `[rsp+0x40]` is the marker | Restore the saved iterator after a moving supplement and clear the marker before the original tribe lookup and loop test. Fixes can suppress the preceding native increment at `11F0E5` |
+
+Re-audit the case-4 eligibility and type maps, full spans and incoming
+branches, `DBC60`'s score-1 height and radius, and the mode and start
+contract in `196280`. Verify single and mixed real clicks, synchronized
+commands and native reissues with movement across regions. Check the
+blocked member's original order and damage attributable to the selected
+Assassin against the exact targeted unit.
+
+#### Exact manual wall attack and composite movement
+
+On `FBCB9319…831E2`, `B72C0` serves both mouse-button mappings. Its call at
+`B7321` treats a positive native special-selection result as a reason to
+reject the ordinary wall attack. Its dry fallback checks neighboring PCLs.
+The additional friendly-moat attack uses one of the four cardinal banks
+used by the `DC3C0` contact pairing. The ordinary cursor still uses the
+fortification movement witness when a selected member can reach that crest.
+The explicit HUD attack mode uses the wall attack check directly.
+
+For native commands 23 and 35 the sorted pairs are available at `1206E4`.
+The original requested tile is in `R14D`. The ordinary ground-melee choice at
+`120AAE` must keep that tile paired with its actual contact. The native ranged,
+siege, and command 37 branches retain their own selection. The matching
+unit and its exact approach carry the friendly-moat plan into the existing
+path builder. Maintain the live byte checks and both native continuations
+when porting these adapters.
+
+Deferred move of excluded members (GRP-01). `11E960` clears the unit-row
+DWORD `+0x748` (typed `+0xEC/+0xEE`) in the first member loop for every
+admitted member, before the second loop decides. Two inline adapters save the
+old value in a process-lifetime array indexed by unit ID (bound
+`MaximumUnitCount`) and then replay the clear unchanged: building
+`0x11FCC9` (`89B41F48070000 0FBF841FE6060000`, 15 bytes, returns to
+`0x11FCD8`; R8 = unit ID, RDI = row, RBX = unit manager) and wall `0x1203FF`
+(`89B41948070000 4C8D1DF3FBEDFF`, 14 bytes, RIP-relative image-base LEA,
+returns to `0x12040D`; RBP = unit ID, RCX = row). No branch of `11E960`
+targets either span interior. EAX and the flags are dead at both sites
+(the next displaced instruction loads EAX; the type dispatch recomputes the
+flags). The member-skip branches of the choice adapters at `0x1201F4`
+(callback -1; R12 = unit ID) and `0x120AAE` (callback -1, or a pair of
+another wall tile with a nonzero tile; R13 = unit ID) write the saved value
+back, using RAX and RBP, which `0x120344` and `0x120BC6` reload. The
+second loops repeat the four gates of the first loop (`+0x6E4`, `+0x8F8`,
+`+0xA6B`, `+0x8F6`) on unchanged fields, so a restored slot was always
+saved in the same call. Re-audit both loops, the gates, the registers and
+the reloads at both next-member continuations on a new DLL. There is no
+pattern fallback: the frame registers cannot be proven from a signature, so
+a byte mismatch at either span turns its whole dispatch off with an error.
+
+The Shift queue reconciles exact wall recipients using final Pre and real
+Post. Native `120832` publishes command 23 on its ranged branch. The melee
+branches at `120A14` and `120AE5` clear the command. These branches publish
+state 101 (`12083F`, `120A59`, `120B30`) and their target wall tile (`120854`,
+`120A75`, `120B96`). The queue requires fresh exact target payload for an
+already queued member. An unchanged payload or a candidate on a neighboring
+wall leaves that member's outcome unobserved. No extra hook is needed.
+
+#### Limits observed before the combined route changes (2026-12-07)
+
+- **Gate before a required ladder.** The segmented probe accepts only a
+  selected live type-1 record for each component transition. `DF720` can
+  instead choose the enabled gate fallback at `DF8F1..DF9BF`. If that gate
+  is first and the full dry `18E1E0` query fails because of a later required
+  ladder, the segmented check cannot authorize the route. An exact native
+  dry continuation after a ladder can still take a gate when `18E1E0`
+  succeeds from the ladder exit. The code confirms the missing first-gate
+  proof. A controlled gate-to-ladder game case is pending.
+- **Required friendly moat before a ladder.** The segmented probe uses dry
+  native approach legs inside the isolated manual probe. Friendly-moat
+  routing operates on tile-direction edges and does not add transitions
+  from the native ladder table. A route that needs additional friendly-moat
+  permission before the ladder therefore has no combined proof. Starts
+  already in a completed moat take the old native `E7C40`/`18E1E0` path.
+  Specific native egress successes still need a separate game comparison.
+- **Moving or elevated AttackUnit targets.** `118310` uses the target's
+  current tile until native path state 2, when it predicts a future tile from
+  the active plan. A tested variant reused that leaf with the native leader
+  and the unchanged target identity on dry points in the same component.
+  The leaf writes two output coordinates and does not change the unit, route,
+  tribe or path-manager state. The variant reached and damaged moving targets
+  with a mixed selection. It took about 993 ms for the 2,501-member split
+  cohort at the first synchronous dispatch, compared with about 4 ms and no
+  Assassin contact on the baseline. At that checkpoint, the adopted
+  mixed-Assassin fallback applied to stationary dry ground only. `DBC60` adds the native
+  building-type height offset for its elevated contact tiles. F009-2's single Maceman attack on a
+  hostile unit on the far wall had an Attack cursor and no verified damage or
+  arrival. The fixture still contained an interfering hostile unit, and that
+  result supplies no causal diagnosis or matched old-build comparison.
+
+  The isolated `controlNativeA` and `controlNativeF` scenarios then confirmed
+  a matched failure for that elevated unit target. The native direct attack
+  is accepted in both builds, the Maceman takes the same approach `(335,155)`,
+  and his old global identity is marked and deleted at `(328,161)` with full
+  health. The target's health remains 10000. No matching exposed melee or
+  projectile kill event was observed. The isolated click shows a climb cursor
+  in both builds even though the fixture resolves the hostile troop under the
+  cursor. This is separate from movement onto the wall using the same ladder.
+
+### Surface priority and synchronized building attacks
+
+On the reference `FBCB9319` image, the fortification choice at `0x8E207`
+can join vanilla's `0x8EF81` ground path only for the ordinary command
+mode and a proven route to the exact walkable roof. Re-audit the ground
+entry, `0x198C40`, `0x1811A0`, scratch fields and `0x8F325` selection
+adapter together. Keep the original attack flow when its check finds
+no eligible movement witness.
+
+The synchronized melee building attack uses `0x1201F4`, `0x12027E` and
+`0x120344` in `0x11E960`. Re-audit native member eligibility, the seed
+gate after `0x123090`, the three-word result stride and approach sentinel,
+and the stack locals used by the adapter. The paired footprint must
+stay intact through movement, native damage targeting and iterator
+continuation. See [the complete native branch notes](../_inspect/CrusaderDE-Native-Baseline/sem/FBCB9319/knowledge/MOVE_COMMAND_RELEASE.md).
+
+For an ordinary dry start, `0x18E1E0` requires a positive `0xE2610` result for distinct positive path regions before the exact route search. The same test applies to the first dry leg of a native ladder route. Building attack reuses the query by player, region pair and connection mode within the command. Keep the exact proof for positive pairs, Assassin routes, wet starts and calls with policy overrides. Slotless ladder paths still qualify each unit and the exact building approach.
+
+Attack Here uses command mode 5. Its `0x8EC62` wall check rejects a true
+Assassin selection predicate at `0xB7321`. Keep that native predicate in
+mode 5 regardless of any ordinary movement proof for the wall crest.
+ForceAttackBuilding shares the existing synchronized melee assignment.
+The manual approach override handles a validated hostile target from the
+native damageability table used at `0x8E0CD`. The original forced opcode
+and native special-target cases remain in effect.
+
+The Attack Here building cursor (G14, `HudBuildingAttackCursor.cs`) is an
+inline hook at `0x8E0B1` in `0x8C5F0`, reference hash `FBCB9319`, span
+`498BC9E817FC0F0085C0751A480FBF843E2E010000` (21 bytes, returns to
+`0x8E0C6`). It is reached only after the native distance test at `0x8E0AD`
+passed, from the mode-5 branch (`0x8DC86`) and from the ordinary object
+branch (`0x8E36B` to `0x8DD56`); the callback acts only in mode 5. RSI holds
+building × `0x32C` and RBP representative × `0x490` on both entries. A
+rejection continues at `0x8E130`, the native target of `jg` at `0x8E0AF`.
+No direct jump or switch-table entry of `0x8C5F0` targets the span interior.
+BugfixesAndQoL patches `0x8E05E..0x8E064` and `0x8E0D7..0x8E0DF`; keep the
+span clear of both. The member roles mirror the command-36 tables of
+`0x11E960`: first loop `0x121FD0`/`0x121FB0` (type − 5), building switch
+`0x12202C`/`0x122024` (type − `0x2D`; gates `0x2D..0x30` and towers
+`0x4A..0x4E` give ranged members the direct order at `0x11FD8A`), melee loop
+`0x122060`/`0x122050` (`0x12009E` admits ranged types for command 36 only).
+Re-audit these tables, the register contract and both entries on a new
+DLL. There is no pattern fallback: the frame registers and the reject
+continuation cannot be proven from a signature alone, so the feature stays
+off with an error on another hash.
+
+The existing `0x195E30` stager detour skips the mode-5 ground branch's
+preliminary Move when improved manual unit commands are active. On this
+image, `0x8F7BA` is its only callsite in mode 5. The ground release separately
+stages AttackTilePosition and restores its feedback. Re-audit all stager
+callers and the command-mode read before keeping this condition on a new DLL.
+
+### Building cursor through a live ladder
+
+On `FBCB9319`, `B70C0` supplies the exact building-perimeter candidate and
+interprets the bound `E2CA0` result after its native checks. With friendly-moat
+traversal active, the Fast tile field can reject a building beyond a ladder
+that the native order can use. The bound pair can then use the existing native
+ladder probe when the member has ladder permission and the live portal table
+contains a ladder. The probe checks the entry and the continuation from the
+exit to that same candidate. On a new DLL, re-audit the B70C0 pair argument
+order, association with the selected actor and building, and the isolated
+portal probe before retaining this path.
+
+A completed friendly moat before the ladder requires a separate first leg.
+The building command qualifies that leg for the exact native perimeter target.
+The Extender can expose the internal `196280` call as `UnitMoveHere`. Its frame
+must match the actor and perimeter target. The same plan can also serve the
+direct native path without a frame. At `E7C40` the proved dry entrance component
+is the portal source. The native registration in `F4630` chooses the portal.
+Only the selected record ID and serial, matching path buffer and matching
+entrance may consume the retained first leg. Re-audit that sequence and the
+continuation from the ladder to the building before porting it to a new DLL.
+
+### Patrol split of excluded members (GRP-01/GRP-04, 2026-12-12)
+
+Owner: `src/UnitCommands/Runtime/PatrolMemberSplit.cs`, `PatrolOrderTransfer.cs`, called from
+`BeginManualGroupAdmission` before `Publish`. Reference SHA-256:
+`FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`. No new hook, no code
+patch and no new native call target: tribes are created and filled only through the Extender
+wrappers `Create` (119C00), `UnassignUnit` (123EA0) and `AssignUnit` (11D370).
+
+Trigger: the player frame of the 196100 wrapper (Chore-17 consumer 10AE0, or the fast
+scheduler's own dispatch, which already calls 119C00 there) with `newOrder != 0` and patrol
+1 (loop) or -1 (first Shift waypoint). Never from 11A980 legs (`11B520(point, 0, 0, 0)`).
+119C00 must not run inside 117520 or 1261F0: both loop over the global tribe cursor
+`1809302B0`, which 119C00 and 11D1B0 reset. Chore execution (1F7E0) precedes the
+simulation step CDE60. 119C00 searches upwards from slot 1 for `+0x40 == 0`. It is not
+reservation-safe against a pending local selection slot from 11D1B0 (+0x2A, top-down lanes).
+Vanilla's own callers share this limitation.
+
+Raw tribe record = tribe manager (7CC6720) + id * 0x688. The Extender's `GameTribe*` must
+equal record + 0x2A; the split checks this for both tribes and stays inactive otherwise.
+
+Copied order fields, mirroring 11DB40 with one source tribe:
+- `+0x63A` (2), `+0x63C` (2), `+0x640` (4), `+0x644` (4), `+0x630` (4): attack follow-up;
+- `+0x5DC` (2): waypoint index; `+0x5DE` (2): waypoint count; `+0x582` (2): patrol mode;
+- `+0x634` (2): stance; `+0x42` (2): role; `+0x50` (2);
+- `+0x5B4..+0x5DB`: ten waypoints as x/y words.
+
+Not copied, as in 191250: the 51-update counter `+0x56` and the fast flag `+0x56C`.
+
+Statistics are written after the assignment, mirroring 11D510:
+- `+0x5E` = `+0x5C`.
+- With members:
+  - `+0x48/+0x4A/+0x4C` = leader unit `+0x90C`; `+0x4E` = leader unit `+0x914`.
+  - `+0x576/+0x578` = minimum of unit `+0x9A4`, starting at 100. `+0x57A` = maximum, starting at 0.
+  - `+0x586` = sum of unit `+0x92C` divided by the count.
+  - `+0x57C` (dword), `+0x580`, `+0x584`, `+0x588` = 0.
+
+Unit fields, as public offsets (raw - 0x65C):
+- `r_CurrentSpeed` 0x348, `r_CurrentHealthPercentage` 0x2D0, `r_MovementDirection` 0x2B0, `N000000AA` 0x2B8;
+- `r_UnitSelected` 0xAE (in the MP checksum) and `GameUnitManager.r_SelectedChimpsCount` at +0x24.
+
+The deselection mirrors the individual branch of 19A5D0 (SURRENDER_SELECTION.md).
+
+Member order: removal by descending unit id (a removed leader is re-elected by 11A2B0 at most
+once), then assignment by ascending unit id like 11D510 (first assignment = leader). 123EA0
+nulls unit `+0x92E` (dword with the tribe id) of a member of that tribe. 11D370 sets the
+leader only when it is 0. Neither touches the unit's route.
+
+Update check: re-audit 11DB40, 11D510, 11B150, 191250, 119C00, 11D370, 123EA0, 11A2B0,
+11A980/1178D0/188340 and 19A5D0. Check the tribe record size and the +0x2A Extender base.
+There is no pattern fallback: these are structure offsets without a second independent anchor,
+so the split stays hash-bound like the enclosing runtime.
+
+### Slotless ladders (integrated 12.12.2026, `src/UnitCommands/Ladders`)
+
+Owner: `SlotlessLadderCandidate`, `NativeLadderHooks`, `NativeLadderBridge`; APIShared owns the stock ladder placement and climb-tick entries and exposes the checked `LadderGeometry` reader; reference hash `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`, hash-bound without pattern fallback (bridge stubs replicate stack frames and live registers of the audited bodies; no second evidence exists for a changed image). Failure: Error `SLOTLESS_LADDERS_INACTIVE` with a timestamp, only this feature stays Vanilla (native ladder portals), the multiplayer admission `slotless-ladder-v5` then reports not ready.
+
+| RVA | Use |
+|---|---|
+| `0x1950B0` (6 bytes) | Placement detour (AuditedEntryDetour, Indirect); private placement via bridge into `0x1950FD` |
+| `0x19AB10` (10 bytes) | Climb tick detour; bridge continues at `0x19AB4A` |
+| `0x185691` (14 bytes) | Arrival inline hook; continuations `0x1856AE` (stock) / `0x1856B8` (private climb) |
+| `0x188355` (19 bytes) | Building-attack completion inline hook; continuations `0x188368`, `0x188384`, `0x18838A` |
+| `0xCF400` (7 bytes) | AI siege keep-access detour |
+| `0x3B450` (6 bytes) | AI siege assault detour |
+| `0x19895C`, `0x3C7B1`, `0x3C805`, `0x3C839`, `0x18569F` | Observed continuation spans (hash-pinned, NativeSiteRegistry Observe) |
+| `0x8E872`, `0x8E8EF`, `0x8F1C4` | Move cursor dispatcher query returns (PCL broker `slotless-ladder-move-cursor`) |
+| `0x8D71D`, `0x8D54E`, `0x8EC064`, `0x8EEF90` | Unit-attack cursor query return, picker arguments, picked count/IDs |
+| `0x18E859` (18 bytes) | Spearman ladder defence inline hook in the ladder search `0x18E760` (`SlotlessLadderDefense.cs`): `MOVSX R8D,[RBX+RSI+8EA]`, `MOV EDX,ECX`, `LEA RCX,[0x60AD660]`. Portal id != 0 or a non-slotless answer: re-emitted instructions and the stock call at `0x18E86B` (`0xE2C60`, only caller `0x18E760`). Slotless ladderman accepted: continue at `0x18E870` (`TEST EAX,EAX`) with EAX = 1. Live registers R14 = ladderman id, ECX = spearman component, RSI unit manager, RBX = id * 0x490. No direct edge targets the span interior (byte-wise rel8/rel32 scan of the executable section, 12.12.2026). Observe span `0x18E86B` (13 bytes, call + test + jz). Offline: `tests/LadderDefense.Tests` executes the generated stub on the copied bytes |
+| `0x11B75A` | Return of the group leader's `0xE2610` call at `0x11B755` inside `0x11B520` (PCL broker `slotless-ladder-group-move`, `SlotlessLadderGroupMove.cs`). Answer only for original result 0 and mode != 0: target PCL with path manager `+0xC0 = 0`, so `0xDF720` at `0x11B7C7` returns its sentinel 200 at `0xDF75D` without writes. Depends on: `0x11B520` reads `+0x2C` (player), leader `+0x5A`, and consumes the E2610 result only as zero/nonzero plus the DF720 argument (audited 12.12.2026) |
+
+Route graph (WEG-05, 12.12.2026): no new RVA. The landing replan relies on the audited call `0x196280(+0x744, +0x746, 0)` at `0x19B156` inside the hooked climb tick `0x19AB10` (after `0x187110` committed the exit tile as Current; [PORTAL_TABLE.md](../_inspect/CrusaderDE-Native-Baseline/sem/FBCB9319/knowledge/PORTAL_TABLE.md#state-when-the-post-climb-replan-starts-confirmed)); the Extender reports it as `UnitMoveHere`. A changed image must re-audit that the climb tick still replans to `+0x744` from the landing tile, otherwise ladder chains end at the landing tile.
+
+A changed image must re-audit, besides the RVAs above: `0x18E760`'s loop registers (R14/ECX/RSI/RBX) and that `0xE2C60` still compares only state, enabled and region A/B; that `0xD7D50` still validates global id, state 3 and the death marker `+0x8F8` (typed `r_IsKilledByProjectile`, checked by `Marshal.OffsetOf` at installation together with `r_GlobalId`, `r_AIState`, `r_MovementDirection`); that `0x11B520`'s leader query is still followed only by `0xDF720` and that `0xDF720` still returns 200 for `+0xC0 == 0`. No risk-free pattern fallback: the answers depend on register liveness and record semantics that a signature cannot prove.
+
+The machine contract, offline checks and in-game evidence are in [Testmods/SlotlessLadder/UpdateToNewDLL.md](../Testmods/SlotlessLadder/UpdateToNewDLL.md) and [AUDIT.md](../Testmods/SlotlessLadder/AUDIT.md). The hooks are published once in Pathfinding's LibraryLoaded handler (StartupPatchWindow), never during a match.
+
+#### Native ladder conversion at load (2026-12-13, `SlotlessLadderConversion.cs`)
+
+Conversion runs when starting a match or restoring a save. Editor map restore preserves existing native portals and still restores any existing slotless-ladder save data.
+
+No code RVA. Data contract, hash-bound with the slotless ladder hooks (no session exists without them): portal records through `GamePathingManagerAPI.GetPathConnectionRecords` (0x204 bytes each, zeroed like `0xDE090`) and the ladderman's own record id at typed `GameUnit +0x28E` (raw `+0x8EA`: written by `0xD8510`, cleared by `0x195110`, read by `0x18E760`). Update check: the three functions still use raw `+0x8EA` (stride 0x490), `0xDE090` still zeroes 0x204 bytes, and `0xF4540` still skips state 0. No pattern fallback: the field offset has no independent second anchor in a validated span. Evidence: `_inspect/.../PORTAL_TABLE.md` (2026-12-13).
+
+#### Editor portal reservation and capacity
+
+`SlotlessLadderBorrowedPortals.cs` uses the existing entry bridge with the real type-1 record in the editor. The reference DLL is the same as for the bridge. `0xF4630(pathManager, portalId, unitId)` first requires the macro-search portal flag (+0xC0), rejects inactive or full records, increments the count and writes one empty slot in the 50 ID/global-ID pairs. The serial is written at unit raw +0x8F0. The ordinary caller `0x196280` already assigned the record ID at raw +0x8EC and `0xDF720` already chose the direction at +0x8F4. The editor avoids modifying the macro-search scratch. At the verified entry position under the simulation monitor, it reserves those same typed fields and calls the existing `0x1988F0` bridge with the real record. The registration rolls back if entry fails. `0xF4760` owns ordinary expiry and `0x19AB10` owns native completion. Recheck these writes, direction, ID/serial checks, the 50 slot layout and expiry before updating the DLL.
+
+The running match's slotless save record uses the existing actor byte values 0 (reserved) and 1 (climbing), and adds 2 (waiting). Waiters are written in admission order. Saves without waiting actors may retain record version 1. The multiplayer admission ID distinguishes the changed simulation contract.
+
+For a normal player Move onto a wall through a private or borrowed native ladder, the existing target-component slot flood is consumed before assigning overflow. A dry admitted ascent whose exit is in that component supplies a proved path to the ladder foot. A second bounded flood checks each directed ground edge against live routing rules. A replacement foot destination uses the entry witnessed by the route graph, even if the group balances actual ascents across several ladders. If APIShared tile rules are active, the ordinary ground command can fall back to a native builder that does not honor them, so the allocator keeps upper-wall placement. Groups with exact Assassin or moat route receipts retain their normal upper allocation because an unsuitable slot can advance the shared cursor without filling it. Foot-side placements use the directed dry flood without a tile-distance filter around the ladder or the wall. Foot-side orders use the ordinary `196280` call with their own markers and leave ladder reservations untouched. Interior targets still use their full ladder routes. Friendly completed moat targets also use the existing per-member path and common mover. Their candidate placement uses audited directed wet and dry tile edges. The simulation refreshes portal access before each group or dry ladder-foot flood, independently of local cursor history. Wall placement shares the 32 native Assassin slot probes across the entire command, including repeat candidates. Once exhausted, remaining climbers retain the admitted click if the deck still has slots. The simulation agreement for these changed synchronized Move results is `slotless-ladder-v10`. Hook spans and save data are unchanged.
+
+The existing `181890` / `F03C0` recovery hooks retain the native result for ordinary unstacking. For a live ladder-capable unit on dry ground with a marker on the same dry component, the matching `F03C0` call in `181890` identifies collision recovery. Its early skip uses the same tile occupant ID comparison as `181890`, without requiring the ID in the executing-unit scratch or resolving an occupying actor. `F03C0` floods by building-layer membership and placement flags, so a candidate can also be dry ground in a different pathing component. From a component with an eligible private or borrowed ladder ascent, an off-component or non-dry recovery destination is replaced by a free, directed-reachable ground tile in the original component. The original ground result is kept when already on that component. Only the audited `F03C0` result triple changes.
+
+### Synchronized march after partial Move admission (TRP-01, 2026-12-13)
+
+In the FBCB9319 image, the player's Move handler at `0x196100` copies input bit 7 to the tribe's free-unit-speed field at native `+0x56C`. The group mover at `0x11B520` and its common dispatch at `0x118E00` can leave individual orders in place. The movement update at `0x19B260` applies the tribe delay from native `+0x578` on synchronized movement ticks, with the unit's own delay as a lower bound. Greater delay means slower movement.
+
+The existing command Post uses the common dispatch's executed rejection, native skip and individual Move result to determine the participating members. For a group of one carrier type at its ordinary pace, the correction applies to the tribe delay and keeps its native movement animation and running bonus. This behavior reuses the existing hash-bound movement and command hooks.
+
+The simulation runs tribe maintenance `0x117520` after the unit update. When the live tribe ID and native map tick have the same low five bits, its `0x11A700` branch resets native tribe `+0x578` to the leader's base delay and raises it to the maximum delay among valid living members, including members whose Move was rejected. Selection and tribe-role checks occur after this call. This is separate from the initialization of a fresh selection by `0x191250` → `0x11D510`, which also writes the paired `+0x576` statistic.
+
+For partially admitted orders, the flat, group-eligible branch in `0x19B260` is intercepted at `0x19B4DD` for exactly 20 bytes (CMP free-unit-speed flag, JNE to `0x19B506`, MOVZX tribe delay). The per-unit row is keyed by the native current unit slot and checks the unit global ID at `+0x6F0` and tribe global ID at `+0x93C`. A matching unit gets the greater of its native base delay and its accepted-order delay. It follows the original synchronized path from `0x19B506` with marker `+0xA64` set. A missing row replays the original three instructions. This handles the fresh selection's minimum delay and tick maintenance's maximum without changing either shared field. Elevation changes enter `0x19B506` by another branch, and the early special-state jump to `0x19B4FF` lands beyond the new span. The troop-state dispatcher reads the same per-unit row for walking or running cadence.
+
+The live span is checked on the audited hash before publication. Accepted Move callbacks publish the recipients, and vetoed Move callbacks leave prior records in place. Save format v4 and resync schema 5 carry individual recipients and pace. Older records preserve compatible ordinary cadence. Legacy partial records restore native cadence without a per-unit delay because their recipient identity was never written. Recheck all branches into the span, the manager-relative unit identity, current unit slot, and original replay when changing the native DLL.
+
+A fully admitted march with mixed effective delays from an APIShared unit variant also records each recipient's pace. This keeps the effective pace when `0x11A700` refreshes the group delay from the carriers' base delays.
+
+The synchronized selection Chore 16 enters `0x191250` with unit manager, player, and reserved tribe. The audited 10-byte prologue saves RBX and RBP. The native `0x11B150` source-record copy sets manager `+0x736B14` to 1 and stores the source in slot 0. Vanilla removes the old memberships, creates the reserved tribe, assigns the selected units and copies the surviving order in `0x11DB40`. It omits the native free-speed word at raw tribe `+0x56C`. The selection boundary preserves that word for a live march and rebinds accepted per-unit pace to the new generation when the native source was retained. It uses neither the local selection pointer nor local input as multiplayer authority.
+
+### Mounted stockpile movement: probe endpoint exception (TRP-02, 2026-12-12, `src/TroopMovement/MountedStockpileMovementPatch.cs`)
+
+Reference hash `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`. Hash-bound
+like the other three hooks of this feature (constructor requires the audited layout); no
+pattern fallback, because the register contract (R15/RBX/RBP/RSI/R12/RCX/EAX) and the table
+addresses below are only proven for this image.
+
+| Item | RVA | Contract |
+| --- | --- | --- |
+| Probe register setup and gate | `0x18E206..0x18E30E` | Exact bytes (`ProbeEndpointWallGatePattern`); resolution must return the reference RVA, otherwise fail-closed. |
+| Context hook span | `0x18E2FE`, 16 bytes | `45 85 E4 75 0B A9 00 01 00 10 0F 85 5A 01 00 00`; `DisplacedByteCount` must be 16 after commit. |
+| Inner JNE rel8 | `0x18E301` -> `0x18E30E` | Targets the span end (not interior); relocated by RedBird/Iced, executed offline in `tests/Movement.Tests` (`MountedStockpileProbeGateTests`). |
+| Rejection JNE rel32 | `0x18E308` -> `0x18E468` | Return -1. |
+| DCD60 rule R anchor | `0xDCDC0`, 71 bytes | Building layer `0x4B6AA50` (word), type word `0x64CCCDE + ID * 0x32C`, whitelist `0x2E68D0 + type * 4`. |
+
+Callback: only when the logical switch is on, R12D == 0, EAX has `0x2` and `0x10000100`, RCX is
+the tile of RBP/RSI with the same live flags, the target is available, rule R allows the tile,
+and R15 is a live Knight/Arab Horseman/Camel Lancer/Heavy Camel whose GameUnit is RBX + 0x65C:
+RAX = 0 (EAX is dead after the displaced JNE). Failure keeps Vanilla (error logged once).
+Published through `NativePatchGuard.Commit` with the other hooks (foreign-overlap check, later
+re-check). Update checks: re-audit `0x18E1E0` registers and branch targets, the span bytes,
+EAX liveness after `0x18E308`, `DCD60` predicate and the RedBird replay test.
+
+### Diagonal siege-tower docking (2026-12-19, `src/UnitCommands/Siege/`)
+
+Option `EnableDiagonalSiegeTowerDocking` (host, default off). Hash-bound to FBCB9319: on another hash
+the feature stays Vanilla (logged as error). Real multiplayer needs SimulationAgreement
+`diagonal-siege-tower-docking` on every peer; docking also needs the deck to be installed.
+
+- `0x181E30` dock spot check (`int(unitManager, unitId, wallTile)`): Indirect detour, displaces
+  `48 89 5C 24 08 55` (6 bytes, full prologue checked: `48895C2408 55 56 57 4154 4155 4156 4157
+  4883EC40`); no branch into `0x181E31..0x181E35`. Calls the original first; only on 0 tests the
+  four diagonal candidates with Vanilla's rules (footprint tables `0x336950/998/9E0/A28`, mask
+  `0x4A5014B1`, building type `0x43` exception, active byte `0x3A11EA4`, reachability `0xE2610`
+  with regions `0x50EC690`, distance `0x79C0`). Globals: row table `0x402FF2C`, tile row
+  `0x3AAE2A4`, unit rows `+0x6EE/+0x72C` (stride `0x490`), building type `0x64CCCDE + id*0x32C`.
+  APIShared's neighbouring hook `0x181E00/19` ends before the `CC` padding.
+- Deck placement: SE `OnBuildStructure` Post for `MAPPER_SIEGE_TOWER_BASE` (`0x6D580`, building at
+  dock-1). Writes TileManager `0x405EDB0` layers `+0x898400` (`0x10000000`), `+0xB0BCA0`,
+  `+0xD7E5A0`, `+0xBA86E0`, `+0xA20D40` = 2, then calls `0xD90D0` and `0x5B020` per deck tile
+  (prologues checked). Wall target of the tower: unit `+0xA40/+0xA42`.
+- Deck edges: APIShared owns `0xD90D0`; Pathfinding registers
+  `TileRefreshBroker.TryRegisterEdgeAdjustment` (needs the APIShared version with that API) and
+  corrects after the existing `0xDAA50` detour. Direction bytes `module+0x51890D0`, bit `1<<dir`.
+- `0x62F60` tower footprint removal (single caller `0x6219D` in `0x61FC0`, type `0x45` only):
+  Indirect detour, displaces `48 89 5C 24 08 48 89 6C 24 10` (10 bytes). Collects deck tiles by
+  building id before the original and repeats the per-tile clears of `0x62F60/0x628F0` (incl.
+  unit chain `+0xBF6C00`, `+0x8FA`, `+0x6C0`, `+0xA5A`) afterwards.
+
+Update checks: re-audit `0x181E30` (candidates, tables, masks, distance) and its six callers,
+`0x6D580` placement offset, `0x76D40`/`0x725E0` footprint writes, `0xD86F0` dock edges, the
+`0x61FC0 -> 0x62F60 -> 0x628F0` removal chain, the deploy frame table `0x32E970`, and the
+layouts above. Facts: baseline `knowledge/CRENELATED_WALLS.md`, section on siege-tower docking.
+- AI targets: APIShared `AiGlobalTaskEvents.TryRegisterAdjustment` (APIShared 0.100.3) after `0x10DF60` appends
+  rows to the per-attacker siege table (`0x2EBAA00/0x2EBA9FC/0x2EBAA08 + p*0x177BC`, 16-byte rows, capacity
+  1000) for diagonal wall tiles, with Vanilla's row predicates (camp region `0x2E97D10`, distance raster
+  `0x5759230`, plan bits `0x53AD4B0`, exclusion list `0x2E93E8C/0x2E97D0C`, owner/height layers `0x4E79D90`,
+  `0x4DDD350`, `0x4E2B870`) and calls `0xE7530` (entry `40 53 55 56 57 48 83 EC 28`) for spacing. Update checks:
+  the tower block `0x10E9CD..0x10EC3B`, consumers `0x111F20`/`0x122B40` case 0x414 and these layouts.

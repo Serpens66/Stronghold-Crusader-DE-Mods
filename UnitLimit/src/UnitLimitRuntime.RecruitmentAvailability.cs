@@ -29,7 +29,8 @@ namespace UnitLimit
         // Queried by APIShared for each still-enabled Vanilla recruit button; side-effect free.
         internal bool IsRecruitmentBlockedByLimit(RecruitmentAvailabilityContext context, eChimps unitType)
         {
-            if (!context.IsLocalPlayerHuman || context.LocalPlayerId <= 0)
+            if (!context.IsLocalPlayerHuman || context.LocalPlayerId <= 0 ||
+                APIShared.VariantOrders.Current(context.LocalPlayerId)?.IsBuilding == false)
                 return false;
 
             if (!activeUnitLimits.TryGetValue(unitType, out int limit) || limit < 0)

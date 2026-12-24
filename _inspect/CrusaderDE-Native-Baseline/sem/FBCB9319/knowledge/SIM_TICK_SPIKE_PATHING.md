@@ -221,3 +221,59 @@ Paths below are relative to the workspace root. `S` denotes
 - S:224734-224735 and 224819: captured caller coordinates and preliminary move; S:224856-224862: exact distance expressions; S:224882-224907: auxiliary/home-origin/range branches; S:224912-224915: indexed score term; S:224976-225014: strict score selection and raw distance capture; S:225066-225073: cooldown; S:225088-225091: return cap.
 - `.work/a/stress90/001/native-full-0x18C160.json` and `native-disasm-18C160.json`: full hash-bound function and all 567 decoded instructions, including the three IDIV sites and signed remainder/address construction.
 - `_inspect/CrusaderDE-Native-Baseline/FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2/exports/sections.json`: writable .data mapping; the same directory's `xrefs.jsonl`:166230 identifies the score-table read. The quoted table and prefix values were independently read from the canonical PE's raw-backed .data at RVAs `0x32199C` through `0x3219E4`.
+
+## AI rally stack fragments and order cardinality, 2026-12-13 [Vanilla facts]
+
+Static follow-up on freshly checked canonical native SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`, matching CURRENT. Evidence: [Binary Ninja controller/helper captures](../binja/target-orders-evidence.json), independently verified [canonical instructions, chained unwind descriptors and window table](../binja/ai-rally-sample-crosscheck.json). Four complete canonical function spans match Ghidra exported raw hashes. No new game or runtime test was performed.
+
+This resolves the original uncertainty about the function ownership of sampled addresses `0x3C36B` and `0x3D70B`. The siege-state behavior itself was subsequently documented in [AI_SIEGE_START.md](AI_SIEGE_START.md#state-0---1---2-3c2e0-2fef0) and [AI_MILITARY_ADMISSION.md](AI_MILITARY_ADMISSION.md#active-siege-controller-handoff-evidence); this section connects that existing evidence to the historical samples rather than repeating the whole AI audit.
+
+### Exact unwind ownership
+
+The historical report labels coincide with `RUNTIME_FUNCTION.BeginAddress` values, including chained fragments; they must not be mistaken for new function entries or the raw captured instruction pointer. Canonical PE descriptors give:
+
+| Sample fragment | Chained descriptor ranges, half open | Owning audited routine |
+|---|---|---|
+| `0x3C36B` | `[0x3C36B,0x3C9A0)` -> `[0x3C321,0x3C36B)` -> `[0x3C2E0,0x3C321)` | siege controller `0x3C2E0`, complete exported body 1753 bytes |
+| `0x3D70B` | `[0x3D70B,0x3D830)` -> `[0x3D6E0,0x3D70B)` | rally-order helper `0x3D6E0`, complete exported body 345 bytes |
+
+Both initial descriptors have `UNW_FLAG_CHAININFO`; the first chain contains an additional intermediate fragment. These fragment starts are not separate unknown AI entry points. The chain through `0x3D70B -> 0x11B520` identifies a rally-helper group move, rather than the independent home-order helper `0x3D560` or defend-me helper `0x3D020`.
+
+### State gate and reissue limits
+
+In the audited controller `0x3C2E0`, a successful siege start sets state 1 and handles it in that same pass. The state-1 branch initializes preparation, changes state to 2, selects rally information and calls `0x3D6E0` only when player field `+0x2B98` is positive; otherwise it returns the siege state to zero. A valid live defend-me request takes a separate earlier branch and returns through `0x3D020`.
+
+A controller pass already in state 2 checks readiness through `0x29A20`; it does not call `0x3D6E0` again while merely waiting. The subsequent ready transition uses other controller helpers already listed in the military audit. Thus this particular rally bundle is a state-entry operation in the inspected controller path, not an unconditional per-pass reissue. Other siege/home/defense/raid phases can issue their own recurring group moves; this mapping does not merge them into the sampled helper.
+
+### Number of group calls versus number of members
+
+`0x3D6E0` first requires the player's nonzero AIC identity. It traverses all eleven `(firstStorageSlot, slotCount)` windows in canonical table `0x2C8040..0x2C8098`: `(186,3)`, `(189,1)`, `(18,1)`, `(11,1)`, `(14,1)`, `(13,1)`, `(15,2)`, `(12,1)`, `(17,1)`, `(190,2)`, `(192,8)`. Their counts sum to **22 storage-slot occurrences**.
+
+For each nonzero tribe ID whose current global identity matches the stored snapshot, it writes tribe WORD raw `+0x634 = 1`, selects the next sequential rally coordinate pair, and calls `0x11B520(tribeManager, tribeId, x, y, 0, 0, 0)`. It has no additional already-at-target, all-members-idle or member-count test. Invalid/empty identity slots produce no call and do not consume a rally-coordinate ordinal. This is one group call per accepted storage slot, at most 22 for one helper invocation; it is not a per-member loop in `0x3D6E0` and does not prove that the window entries are mutually distinct live tribes.
+
+The native group mover then applies its own target/member admission and route-publication branches, already audited elsewhere. Group calls, admitted members and actual route searches therefore have different counts. A call may fail early or admit no members. The historical phrase "one AI group order" is too narrow to establish that exactly one tribe or a measured number of units accounted for the entire slow tick: the sampled rally-helper invocation can issue several sequential group orders.
+
+### Cadence and remaining runtime uncertainty
+
+Existing scheduling evidence remains authoritative: `0x57330` enters `0x2AE40` when the native mode is nonzero; the per-player AIC/liveness/pause gates and rotating `+0x2D07C` phase select the siege-controller pass. The previously observed roughly 200-tick per-player cadence in the siege audit is a dated observation, not a new unconditional timing result here. No seconds, periodic burst frequency or exact cost follows from these static gates.
+
+The historical samples identify where execution spent time, but this follow-up does not recover the save's exact accepted tribe/member population, number of group or route calls, each search's consumed budget, or why that wave was entered at that time. In particular it does not prove that the earlier repeated slow ticks came from repeated execution of this one state-entry helper. Those quantities and causal links remain runtime questions; no performance fix or new hook follows from the static mapping alone.
+
+## Retained run evidence re-evaluated, 2026-12-13 [Vanilla facts]
+
+The earlier blanket historical uncertainty needs narrowing. The retired archive actually retains the source log `.work/a/moat-retired/001/local/runs/ai-lag-se-1_LogOutput.log`. Its byte identity is recorded precisely in [historical-pathing-recovery.json](../binja/historical-pathing-recovery.json); the file has1878866 bytes and SHA256 `07516126500971CCBE61779E77097EABFD0211A4F28B9112A0C47105DBEE30CA`, matching the original retention manifest. The [offline reproduction script](../binja/historical_pathing_recovery.py) reads this log and historical observer source without starting the game.
+
+Deduplicating only `name=sim:EngineInterface.run`, `thread=sim`, `self` events yields24 recorded slow-run events across the whole file, not24 wholly demonstrated measurement-phase ticks. There are21 such event records between the unpause marker at line2848 and the run-end marker at4512, two before and one after. This is classification by logged marker order, not proof that every associated sample interval is wholly phase-contained. Loading, settling, pause and run are distinct phases. Overlapping frame-gap, tick-gap and GetMeritData sample windows must not be added as independent slow simulation executions.
+
+| Event / self line | Recorded interval | Relevant native self samples |
+|---|---:|---|
+|32 /3298|1751.9ms,1732 samples|D9C40:1365(78.8%); DA5EF:310(17.9%);119F90:16(0.9%)|
+|77 /3851|305.8ms,293 samples|119F90:208(71.0%); DA5EF:54(18.4%);D9C40:13(4.4%)|
+|114 /4337|1423.4ms,1408 samples|D9C40:1120(79.5%);DA5EF:230(16.3%);119F90:20(1.4%)|
+|126 /4444|965.3ms,963 samples|DA5EF:482(50.1%);DAB1D:443(46.0%);119F90:13(1.3%)|
+
+These retained observations distinguish Assassin-search-dominated, member-lookup-dominated and ground-search-dominated intervals. In particular the1.75s interval is not the71%-member-lookup interval. Exact percentages are reported sample fractions, not exact CPU durations or per-member counts. Current-image PE unwind records independently map fragment labelDA5EF toDA590 andDAB1D toDAAC0;D9C40 and119F90 are their own function starts. The evidence records the complete chains against freshly verified CURRENT hash FBCB9319. The original log does not independently record that DLL digest, so this mapping must not fabricate a stronger historical binary identity than the retained provenance supplies.
+
+The run-start/end native counter lines2847/4510 show reconstruction failures0→2 and PCL rebuilds9→80 across the whole run. Those totals cannot be attributed to one particular slow event. They also do not count Assassin expansions or accepted group members. Exact tribe identities, per-search node/budget consumption and why each new order was issued are still absent from these event records. Thus actual historical hot work is partly recoverable; a precise complete order/population explanation for every burst is not. Current release costs need a new controlled measurement rather than extrapolating these old instrumented runs.
+
+The remaining runtime questions are explicitly queued as PF-T03 in [the future test list](../../../PATHFINDING_INGAME_TESTS.md). No new measurement, game execution or mod change occurred during this offline re-evaluation.

@@ -9,14 +9,14 @@ namespace RandomEvents
 {
     [BepInDependency(ScriptExtenderGuid, "2.14.0")]
     [BepInDependency("SerpsMods_Serp", BepInDependency.DependencyFlags.SoftDependency)]
-    [BepInDependency("APIShared_Serp", "0.65.0")]
+    [BepInDependency("APIShared_Serp", "0.100.0")]
     [BepInPlugin(PluginGuid, PluginName, PluginVersion)]
     public sealed class RandomEventsPlugin : BaseUnityPlugin
     {
         private const string ScriptExtenderGuid = "000shcdese";
         public const string PluginGuid = "RandomEvents_Serp";
         public const string PluginName = "Random Events";
-        public const string PluginVersion = "1.0.62";
+        public const string PluginVersion = "1.0.66";
 
         private RandomEventsRuntime runtime;
         // Process-lived late foreign-patch check of the native detours; rooted by the mission publisher.
@@ -79,7 +79,9 @@ namespace RandomEvents
             {
                 // Load snapshot for the foreign-patch check of every native detour (AGENTS/native-hooks.md).
                 Shared.NativePatchGuard.Bind(context, Logger);
-                runtime.InitializeNative(context.ModuleHandle, context.Memory, referenceHashMatches);
+                // The detours are written in this synchronous startup run without thread suspension.
+                using (Shared.StartupPatchWindow.Open(Logger))
+                    runtime.InitializeNative(context.ModuleHandle, context.Memory, referenceHashMatches);
             }
             catch (Exception ex)
             {

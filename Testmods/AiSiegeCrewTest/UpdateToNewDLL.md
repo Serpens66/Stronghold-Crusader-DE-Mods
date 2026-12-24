@@ -49,6 +49,24 @@ For a new DLL, repeat the complete production audit and recheck all setup offset
 public interop fields, deployed engine mapper, function ABI and normal death path.
 The fixture must never bypass production guards to turn an unknown image green.
 
+## Fixes 1.31.1 siege-tent direction
+
+`siege-direction-control` and `siege-direction-fixed` use the same local Skirmish,
+fixed sides and Rat AIV. Build both tested plugins first. For these scenarios
+`Run.ps1` uses the non-active desktop and preserves the user's Fixes settings.
+`[AIBuildDistancedSiegeTents] Enabled` must already be true for the fixture to see
+Fixes at the native candidate check.
+
+The fixture starts the actual `0xEA760` search under `InSimulation` after verifying
+the native hash, live Fixes jump at `0xEA9F7` and pathing context at `0x60AD660`.
+It supplies a bounded search from a specified point with the optional native
+metric filter disabled. A real catapult tent is created with the public automation
+building operation. The candidate must remain acceptable with no target and with
+the attacking player as target. For a valid enemy the uncorrected search still
+returns the near forward site, while the corrected search must reject it.
+The fixture verifies the selected tile. Autonomous deployment and engineer
+movement are outside this fixture's scope.
+
 ## DEVDIAG save and binding observation
 
 `build.bat -SdkRoot <verified SDK> /devdiag /nopause` compiles the diagnostic

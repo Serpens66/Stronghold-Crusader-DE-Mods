@@ -79,9 +79,9 @@ namespace Pathfinding.Engine
             internal SoldierTribe Tribe;
         }
         // Ordered by unit id: returns happen in the same order on every peer.
-        private readonly SortedDictionary<int, FireEscapeEntry> fireEscapes = new SortedDictionary<int, FireEscapeEntry>();
+        private SortedDictionary<int, FireEscapeEntry> fireEscapes = new SortedDictionary<int, FireEscapeEntry>();
         // Unit id -> first tick of the next attempt after a failed escape (combat AI may overwrite routes).
-        private readonly Dictionary<int, int> fireEscapeRetry = new Dictionary<int, int>();
+        private Dictionary<int, int> fireEscapeRetry = new Dictionary<int, int>();
         private readonly List<int> fireEscapeDone = new List<int>();
         private readonly int[] escapeCost = new int[EscapeWindow * EscapeWindow], escapeGeneration = new int[EscapeWindow * EscapeWindow];
         private readonly long[] escapeHeap = new long[EscapeWindow * EscapeWindow * 8];

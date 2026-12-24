@@ -1,0 +1,14 @@
+{
+  "suite": "StartupPerformanceDiagnostic",
+  "kind": "tool",
+  "tests": [
+    {
+      "id": "StartupPerformanceDiagnostic",
+      "role": "tool",
+      "entry": [
+        "."
+      ],
+      "manual": "Specialist tool or fixture, no automatic verdict"
+    }
+  ]
+}

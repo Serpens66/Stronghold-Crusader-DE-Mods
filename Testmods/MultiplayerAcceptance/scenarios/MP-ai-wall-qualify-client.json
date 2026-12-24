@@ -1,0 +1,19 @@
+{
+  "enabled": true,
+  "series": "MP-ai-wall-qualify-client",
+  "role": "client",
+  "relay": [
+    { "from": "host", "step": "leave", "checkpoint": "host-left-wall-qualification" }
+  ],
+  "steps": [
+    { "id": "menu", "do": "WaitMainMenu", "timeoutMs": 180000, "stopOnFail": true, "allowErrors": true },
+    { "id": "lobby", "do": "Mp.Follow", "args": ["lobby"], "timeoutMs": 300000, "stopOnFail": true },
+    { "id": "arm", "do": "AiWallQualify.Arm", "timeoutMs": 300000, "stopOnFail": true },
+    { "id": "ready", "do": "Mp.Ready", "timeoutMs": 180000, "stopOnFail": true, "allowErrors": true },
+    { "id": "play", "do": "Mp.Follow", "args": ["mission"], "timeoutMs": 240000, "stopOnFail": true },
+    { "id": "real-mp", "do": "Mp.ExpectRealMultiplayer", "stopOnFail": true },
+    { "id": "observe", "do": "AiWallQualify.Observe", "timeoutMs": 260000, "stopOnFail": true },
+    { "id": "host-left", "do": "Paired.WaitCheckpoint", "args": ["host-left-wall-qualification"], "timeoutMs": 90000, "stopOnFail": true },
+    { "id": "leave", "do": "QuitToMenu", "timeoutMs": 50000, "stopOnFail": true }
+  ]
+}

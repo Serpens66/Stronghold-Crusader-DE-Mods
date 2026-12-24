@@ -46,6 +46,35 @@ if ([IO.File]::Exists($patcher) -or [IO.File]::Exists((Join-Path $plugin 'new-on
 }
 
 $plugins = Join-Path $install 'plugins'
+$desktopSettings = Join-Path $install 'settings.cfg'
+foreach ($edgeSetting in @('PushMapScrolling:True', 'pushmapscrolling:False', '')) {
+    $newline = if ($edgeSetting) { "`r`n" } else { "`n" }
+    $lines = @('||SETTINGS||', 'Name:Test player')
+    if ($edgeSetting) { $lines += $edgeSetting }
+    $lines += @('MasterVolume:80', 'SFXVolume:80', 'SpeechVolume:80', 'UnitSpeechVolume:80', 'MusicVolume:80', '||SETTINGS||', 'Key:Unchanged', '')
+    $original = $lines -join $newline
+    [IO.File]::WriteAllText($desktopSettings, $original, [Text.Encoding]::UTF8)
+    $desktopSnapshot = Save-InGameTestState $desktopSettings (Join-Path $backup 'desktop-settings.cfg')
+    try {
+        $prepared = Get-InGameTestDesktopSettings ([IO.File]::ReadAllText($desktopSettings, [Text.Encoding]::UTF8))
+        $expected = @('||SETTINGS||', 'Name:Test player', 'PushMapScrolling:False', 'MasterVolume:0',
+            'SFXVolume:0', 'SpeechVolume:0', 'UnitSpeechVolume:0', 'MusicVolume:0', '||SETTINGS||', 'Key:Unchanged', '') -join $newline
+        if ($prepared -cne $expected) { throw 'Unexpected hidden desktop settings.' }
+        [IO.File]::WriteAllText($desktopSettings, $prepared, [Text.UTF8Encoding]::new($false))
+        if ($edgeSetting -ceq 'PushMapScrolling:True') { throw 'Simulated test failure after settings were written.' }
+    }
+    catch {
+        if ($_.Exception.Message -cne 'Simulated test failure after settings were written.') { throw }
+    }
+    finally { Restore-InGameTestState $desktopSnapshot }
+    $bytes = [IO.File]::ReadAllBytes($desktopSettings)
+    $originalBytes = [Text.Encoding]::UTF8.GetPreamble() + [Text.Encoding]::UTF8.GetBytes($original)
+    if (-not [Linq.Enumerable]::SequenceEqual([byte[]]$bytes, [byte[]]$originalBytes)) {
+        throw 'Hidden desktop settings were not restored byte-exactly.'
+    }
+    [IO.File]::Delete($desktopSnapshot.Backup)
+}
+
 $layout = Join-Path $root 'layout'
 $oldPlugin = Join-Path $plugins 'original'
 $layoutExtender = Join-Path $layout '000shcdese'
@@ -117,7 +146,21 @@ if (!$rejected -or ![IO.File]::Exists($testSave) -or
     throw 'An unexpected save change did not retain the evidence and recovery copy.'
 }
 [IO.File]::WriteAllText($personalSave, 'personal')
+$production = @("ProductionAcceptance-$run-12345678.sav", "ProductionAcceptance-$run-deadbeef.sav")
+foreach ($file in $production) { [IO.File]::WriteAllText((Join-Path $saves $file), $file) }
+$foreign = Join-Path $saves ("ProductionAcceptance-" + [guid]::NewGuid().ToString('N') + "-12345678.sav")
+[IO.File]::WriteAllText($foreign, 'different run')
+$rejected = $false
+try { Complete-InGameTestSaves $saveSnapshot $run $root }
+catch { if ($_.Exception.Message -notlike 'Unexpected save inventory*') { throw }; $rejected = $true }
+if (!$rejected -or ![IO.File]::Exists($foreign) -or ![IO.File]::Exists($testSave)) { throw 'Foreign run isolation failed.' }
+[IO.File]::Delete($foreign)
 Complete-InGameTestSaves $saveSnapshot $run $root
+foreach ($file in $production) {
+    if ([IO.File]::Exists((Join-Path $saves $file)) -or [IO.File]::ReadAllText((Join-Path $root $file)) -cne $file) {
+        throw 'Production save was not archived and removed.'
+    }
+}
 if ([IO.File]::Exists($testSave) -or [IO.File]::ReadAllText((Join-Path $root $testSaveName)) -cne 'test result') {
     throw 'The named test save was not archived and removed.'
 }

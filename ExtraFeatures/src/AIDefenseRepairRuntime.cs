@@ -61,19 +61,19 @@ namespace ExtraFeatures
         private readonly List<IDisposable> subscriptions = new List<IDisposable>();
         // This records only whether a frame has produced a defense before. It is not a timer;
         // rejected retries cannot postpone a later Vanilla call.
-        private readonly Dictionary<BuildStepKey, BuildStepHistory> buildStepHistory =
+        private Dictionary<BuildStepKey, BuildStepHistory> buildStepHistory =
             new Dictionary<BuildStepKey, BuildStepHistory>();
-        private readonly Dictionary<DefenseTargetKey, RebuildDelayState> rebuildDelays =
+        private Dictionary<DefenseTargetKey, RebuildDelayState> rebuildDelays =
             new Dictionary<DefenseTargetKey, RebuildDelayState>();
-        private readonly Dictionary<DefenseTargetKey, int> destroyedDefenseTicks =
+        private Dictionary<DefenseTargetKey, int> destroyedDefenseTicks =
             new Dictionary<DefenseTargetKey, int>();
-        private readonly Dictionary<DefenseTargetKey, LiveDefenseIdentity> liveDefenseTargets =
+        private Dictionary<DefenseTargetKey, LiveDefenseIdentity> liveDefenseTargets =
             new Dictionary<DefenseTargetKey, LiveDefenseIdentity>();
-        private readonly Dictionary<DefenseTargetKey, LiveDefenseIdentity> damagedDefenseWatches =
+        private Dictionary<DefenseTargetKey, LiveDefenseIdentity> damagedDefenseWatches =
             new Dictionary<DefenseTargetKey, LiveDefenseIdentity>();
-        private readonly Queue<DefenseTargetKey> damageWatchQueue = new Queue<DefenseTargetKey>();
-        private readonly HashSet<DefenseTargetKey> queuedDamageWatchTargets = new HashSet<DefenseTargetKey>();
-        private readonly HashSet<DefenseTargetKey> observedDefenseTargets =
+        private Queue<DefenseTargetKey> damageWatchQueue = new Queue<DefenseTargetKey>();
+        private HashSet<DefenseTargetKey> queuedDamageWatchTargets = new HashSet<DefenseTargetKey>();
+        private HashSet<DefenseTargetKey> observedDefenseTargets =
             new HashSet<DefenseTargetKey>();
         private readonly HashSet<string> callbackFailuresLogged = new HashSet<string>(StringComparer.Ordinal);
         private HookTransaction transaction;
@@ -129,6 +129,7 @@ namespace ExtraFeatures
 
             // Before any subscription: a failure here must not leave duplicate subscriptions on retry.
             RegisterSaveData();
+            RegisterDefenseResync();
             subscriptions.Add(AIR3EventHooks.OnAIBuildWall.Observable.Subscribe(OnAIBuildWall));
             subscriptions.Add(BuildingR3EventHooks.OnBuildingSpawn.Observable.Subscribe(OnBuildingSpawn));
             subscriptions.Add(BuildingR3EventHooks.OnBuildingTileTakeDamage.Observable.Subscribe(OnDefenseDamage));
@@ -358,7 +359,7 @@ namespace ExtraFeatures
                     }
 
                     observedDefenseTargets.Add(target);
-                    liveDefenseTargets[target] = new LiveDefenseIdentity(spanIndex + 1, building.r_GlobalId);
+                    liveDefenseTargets[target] = new LiveDefenseIdentity(spanIndex + 1, building.r_GlobalId, target, target.X, target.Y);
                     count++;
                 }
                 if (Shared.DebugLogHelper.DiagnosticsEnabled)
@@ -372,6 +373,7 @@ namespace ExtraFeatures
 
         private void ResetMap()
         {
+            defenseRepairing = false;
             mapActive = false;
             mapPrepared = false;
             gameModeKnown = false;
@@ -421,7 +423,7 @@ namespace ExtraFeatures
 
         private void OnGameTick(int tick)
         {
-            if (!mapActive || damageWatchQueue.Count == 0 ||
+            if (!mapActive || !DefenseHistoryAvailable || damageWatchQueue.Count == 0 ||
                 !Shared.GameplayModActivationGate.IsEnabled(settings.EnableMod) ||
                 settings.AITowerGateRebuildDelaySeconds <= 0)
                 return;
@@ -462,9 +464,12 @@ namespace ExtraFeatures
                 damageWatchQueue.Enqueue(target);
         }
 
-        private bool IsLiveDefense(DefenseTargetKey target, LiveDefenseIdentity identity)
+        private bool IsLiveDefense(DefenseTargetKey target, LiveDefenseIdentity identity) =>
+            TryGetLiveDefense(target, identity, out _);
+
+        private bool TryGetLiveDefense(DefenseTargetKey target, LiveDefenseIdentity identity, out GameBuilding* building)
         {
-            return global::APIShared.BuildingAccess.TryGetById(identity.BuildingId, out GameBuilding* building, out _) &&
+            return global::APIShared.BuildingAccess.TryGetById(identity.BuildingId, out building, out _) &&
                 building->r_GlobalId == identity.GlobalId &&
                 building->r_PlayerIdOwner == target.PlayerId &&
                 (building->r_AliveState == AliveState.IsAlive ||
@@ -507,7 +512,7 @@ namespace ExtraFeatures
 
         private IAivBuildStepInvocation TryBeginBuildStep(AivBuildStepContext invocation)
         {
-            if (!nativeInitialized || !IsConfigured || !mapActive)
+            if (!nativeInitialized || !IsConfigured || !mapActive || !DefenseHistoryAvailable)
                 return null;
 
             int playerId = invocation.PlayerId;
@@ -702,7 +707,7 @@ namespace ExtraFeatures
 
         private void OnBuildingSpawn(BuildingSpawnEventArgs args)
         {
-            if (!IsConfigured || args.Phase != EventHookPhase.Post ||
+            if (!DefenseHistoryAvailable || !IsConfigured || args.Phase != EventHookPhase.Post ||
                 args.ReturnValue <= 0 || args.ReturnValue > int.MaxValue ||
                 !IsTrackedDefenseType(args.Building))
                 return;
@@ -737,7 +742,8 @@ namespace ExtraFeatures
                             else
                                 Shared.DebugLogHelper.LogDebugLimited(log, "ExtraFeatures/AIDefenseRepairRuntime/OnBuildingSpawn-2", message);
                         }
-                        liveDefenseTargets[target] = new LiveDefenseIdentity(buildingId, building->r_GlobalId);
+                        liveDefenseTargets[target] = new LiveDefenseIdentity(buildingId, building->r_GlobalId,
+                            target, building->r_TilePositionXBegin, building->r_TilePositionYBegin);
                         damagedDefenseWatches.Remove(target);
                         destroyedDefenseTicks.Remove(target);
                         rebuildDelays.Remove(target);
@@ -761,7 +767,7 @@ namespace ExtraFeatures
             {
                 pendingDefenseDamage = default;
                 hasPendingDefenseDamage = false;
-                if (!IsConfigured || !mapActive ||
+                if (!DefenseHistoryAvailable || !IsConfigured || !mapActive ||
                     settings.AITowerGateRebuildDelaySeconds <= 0 || args.Damage <= 0)
                     return;
 
@@ -787,13 +793,10 @@ namespace ExtraFeatures
                         return;
                     }
 
-                    pendingDefenseDamage = new DefenseDamageObservation(
-                        buildingId,
-                        building->r_GlobalId,
-                        args.TileId,
-                        target);
+                    var identity = new LiveDefenseIdentity(buildingId, building->r_GlobalId, target, target.X, target.Y);
+                    pendingDefenseDamage = new DefenseDamageObservation(identity, args.TileId, target);
                     observedDefenseTargets.Add(target);
-                    liveDefenseTargets[target] = new LiveDefenseIdentity(buildingId, building->r_GlobalId);
+                    liveDefenseTargets[target] = identity;
                     hasPendingDefenseDamage = true;
                 }
                 catch (Exception ex)
@@ -812,7 +815,7 @@ namespace ExtraFeatures
 
             try
             {
-                LiveDefenseIdentity identity = new LiveDefenseIdentity(observation.BuildingId, observation.GlobalId);
+                LiveDefenseIdentity identity = observation.Identity;
                 bool stillLive = IsLiveDefense(observation.Target, identity);
                 if (stillLive)
                 {
@@ -1108,8 +1111,8 @@ namespace ExtraFeatures
         {
             internal BuildStepKey(int playerId, int frameIndex)
             { PlayerId = playerId; FrameIndex = frameIndex; }
-            private int PlayerId { get; }
-            private int FrameIndex { get; }
+            internal int PlayerId { get; }
+            internal int FrameIndex { get; }
             public bool Equals(BuildStepKey other) =>
                 PlayerId == other.PlayerId && FrameIndex == other.FrameIndex;
             public override bool Equals(object obj) => obj is BuildStepKey other && Equals(other);
@@ -1151,34 +1154,35 @@ namespace ExtraFeatures
 
         private readonly struct DefenseDamageObservation
         {
-            internal DefenseDamageObservation(
-                int buildingId,
-                uint globalId,
-                int tileId,
-                DefenseTargetKey target)
+            internal DefenseDamageObservation(LiveDefenseIdentity identity, int tileId, DefenseTargetKey target)
             {
-                BuildingId = buildingId;
-                GlobalId = globalId;
+                Identity = identity;
                 TileId = tileId;
                 Target = target;
             }
 
-            internal int BuildingId { get; }
-            internal uint GlobalId { get; }
+            internal LiveDefenseIdentity Identity { get; }
             internal int TileId { get; }
             internal DefenseTargetKey Target { get; }
         }
 
         private readonly struct LiveDefenseIdentity
         {
-            internal LiveDefenseIdentity(int buildingId, uint globalId)
+            internal LiveDefenseIdentity(int buildingId, uint globalId, DefenseTargetKey observedTarget,
+                int nativeAnchorX, int nativeAnchorY)
             {
                 BuildingId = buildingId;
                 GlobalId = globalId;
+                ObservedTarget = observedTarget;
+                NativeAnchorX = nativeAnchorX;
+                NativeAnchorY = nativeAnchorY;
             }
 
             internal int BuildingId { get; }
             internal uint GlobalId { get; }
+            internal DefenseTargetKey ObservedTarget { get; }
+            internal int NativeAnchorX { get; }
+            internal int NativeAnchorY { get; }
         }
 
     }

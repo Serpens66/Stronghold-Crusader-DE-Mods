@@ -5,14 +5,14 @@ using System.Runtime.InteropServices;
 
 namespace Pathfinding
 {
-    // C ABI of native/PathfindingAssassin.cpp (PathfindingAssassin.dll, contract 0x01000003): the bucket A* of
+    // C ABI of native/PathfindingAssassin.cpp (PathfindingAssassin.dll, contract 0x01000004): the bucket A* of
     // AssassinPathfindingRuntime.TryBuildWeightedRoute with identical results, and the group fields of
     // Assassin group moves (bfq_assassin_field_*). The DLL is loaded once by full path from the plugin folder
     // and stays loaded for the process; without it the managed search runs and group fields are unused.
     internal static unsafe class AssassinNativeSearch
     {
         internal const string Library = "PathfindingAssassin.dll";
-        internal const int Contract = 0x01000003;
+        internal const int Contract = 0x01000004;
         internal const int StatusNone = 0, StatusFound = 1, StatusOverflow = 2, StatusRejectedRoute = 3, StatusFieldFailed = 4;
         internal const int FieldRecycled = -4;
 
@@ -45,6 +45,8 @@ namespace Pathfinding
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
         internal static extern int bfq_assassin_field_route(int handle, Tables* tables, Request* request, int margin,
             int* routeNodes, int* routeCosts, int routeCapacity, Result* result);
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int bfq_assassin_cursor_reaches(Tables* tables, Request* request, int restart);
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern IntPtr LoadLibraryEx(string file, IntPtr reserved, uint flags);
         private const uint LoadWithAlteredSearchPath = 0x00000008;
 

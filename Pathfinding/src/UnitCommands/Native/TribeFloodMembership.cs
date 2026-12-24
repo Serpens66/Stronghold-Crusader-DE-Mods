@@ -25,7 +25,12 @@ namespace Pathfinding.UnitCommands
         }
 
         // tribe: the tribe record (manager + id * 0x688); units: the unit manager; stamps: 0x52C2550.
-        internal static int Check(byte* tribe, byte* units, short* stamps, int stamp)
+        internal static int Check(byte* tribe, byte* units, short* stamps, int stamp) =>
+            Check(tribe, units, stamps, stamp, null, 0, 0);
+
+        // As Check, but an unstamped member whose tile lies outside the target's path component (regions != null,
+        // tile id below tileCount) also counts as reached: the slotless-ladder group move (SlotlessLadderGroupMove).
+        internal static int Check(byte* tribe, byte* units, short* stamps, int stamp, ushort* regions, int tileCount, short targetRegion)
         {
             int count = *(short*)(tribe + 0x5C);
             if (count <= 0) return 1;
@@ -40,23 +45,26 @@ namespace Pathfinding.UnitCommands
                     for (int bit = 0; bit < 16 && member < count; bit++)
                     {
                         if ((bits >> bit & 1) == 0) continue;
-                        if (!Reached(units, stamps, word * 16 + bit, stamp)) return 0;
+                        if (!Reached(units, stamps, word * 16 + bit, stamp, regions, tileCount, targetRegion)) return 0;
                         member++;
                     }
                 }
             }
             // 0x119F90 answers unit slot 0 beyond the set bits and for other tribe kinds.
             for (; member < count; member++)
-                if (!Reached(units, stamps, 0, stamp)) return 0;
+                if (!Reached(units, stamps, 0, stamp, regions, tileCount, targetRegion)) return 0;
             return 1;
         }
 
         // 0x124740's member test: an active (+0x6E4 == 2), non-excluded (+0x8F8 == 0) member must stand on a
         // tile the flood stamped (tile id at +0x72C, signed stamp words).
-        private static bool Reached(byte* units, short* stamps, int unit, int stamp)
+        private static bool Reached(byte* units, short* stamps, int unit, int stamp, ushort* regions, int tileCount, short targetRegion)
         {
             byte* record = units + (long)unit * UnitStride;
-            return *(short*)(record + 0x6E4) != 2 || *(short*)(record + 0x8F8) != 0 || stamps[*(int*)(record + 0x72C)] == stamp;
+            if (*(short*)(record + 0x6E4) != 2 || *(short*)(record + 0x8F8) != 0) return true;
+            int tile = *(int*)(record + 0x72C);
+            return stamps[tile] == stamp ||
+                regions != null && (uint)tile < (uint)tileCount && unchecked((short)regions[tile]) != targetRegion;
         }
     }
 }

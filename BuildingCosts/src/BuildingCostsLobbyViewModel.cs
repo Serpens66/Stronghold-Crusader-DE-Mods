@@ -186,7 +186,8 @@ namespace BuildingCosts
                 }
             }
 
-            RefreshHumanCostNames();
+            InitializeHumanCostEntries();
+            OnPropertyChanged(nameof(HumanCostEntries));
             RefreshCostEntryToolTips();
         }
 
@@ -598,8 +599,8 @@ namespace BuildingCosts
             {
                 foreach (CostEntryViewModel entry in CostEntries)
                 {
-                    if (values.TryGetValue(entry.Key, out BuildingCostValues value))
-                        entry.SetCostsFromOwner(value);
+                    entry.SetCostsFromOwner(values.TryGetValue(entry.Key, out BuildingCostValues value)
+                        ? value : new BuildingCostValues(-1, -1, -1, -1, -1));
                 }
             }
             finally

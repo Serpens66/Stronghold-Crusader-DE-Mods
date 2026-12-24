@@ -40,7 +40,7 @@ namespace APIShared.Internal
 namespace APIShared
 {
     internal static class SavegameModSettings
-    {
+    { public static void ReportRestoreFailure(Exception error) => MarkRestoreFailed();
         public static void BeginLoad(string path, bool multiplayer) { }
         public static void FinishLoad() { }
         public static void ApplyBeforeLoad(bool multiplayer) { }
@@ -72,7 +72,7 @@ namespace APIShared.GameModes
     // Mode policy itself is exercised against the real snapshot in APISharedTests.
     public readonly struct GameModeSnapshot(GameModeKind kind) { public GameModeKind Kind => kind; public bool IsMissionContent => kind == GameModeKind.Campaign || kind == GameModeKind.VanillaTrail; public bool IsRealMultiplayer { get; init; } public int CampaignMapId => 0; public int EventTrailType => -1; public int CoopTrailId => 0; public GameModeSnapshot WithRestartProvenance(GameModeSnapshot source) => this; }
     public static class GameModeHelper
-    {
+    { public static Action<string> ReportModeDecision; public static void BeginModeDecisions() { }
         public static GameModeSnapshot CaptureMission(bool multiplayer, bool save, int campaign, int trail, bool editor, EngineInterface.LoadMapReturnData? data, GameModeKind intent, int? coopTrail = null) => new(intent) { IsRealMultiplayer = multiplayer };
     }
 }
@@ -90,7 +90,7 @@ namespace APIShared
     }
 }
 public static class Enums { public enum GameModes { FreeBuild } public enum SceneIDS { ActualMainGame, FrontEnd, Options } }
-public class FileHeader { public string filePath; }
+public class FileHeader { public bool missionMap, skirmishMap; public string filePath; }
 public class EngineInterface
 {
     public struct MultiplayerSetupData { }
@@ -118,20 +118,26 @@ public class EditorDirector
 }
 namespace CrusaderDE
 {
-    public class HUD_IngameMenu { public class RestartMapInfo { } public class RestartSkirmishMapInfo { } public static Action<int> ButtonBody; public void ButtonIngameMenuFunction(int function) => ButtonBody?.Invoke(function); }
-    public class HUD_ConfirmationPopup { public static Action Yes, No; public static void ShowConfirmation(string title, Action yes, Action no, bool multiplayer = false, bool masters = false) { Yes = yes; No = no; } }
+    public class HUD_IngameMenu { public class RestartMapInfo { } public class RestartSkirmishMapInfo { public bool customTestMission; public FileHeader selectedHeader; } public static Action<int> ButtonBody; public void ButtonIngameMenuFunction(int function) => ButtonBody?.Invoke(function); }
+    public class HUD_ConfirmationPopup { public static void ShowConfirmationOKMessage(string title, Action ok, string reason) => throw new NotSupportedException(); public static Action Yes, No; public static void ShowConfirmation(string title, Action yes, Action no, bool multiplayer = false, bool masters = false) { Yes = yes; No = no; } }
     public class FRONT_StandaloneMission { public static void StartMap(HUD_IngameMenu.RestartMapInfo info) { } }
     public class FRONT_Multiplayer
-    {
+    { public static bool coopGame; public bool singlePlayerCoop, trailMakerMode;
         public static Action RestartBody;
         public void StartSkirmishGame(HUD_IngameMenu.RestartSkirmishMapInfo info) { }
         public void RestartSkirmishGame(HUD_IngameMenu.RestartSkirmishMapInfo info) => RestartBody?.Invoke();
     }
     public class HUD_Tutorial { public void StartTutorial() { } }
-    public class MainViewModel { public Enums.SceneIDS CurrentScreenNo = Enums.SceneIDS.ActualMainGame; public void GoToScreen(Enums.SceneIDS target) { if (target != Enums.SceneIDS.Options) CurrentScreenNo = target; } }
+    public class MainViewModel { public static bool viewModelLoaded; public static MainViewModel Instance; public bool Show_BlackOut, Show_MP_LoadingBlack; public void InitNewScene(Enums.SceneIDS scene) => throw new NotSupportedException(); public Enums.SceneIDS CurrentScreenNo = Enums.SceneIDS.ActualMainGame; public void GoToScreen(Enums.SceneIDS target) { if (target != Enums.SceneIDS.Options) CurrentScreenNo = target; } }
 }
 public class Platform_Multiplayer
-{
+{ public class MPLobby { }
+    public class MPLobbyMember { }
+    public MPLobby activeLobby;
+    public List<MPGameMember> gameMembers;
+    public static bool MPGameActive;
+    public void LeaveLobby(bool notify = true) => throw new NotSupportedException();
+    public void exitMP() => throw new NotSupportedException();
     public static Platform_Multiplayer Instance = new(); public bool Host;
     public class MPData { } public class MPGameMember { }
     public bool IsGameMemberHost() => Host;
@@ -155,7 +161,13 @@ namespace APIShared
         public static void NotifyAttemptFinished() { }
     }
     internal static class MapRecordLoadCoordinator
-    {
+    { public static void AbortBeforeMapLoad(string error) => throw new NotSupportedException();
+        internal sealed class NativeAdmissionTicket { }
+        public static string PendingPreparationToken => null;
+        public static bool MatchesFile(NativeAdmissionTicket ticket, string path) => true;
+        public static void RejectNativeAdmission(string token, string reason) { }
+        public static bool TryGetLobbyPacketAdmission(out string token, out string a, out string b, out string c)
+        { token = a = b = c = null; return false; }
         public static bool ValidateStart(string path, bool multiplayer) => true;
         public static bool ValidateNativeAdmission(string path, bool multiplayer) => true;
         public static void Abort(string reason) { }
@@ -164,7 +176,12 @@ namespace APIShared
 }
 namespace APIShared.Economy
 {
-    internal static class WorkerProductionRuntime { public static string ValidateNativeAdmission(MissionContext context) => null; }
+    internal static class WorkerProductionRuntime
+    {
+        internal sealed class RestartAgreement { }
+        public static bool TryCaptureRestartApproval(long session, out RestartAgreement approval)
+        { approval = null; return false; }
+        public static string ValidateNativeAdmission(MissionContext context) => null; }
 }
 namespace APIShared.ModSettings
 {
@@ -192,4 +209,121 @@ namespace APIShared.Units.AiMilitary.Orders
         public static IDisposable Enter(Func<bool> isCurrentWorld) => new Scope();
         sealed class Scope : IDisposable { public void Dispose() { } }
     }
+}
+
+namespace APIShared.Maps { }
+namespace APIShared.Buildings
+{
+    internal sealed class AiBuildingAccessSelection { public static AiBuildingAccessSelection Empty => new(); }
+    internal static class AiBuildingAccessExemptions
+    {
+        public static AiBuildingAccessSelection CaptureRequested() => AiBuildingAccessSelection.Empty;
+        public static bool TryArm(long id, AiBuildingAccessSelection selection) => true;
+        public static void Retire(long id) { }
+    }
+}
+namespace APIShared.Multiplayer
+{
+    internal static class SimulationAgreement
+    {
+        internal sealed class Attempt
+        {
+            internal string PreparationToken { get; init; }
+            internal bool AiBuildingAccessEnabled => false;
+            internal Buildings.AiBuildingAccessSelection AiBuildingAccess => Buildings.AiBuildingAccessSelection.Empty;
+        }
+        internal static Attempt PrepareAttempt(long? source, string token) => new() { PreparationToken = token };
+        internal static void SendNativeAdmissionFault(Attempt attempt) { }
+        internal static void Retire(long id) { }
+        internal static string Admit(MissionContext context, Attempt attempt, out bool notify)
+        { notify = false; return null; }
+    }
+}
+
+namespace APIShared
+{
+    // Steam lobby provenance is outside this isolated lifecycle suite. Fail on accidental use.
+    internal sealed partial class MissionLifecycleService
+    {
+        private sealed class MultiplayerMapStart { }
+        private sealed class MultiplayerMapArguments { }
+        private MultiplayerMapStart completedMap;
+        private long completedMapSession;
+        internal static bool TryValidateMultiplayerRestart(EngineInterface.MultiplayerSetupData setup,
+            FileHeader map, int coop, int mission, out string reason) => throw new NotSupportedException();
+        private void StartMultiplayerMap(Platform_Multiplayer platform, EngineInterface.MultiplayerSetupData setup,
+            FileHeader map, int coop, int mission) => throw new NotSupportedException();
+        private void CheckMultiplayerMapBeforeNativeLoad(Operation op) => throw new NotSupportedException();
+        private void PublishCompletedMap(Operation op, MissionContext context)
+        {
+            if (op.ValidatedMap != null) throw new NotSupportedException();
+        }
+    }
+}
+
+public class Director
+{
+    public static Director instance;
+    public bool SimRunning;
+    public void EndMultiplayer() => throw new NotSupportedException();
+    public void GenericDelayCoroutine(Action action, float delay) => throw new NotSupportedException();
+}
+namespace Steamworks { public struct CSteamID { } }
+namespace UnityEngine { public static class Application { public static event Action quitting; } }
+namespace APIShared
+{
+    static class APISharedPlugin { public const string PluginGuid = "APIShared_Serp"; }
+    static class LobbySelectedMapHeader { public static FileHeader Read(object menu) => throw new NotSupportedException(); }
+    static class SavegameLoadCoordinator { public static void RejectNativeAdmission(string token, string reason) => throw new NotSupportedException(); }
+}
+namespace APIShared.Maps
+{
+    static class MapLoadPolicy
+    {
+        public static bool HasProvider => false;
+        public static bool CanAlias => false;
+        public const int NativeFileNameLimit = 255;
+        public static (string Rejection, string NativeFileName) Evaluate(string path) => throw new NotSupportedException();
+        public static T RunWithName<T>(string file, string alias, Func<T> body) => throw new NotSupportedException();
+    }
+}
+namespace APIShared.Savegames
+{
+    class MultiplayerSavePreparation { public static MultiplayerSavePreparation Current => null; public string OperationId => null; }
+}
+namespace APIShared.Presentation
+{
+    static class IngameMenuActions { public static bool TryExecuteVanillaOverride(object self, int function) => false; }
+    static class CoopLordRestartPresentation
+    {
+        public static byte[] ReadSaveHeader(FileHeader file) => throw new NotSupportedException();
+        public static byte[] ConsumeSavedRestart(ref FileHeader pending, byte[] restart, Func<FileHeader, byte[]> read) => throw new NotSupportedException();
+    }
+}
+namespace APIShared.ScriptExtenderFixes
+{
+    static class LobbyStartPacketRuntime
+    {
+        public static object BeginNativeStart(Platform_Multiplayer platform, long id) => null;
+        public static void EndNativeStart(object receipt, bool success) { }
+    }
+}
+namespace APIShared.Lobby { static class LobbyLaunchStatus { public static void WriteAttemptError(object log, string text, object error) { } } }
+namespace APIShared.Localization { static class UiText { public static string Get(string key) => key; } }
+namespace APIShared.Internal
+{
+    static class UnityMainThreadDispatch
+    {
+        public static bool IsMainThread => true;
+        public static bool TryEnqueue(Action action) => throw new NotSupportedException();
+    }
+}
+namespace APIShared.Economy
+{
+    static class AutoTrade
+    {
+        public static void PrepareLegacy(long id, string file) { }
+        public static void CompleteNativeLoad(long id, MissionStartKind kind, string file, bool multiplayer) { }
+    }
+    static class WeaponProductionRuntime { public static void BindWorkerObservationWorld(long id, object world) { } }
 }

@@ -1,0 +1,77 @@
+{
+  "binaryHash": "FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2",
+  "tools": {
+    "capstone": "5.0.7",
+    "pefile": "2023.2.7"
+  },
+  "method": "Read-only canonical PE byte hashes, Capstone critical branch/write checks, existing Ghidra function queries, and independent Binary Ninja supplement. No native/game execution.",
+  "coreFunctionSpans": [
+    {
+      "rva": "0xb8d50",
+      "bytes": 70,
+      "sha256": "6974783CE9E857EAA734D476D7B2A7B2C717545D8DC8BEE97AF92B15C3CCD395"
+    },
+    {
+      "rva": "0xc3130",
+      "bytes": 613,
+      "sha256": "23FFBE72E6A38AFF20CD0DAC31E6636867F067C42B818D2F3566F6C713D8332E"
+    },
+    {
+      "rva": "0xc2e30",
+      "bytes": 753,
+      "sha256": "A08F1ED7F87FC5ACB31C92AAD4280F0ECB435C6FE464E5DA3B0B4BA290ECBC6B"
+    },
+    {
+      "rva": "0xc2c30",
+      "bytes": 508,
+      "sha256": "F603A97896784F15E0937B578F313B470C55C260F963B6C52ADB775A9F38B788"
+    },
+    {
+      "rva": "0xc5f70",
+      "bytes": 286,
+      "sha256": "FA7ACA47D2A1EC66BD4D64AACE331DFC9ACD69ACE3010E0074C2F905CD24E79F"
+    }
+  ],
+  "readerContexts": [
+    {
+      "rva": "0xa36d0",
+      "bytes": 307,
+      "sha256": "055D5CC0918D63EC725260B62DA08997A2BC3878A3EB133C5EE94270A2EA935D"
+    },
+    {
+      "rva": "0xa3810",
+      "bytes": 307,
+      "sha256": "7E774A3D4E0787E89F9C8D1528AE61CE4EC1F0E8DDB6636F73E557DC666B2B64"
+    },
+    {
+      "rva": "0xc8840",
+      "bytes": 585,
+      "sha256": "F306E7BCE38534C919685A9D1FDD2F8E7826D63C1200DE87CD77733CEC08AA4F"
+    },
+    {
+      "rva": "0xc8110",
+      "bytes": 614,
+      "sha256": "0944EB66734586F889E557CC4820C8DCC5847B18DE641608C0AA0AD728B6CFEB"
+    },
+    {
+      "rva": "0xc5510",
+      "bytes": 622,
+      "sha256": "05D1E68FE72898321B5B4C146914E7B7899EE73EACDEAF03C9E9D045A9A6D971"
+    },
+    {
+      "rva": "0xc5110",
+      "bytes": 404,
+      "sha256": "5B3112191FFFA540F128252A47E1E941EC65E3E2F64CEE566A8F07A321693312"
+    }
+  ],
+  "evidence": [
+    "farm-events-evidence.json",
+    "farm-events-supplement.json"
+  ],
+  "limits": [
+    "Initial B8D50 lookup failure superseded by complete supplement.",
+    "Spans pin bytes, not a claim that every unrelated behavior in a reader was audited.",
+    "No seconds/recovery/yield, runtime/MP acceptance, or malformed-record safety claim.",
+    "Arithmetic is signed32 product and truncation; mathematical floor only for nonnegative nonoverflowing inputs."
+  ]
+}

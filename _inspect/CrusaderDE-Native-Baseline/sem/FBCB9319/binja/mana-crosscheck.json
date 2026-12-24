@@ -1,0 +1,391 @@
+{
+  "binaryHash": "FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2",
+  "tools": {
+    "capstone": "5.0.7",
+    "pefile": "2023.2.7"
+  },
+  "method": "Read-only canonical PE hashes and critical decoded instruction slices; existing Ghidra query closure and actual Binary Ninja mana-evidence.json. No native/game execution.",
+  "coreFunctionSpans": [
+    {
+      "rva": "0xcdb20",
+      "bytes": 820,
+      "sha256": "93B3505CB970D1D8039F76F2A1C52AA610EC3A811C4C870BC1BD2F2647E4FD8A"
+    },
+    {
+      "rva": "0xcd630",
+      "bytes": 512,
+      "sha256": "B6E82935D7201F4E4CD720E17EA2AA80069B1371FFBDC183E55DF3FB3C9B516B"
+    },
+    {
+      "rva": "0x105510",
+      "bytes": 326,
+      "sha256": "003599E68B7384B75515EAE73EA17EBA7D8B58BD34A748EADDE447FE28E5D88D"
+    }
+  ],
+  "criticalSlices": [
+    {
+      "rva": "0xcdb54",
+      "bytes": 7,
+      "sha256": "13B649998218D808FF3FB65A7FEA4EF9202904247FA18BEDF7AD152939BA7AEE",
+      "instructions": [
+        {
+          "rva": "0xcdb54",
+          "bytes": "4c8d8180441300",
+          "instruction": "lea r8, [rcx + 0x134480]"
+        }
+      ]
+    },
+    {
+      "rva": "0xcdd62",
+      "bytes": 146,
+      "sha256": "8D6C744447ABE3D68789FD179B749185AE76BC3CA640E65EBF334BD4E5735FE4",
+      "instructions": [
+        {
+          "rva": "0xcdd62",
+          "bytes": "833dbf81590301",
+          "instruction": "cmp dword ptr [rip + 0x35981bf], 1"
+        },
+        {
+          "rva": "0xcdd69",
+          "bytes": "0f8485000000",
+          "instruction": "je 0x1800cddf4"
+        },
+        {
+          "rva": "0xcdd6f",
+          "bytes": "44382566457a03",
+          "instruction": "cmp byte ptr [rip + 0x37a4566], r12b"
+        },
+        {
+          "rva": "0xcdd76",
+          "bytes": "740f",
+          "instruction": "je 0x1800cdd87"
+        },
+        {
+          "rva": "0xcdd78",
+          "bytes": "8b05126e4a08",
+          "instruction": "mov eax, dword ptr [rip + 0x84a6e12]"
+        },
+        {
+          "rva": "0xcdd7e",
+          "bytes": "83f863",
+          "instruction": "cmp eax, 0x63"
+        },
+        {
+          "rva": "0xcdd81",
+          "bytes": "7404",
+          "instruction": "je 0x1800cdd87"
+        },
+        {
+          "rva": "0xcdd83",
+          "bytes": "85c0",
+          "instruction": "test eax, eax"
+        },
+        {
+          "rva": "0xcdd85",
+          "bytes": "7545",
+          "instruction": "jne 0x1800cddcc"
+        },
+        {
+          "rva": "0xcdd87",
+          "bytes": "458b8850390000",
+          "instruction": "mov r9d, dword ptr [r8 + 0x3950]"
+        },
+        {
+          "rva": "0xcdd8e",
+          "bytes": "4181f9581b0000",
+          "instruction": "cmp r9d, 0x1b58"
+        },
+        {
+          "rva": "0xcdd95",
+          "bytes": "7d35",
+          "instruction": "jge 0x1800cddcc"
+        },
+        {
+          "rva": "0xcdd97",
+          "bytes": "813d93b05903b80b0000",
+          "instruction": "cmp dword ptr [rip + 0x359b093], 0xbb8"
+        },
+        {
+          "rva": "0xcdda1",
+          "bytes": "7f1e",
+          "instruction": "jg 0x1800cddc1"
+        },
+        {
+          "rva": "0xcdda3",
+          "bytes": "8b0daf815903",
+          "instruction": "mov ecx, dword ptr [rip + 0x35981af]"
+        },
+        {
+          "rva": "0xcdda9",
+          "bytes": "b856555555",
+          "instruction": "mov eax, 0x55555556"
+        },
+        {
+          "rva": "0xcddae",
+          "bytes": "f7e9",
+          "instruction": "imul ecx"
+        },
+        {
+          "rva": "0xcddb0",
+          "bytes": "8bc2",
+          "instruction": "mov eax, edx"
+        },
+        {
+          "rva": "0xcddb2",
+          "bytes": "c1e81f",
+          "instruction": "shr eax, 0x1f"
+        },
+        {
+          "rva": "0xcddb5",
+          "bytes": "03d0",
+          "instruction": "add edx, eax"
+        },
+        {
+          "rva": "0xcddb7",
+          "bytes": "8d0452",
+          "instruction": "lea eax, [rdx + rdx*2]"
+        },
+        {
+          "rva": "0xcddba",
+          "bytes": "2bc8",
+          "instruction": "sub ecx, eax"
+        },
+        {
+          "rva": "0xcddbc",
+          "bytes": "83f902",
+          "instruction": "cmp ecx, 2"
+        },
+        {
+          "rva": "0xcddbf",
+          "bytes": "750b",
+          "instruction": "jne 0x1800cddcc"
+        },
+        {
+          "rva": "0xcddc1",
+          "bytes": "418d4101",
+          "instruction": "lea eax, [r9 + 1]"
+        },
+        {
+          "rva": "0xcddc5",
+          "bytes": "41898050390000",
+          "instruction": "mov dword ptr [r8 + 0x3950], eax"
+        },
+        {
+          "rva": "0xcddcc",
+          "bytes": "418b8854390000",
+          "instruction": "mov ecx, dword ptr [r8 + 0x3954]"
+        },
+        {
+          "rva": "0xcddd3",
+          "bytes": "85c9",
+          "instruction": "test ecx, ecx"
+        },
+        {
+          "rva": "0xcddd5",
+          "bytes": "7e1d",
+          "instruction": "jle 0x1800cddf4"
+        },
+        {
+          "rva": "0xcddd7",
+          "bytes": "83f90a",
+          "instruction": "cmp ecx, 0xa"
+        },
+        {
+          "rva": "0xcddda",
+          "bytes": "8bc1",
+          "instruction": "mov eax, ecx"
+        },
+        {
+          "rva": "0xcdddc",
+          "bytes": "ba0a000000",
+          "instruction": "mov edx, 0xa"
+        },
+        {
+          "rva": "0xcdde1",
+          "bytes": "0f4fc2",
+          "instruction": "cmovg eax, edx"
+        },
+        {
+          "rva": "0xcdde4",
+          "bytes": "2bc8",
+          "instruction": "sub ecx, eax"
+        },
+        {
+          "rva": "0xcdde6",
+          "bytes": "41898854390000",
+          "instruction": "mov dword ptr [r8 + 0x3954], ecx"
+        },
+        {
+          "rva": "0xcdded",
+          "bytes": "41018088040000",
+          "instruction": "add dword ptr [r8 + 0x488], eax"
+        }
+      ]
+    },
+    {
+      "rva": "0xcde14",
+      "bytes": 16,
+      "sha256": "9318930E1FCB1E8B9F4BB0D93F0D609E7E978C8D288F042A77C0A1C3877E71C1",
+      "instructions": [
+        {
+          "rva": "0xcde14",
+          "bytes": "4981c03c580000",
+          "instruction": "add r8, 0x583c"
+        },
+        {
+          "rva": "0xcde1b",
+          "bytes": "493bdd",
+          "instruction": "cmp rbx, r13"
+        },
+        {
+          "rva": "0xcde1e",
+          "bytes": "0f8c4ffdffff",
+          "instruction": "jl 0x1800cdb73"
+        }
+      ]
+    },
+    {
+      "rva": "0xcd644",
+      "bytes": 53,
+      "sha256": "EDB85665E21A877F871B5CCCD19FAD54610ECB7891F5A1DA63A7D397DF5B6E92",
+      "instructions": [
+        {
+          "rva": "0xcd644",
+          "bytes": "4863da",
+          "instruction": "movsxd rbx, edx"
+        },
+        {
+          "rva": "0xcd647",
+          "bytes": "418d4001",
+          "instruction": "lea eax, [r8 + 1]"
+        },
+        {
+          "rva": "0xcd64b",
+          "bytes": "4869fb3c580000",
+          "instruction": "imul rdi, rbx, 0x583c"
+        },
+        {
+          "rva": "0xcd652",
+          "bytes": "69f07c020000",
+          "instruction": "imul esi, eax, 0x27c"
+        },
+        {
+          "rva": "0xcd658",
+          "bytes": "488d2da129f3ff",
+          "instruction": "lea rbp, [rip - 0xcd65f]"
+        },
+        {
+          "rva": "0xcd65f",
+          "bytes": "4d63d9",
+          "instruction": "movsxd r11, r9d"
+        },
+        {
+          "rva": "0xcd662",
+          "bytes": "39b42fa4e77903",
+          "instruction": "cmp dword ptr [rdi + rbp + 0x379e7a4], esi"
+        },
+        {
+          "rva": "0xcd669",
+          "bytes": "0f8cac010000",
+          "instruction": "jl 0x1800cd81b"
+        },
+        {
+          "rva": "0xcd66f",
+          "bytes": "4183f807",
+          "instruction": "cmp r8d, 7"
+        },
+        {
+          "rva": "0xcd673",
+          "bytes": "0f87a2010000",
+          "instruction": "ja 0x1800cd81b"
+        }
+      ]
+    },
+    {
+      "rva": "0xcd814",
+      "bytes": 7,
+      "sha256": "57CA077CD07E44C19FF75CF3622E658C28AF5F911414F4556CB894D877DA5506",
+      "instructions": [
+        {
+          "rva": "0xcd814",
+          "bytes": "29b42fa4e77903",
+          "instruction": "sub dword ptr [rdi + rbp + 0x379e7a4], esi"
+        }
+      ]
+    },
+    {
+      "rva": "0xce25e",
+      "bytes": 8,
+      "sha256": "69CD65E40869607CB5EB8524BAFF03A1B43E3A15FBFB7D4FF76FDAC3C5F38D25",
+      "instructions": [
+        {
+          "rva": "0xce25e",
+          "bytes": "488bcb",
+          "instruction": "mov rcx, rbx"
+        },
+        {
+          "rva": "0xce261",
+          "bytes": "e8baf8ffff",
+          "instruction": "call 0x1800cdb20"
+        }
+      ]
+    }
+  ],
+  "addressIdentity": {
+    "managerRva": "0x366C210",
+    "stride": "0x583C",
+    "oneBasedPlayerMana": "manager+0x137DD0+(playerId-1)*0x583C == imageBase+0x379E7A4+playerId*0x583C",
+    "publicSourceView": "manager+0x1343FC+(playerId-1)*0x583C; mana+0x39D4",
+    "loopBasis": "manager+0x134480+(playerId-1)*0x583C; mana+0x3950"
+  },
+  "sourceFiles": [
+    {
+      "workspacePath": "ExtremePowers/api/Native/NativeExtremePowersRuntime.cs",
+      "sha256": "DF8D341F7E2E6850C26A1F3E918A62D79D3C802EE9B01A96285909FB30C4FC2A"
+    },
+    {
+      "workspacePath": "ExtremePowers/api/Native/NativeExtremePowersSignatures.cs",
+      "sha256": "8FB4EADACBCA17BF39750D8AE9AA91807F2FEAE6E9EC508BF697A08BE3F3ECE6"
+    },
+    {
+      "workspacePath": "ExtremePowers/api/Native/RegenerationAccumulator.cs",
+      "sha256": "CD9C34F52EFC9A18752440DBF03421C37E223A6E140133E26A9A4661032A9895"
+    },
+    {
+      "workspacePath": "CheatMod/src/CheatModRuntime.cs",
+      "sha256": "E90343580B77D1945C3C2C29B9D8F204E48B73C163259FC33305F379A4DA705F"
+    },
+    {
+      "workspacePath": "Spectator/src/TestToolsPowers.cs",
+      "sha256": "BD3E14261DF9FB0699EFF41EFA57F875D2CD42B8D401D8FF9F2276EC849782B8"
+    },
+    {
+      "workspacePath": "Spectator/src/TestToolPolicies.cs",
+      "sha256": "9478B74CA78CAF9A033E7DB7568473890730EE4EDF02150082117156B3F24549"
+    },
+    {
+      "workspacePath": "shcde-script-extender/src/SHCDESE.BepInEx/API/GamePlayerManagerAPI.cs",
+      "sha256": "887B005C10A8AE6A7341EDAFF00350B79397ABCE2B5B49D6C00C49648D38EA50"
+    },
+    {
+      "workspacePath": "shcde-script-extender/src/SHCDESE.BepInEx/Interop/GamePlayerResources.cs",
+      "sha256": "FA6B7B12789C088C8120FC4756CCC3A579494F5A220DE6EEAB1C3CD39A49D9DF"
+    }
+  ],
+  "limits": [
+    "137DD0 is manager-relative data displacement, not a function RVA.",
+    "Native signed mana semantics and current source uint vocabulary distinguished.",
+    "Does not validate every writer, scheduling duration, effect implementation, compiled mod artifact, or game/MP acceptance.",
+    "Current SE checkout HEAD differs from semantic manifest source identity."
+  ],
+  "priorAuditPinCheck": {
+    "filesSearched": [
+      "DATABASE_INFO.json",
+      "knowledge/chore-evidence.jsonl",
+      "tools/semantic/audited-models.json"
+    ],
+    "document": "EXTREME_TROOPS.md",
+    "directTextReferencesFound": false,
+    "action": "Existing audit unchanged; new audit resolves field origin and one-based/zero-based ambiguity."
+  }
+}

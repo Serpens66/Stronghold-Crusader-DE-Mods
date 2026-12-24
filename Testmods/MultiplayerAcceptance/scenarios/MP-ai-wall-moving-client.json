@@ -1,0 +1,32 @@
+{
+  "enabled": true,
+  "quitWhenDone": true,
+  "series": "MP-ai-wall-moving",
+  "role": "client",
+  "relay": [
+    {"from":"host","step":"leave-on","checkpoint":"host-left-wall-on"},
+    {"from":"host","step":"leave-moving","checkpoint":"host-left-wall-moving"}
+  ],
+  "steps": [
+    {"id":"menu","do":"WaitMainMenu","timeoutMs":180000,"stopOnFail":true},
+    {"id":"read-local-rescue","do":"AiWallRescue.ReadClientSetting","stopOnFail":true},
+    {"id":"lobby-on","do":"Mp.Follow","args":["lobby"],"timeoutMs":300000,"stopOnFail":true},
+    {"id":"arm-on","do":"AiWallRescue.ArmIsolated","timeoutMs":300000,"stopOnFail":true},
+    {"id":"ready-on","do":"Mp.Ready","timeoutMs":180000,"allowErrors":true,"stopOnFail":true},
+    {"id":"play-on","do":"Mp.Follow","args":["mission"],"timeoutMs":240000,"stopOnFail":true},
+    {"id":"mp-on","do":"Mp.ExpectRealMultiplayer","stopOnFail":true},
+    {"id":"rule-on","do":"ExpectModSetting","args":["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings","EnableTrappedUnitRescue","true"],"stopOnFail":true},
+    {"id":"observe-on","do":"AiWallRescue.ObserveIsolated","timeoutMs":90000,"stopOnFail":true},
+    {"id":"host-left-on","do":"Paired.WaitCheckpoint","args":["host-left-wall-on"],"timeoutMs":90000,"stopOnFail":true},
+    {"id":"leave-on","do":"QuitToMenu","timeoutMs":50000,"stopOnFail":true},
+    {"id":"lobby-moving","do":"Mp.Follow","args":["lobby","fresh"],"timeoutMs":300000,"stopOnFail":true},
+    {"id":"arm-moving","do":"AiWallRescue.ArmMoving","timeoutMs":300000,"stopOnFail":true},
+    {"id":"ready-moving","do":"Mp.Ready","timeoutMs":180000,"allowErrors":true,"stopOnFail":true},
+    {"id":"play-moving","do":"Mp.Follow","args":["mission","fresh"],"timeoutMs":240000,"stopOnFail":true},
+    {"id":"mp-moving","do":"Mp.ExpectRealMultiplayer","stopOnFail":true},
+    {"id":"rule-moving","do":"ExpectModSetting","args":["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings","EnableTrappedUnitRescue","true"],"stopOnFail":true},
+    {"id":"observe-moving","do":"AiWallRescue.ObserveMoving","timeoutMs":90000,"stopOnFail":true},
+    {"id":"host-left-moving","do":"Paired.WaitCheckpoint","args":["host-left-wall-moving"],"timeoutMs":90000,"stopOnFail":true},
+    {"id":"leave-moving","do":"QuitToMenu","timeoutMs":50000,"stopOnFail":true}
+  ]
+}

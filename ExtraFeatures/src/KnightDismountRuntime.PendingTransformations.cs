@@ -1,6 +1,6 @@
+using APIShared;
 using APIShared.Commands;
 using CrusaderDE;
-using MonoMod.RuntimeDetour;
 using R3;
 using SHCDESE.API;
 using SHCDESE.API.Components.Timer;
@@ -11,7 +11,6 @@ using SHCDESE.Interop;
 using SHCDESE.Interop.Enums;
 using System;
 using System.Collections.Generic;
-using System.Reflection;
 using System.Threading;
 using UnityEngine;
 
@@ -27,10 +26,8 @@ namespace ExtraFeatures
         private static KnightDismountRuntime activeRuntime;
         private static bool sharedGameActionsRegistered;
         [ThreadStatic] private static bool internalStop;
-        private static Hook persistentSaveHook;
         private static bool visualSubscriptionsInstalled;
         private static long selectionSessionId;
-        private static EngineInterfaceSaveDelegate persistentSaveTrampoline;
         private static Texture2D progressTexture;
         private static Sprite progressSprite;
 
@@ -53,55 +50,23 @@ namespace ExtraFeatures
             new Dictionary<int, PendingProgress>();
         private Dictionary<int, PendingProgress> pendingView = NoPendingProgress;
         private bool pendingViewStale;
-        private DeferredSaveRequest deferredSave;
-        // Handed to the main thread after the synchronized cleanup; map unload revokes it.
-        private DeferredSaveRequest scheduledSave;
-        private long deferredSaveReadyAfterTick = long.MaxValue;
-
-        private delegate bool EngineInterfaceSaveDelegate(
-            string path,
-            int screenCentreX,
-            int screenCentreY,
-            int realScreenCentreX,
-            int realScreenCentreY,
-            bool lockMap,
-            bool tempLockOnly,
-            bool mapSave);
-
         private void InitializePersistentInfrastructure()
         {
             lock (PersistentInfrastructureLock)
             {
-                if (sharedGameActionsRegistered && persistentSaveHook != null)
+                if (sharedGameActionsRegistered && activeRuntime != null)
                 {
                     activeRuntime = this;
                     return;
                 }
 
-                MethodInfo saveMethod = typeof(EngineInterface).GetMethod(
-                    nameof(EngineInterface.SaveSaveGame),
-                    BindingFlags.Public | BindingFlags.Static,
-                    null,
-                    new[]
-                    {
-                        typeof(string), typeof(int), typeof(int), typeof(int), typeof(int),
-                        typeof(bool), typeof(bool), typeof(bool)
-                    },
-                    null);
-
-                if (saveMethod == null)
-                    throw new MissingMethodException(typeof(EngineInterface).FullName, nameof(EngineInterface.SaveSaveGame));
                 // Resolve before publication: every main-thread command depends on this monitor.
                 _ = EngineLock.Gate;
 
-                Hook saveCandidate = null;
                 var subscriptionCandidates = new List<IDisposable>();
                 bool tickSubscribed = false;
                 try
                 {
-                    saveCandidate = new Hook(saveMethod, (EngineInterfaceSaveDelegate)PersistentSaveHook);
-                    persistentSaveTrampoline = saveCandidate.GenerateTrampoline<EngineInterfaceSaveDelegate>();
-
                     subscriptionCandidates.Add(UnitR3EventHooks.OnUnitMoveHere.Observable.Subscribe(PersistentUnitMoveHere));
                     subscriptionCandidates.Add(Shared.MissionEvents.Ended.Subscribe(PersistentMapUnload));
                     subscriptionCandidates.Add(Shared.MissionEvents.Started.Subscribe(PersistentMapStarted));
@@ -114,7 +79,6 @@ namespace ExtraFeatures
                             out string reason, accepted: BeforeAcceptedGameAction)) throw new InvalidOperationException(reason);
                         sharedGameActionsRegistered = true;
                     }
-                    persistentSaveHook = saveCandidate;
                     PersistentSubscriptions.AddRange(subscriptionCandidates);
                     activeRuntime = this;
                     if (Shared.DebugLogHelper.DiagnosticsEnabled)
@@ -127,8 +91,6 @@ namespace ExtraFeatures
                         GameTimeManagerAPI.Instance.OnTick -= PersistentGameTick;
                     for (int index = subscriptionCandidates.Count - 1; index >= 0; index--)
                         subscriptionCandidates[index]?.Dispose();
-                    saveCandidate?.Dispose();
-                    persistentSaveTrampoline = null;
                     throw;
                 }
             }
@@ -166,36 +128,12 @@ namespace ExtraFeatures
             if (!internalStop && args.Command == Enums.GameActionCommand.Troops_Stop && runtime != null && runtime.IsPendingRuntimeActive())
                 runtime.OnPlayerStopCommand();
         }
-        private static bool PersistentSaveHook(
-            string path,
-            int screenCentreX,
-            int screenCentreY,
-            int realScreenCentreX,
-            int realScreenCentreY,
-            bool lockMap,
-            bool tempLockOnly,
-            bool mapSave)
-        {
-            KnightDismountRuntime runtime = activeRuntime;
-            if (runtime == null || !runtime.IsPendingRuntimeActive() || mapSave ||
-                (Volatile.Read(ref runtime.pendingView).Count == 0 && runtime.deferredSave == null))
-            {
-                return persistentSaveTrampoline(
-                    path, screenCentreX, screenCentreY, realScreenCentreX, realScreenCentreY,
-                    lockMap, tempLockOnly, mapSave);
-            }
-
-            return runtime.PreparePendingSave(
-                path, screenCentreX, screenCentreY, realScreenCentreX, realScreenCentreY,
-                lockMap, tempLockOnly, mapSave);
-        }
-
         private static void PersistentGameTick(int tick)
         {
             KnightDismountRuntime runtime = activeRuntime;
             // pendingViewStale catches up a view that an exception in a command path left behind.
             if (runtime != null && runtime.IsPendingRuntimeActive() &&
-                (runtime.pendingTransformations.Count != 0 || runtime.deferredSave != null ||
+                (runtime.pendingTransformations.Count != 0 || runtime.restoreRows != null ||
                  runtime.pendingViewStale || runtime.selectionTransfers.HasWork))
             {
                 try
@@ -203,8 +141,8 @@ namespace ExtraFeatures
                     // Test pre-existing ownership: taking the monitor here would also admit
                     // the editor resize's time callback, which has no preceding input phase.
                     runtime.AdvanceSelectionTransfers(Monitor.IsEntered(EngineLock.Gate));
+                    runtime.RestoreReservations();
                     runtime.UpdatePendingTransformations();
-                    runtime.TryCompleteDeferredSave(tick);
                 }
                 catch (Exception ex)
                 {
@@ -254,11 +192,9 @@ namespace ExtraFeatures
 
             lock (EngineLock.Gate)
             {
+                runtime.restoreRows = null;
                 runtime.CancelAllPending("map-unload", refundGold: true, releaseReservedHorse: true);
                 runtime.selectionTransfers.Clear();
-                runtime.deferredSave = null;
-                runtime.scheduledSave = null;
-                runtime.deferredSaveReadyAfterTick = long.MaxValue;
             }
         }
 
@@ -269,7 +205,11 @@ namespace ExtraFeatures
             if (previous == args.Context.SessionId) return;
             KnightDismountRuntime runtime = activeRuntime;
             if (runtime != null)
-                lock (EngineLock.Gate) runtime.selectionTransfers.Clear();
+                lock (EngineLock.Gate)
+                {
+                    runtime.selectionTransfers.Clear();
+                    runtime.BeginSavedTransformations(args.Context.SessionId, args.Context.IsSave);
+                }
         }
 
         private bool IsPendingRuntimeActive()
@@ -297,6 +237,8 @@ namespace ExtraFeatures
                 return;
             }
 
+            // Commands can run while paused, before OnTick adopts the loaded orders.
+            RestoreReservations();
             int goldCost = KnightTransformationTooltipPolicy.ClampGoldCost(settings.KnightTransformationGoldCost);
             int delaySeconds = KnightTransformationTooltipPolicy.ClampDelaySeconds(settings.KnightTransformationDelaySeconds);
             var ordered = new List<UnitTransformSnapshot>(snapshots);
@@ -305,8 +247,8 @@ namespace ExtraFeatures
             int affordableCount = goldCost == 0
                 ? ordered.Count
                 : Math.Min(ordered.Count, Math.Max(0, GamePlayerManagerAPI.Instance.GetPlayerGold(playerId) / goldCost));
-            List<HorseAllocation> allocations = action == MountAction
-                ? FindHorseAllocations(playerId, affordableCount)
+            IReadOnlyList<StableHorseSlot> allocations = action == MountAction
+                ? StableHorseAccess.Current.FindAvailable(playerId, affordableCount)
                 : null;
             int startLimit = action == MountAction ? Math.Min(affordableCount, allocations.Count) : affordableCount;
             int started = 0;
@@ -339,7 +281,7 @@ namespace ExtraFeatures
                     break;
                 }
 
-                HorseAllocation allocation = default;
+                StableHorseSlot allocation = default;
                 bool horseReserved = false;
                 bool pendingAdded = false;
                 bool goldRemoved = false;
@@ -352,19 +294,19 @@ namespace ExtraFeatures
                         break;
                     }
 
+                    if (action == MountAction)
+                    {
+                        allocation = allocations[started];
+                        if (!StableHorseAccess.Current.TryReserve(allocation, currentUnitId, (uint)snapshot.GlobalId))
+                            continue;
+
+                        horseReserved = true;
+                    }
+
                     if (goldCost > 0)
                     {
                         GamePlayerManagerAPI.Instance.RemoveGood(playerId, eGoods.STORED_GOLD, goldCost);
                         goldRemoved = true;
-                    }
-
-                    if (action == MountAction)
-                    {
-                        allocation = allocations[started];
-                        if (!TryConsumeStableHorse(allocation, currentUnitId, snapshot.GlobalId, reason + "-reserve"))
-                            continue;
-
-                        horseReserved = true;
                     }
 
                     snapshot = CreateSnapshotFromUnit(currentUnitId, currentUnit);
@@ -456,7 +398,8 @@ namespace ExtraFeatures
 
                 if (!APIShared.UnitAccess.TryGetById(currentUnitId, out GameUnit* unit, out _) ||
                     unit->r_ControllableForPlayerId != pending.PlayerId ||
-                    unit->r_UnitChimp != pending.ExpectedType)
+                    unit->r_UnitChimp != pending.ExpectedType ||
+                    !APIShared.VariantIdentity.IsOriginalUnit(currentUnitId, unit->r_GlobalId))
                 {
                     CancelPending(pending, "unit-replaced-or-disbanded", refundGold: true, releaseReservedHorse: true);
                     cancelledCount++;
@@ -464,14 +407,14 @@ namespace ExtraFeatures
                 }
 
                 pending.Snapshot = CreateSnapshotFromUnit(currentUnitId, unit);
-                if (pending.HasHorseAllocation && !ReservationMatches(pending, currentUnitId, unit))
+                if (pending.HasHorseAllocation && !ReservationMatches(pending, currentUnitId))
                 {
                     CancelPending(pending, "horse-reservation-invalid", refundGold: true, releaseReservedHorse: true);
                     cancelledCount++;
                     continue;
                 }
 
-                if (GameTimeManagerAPI.Instance.GetElapsedMilliseconds(pending.StartTime) < pending.DelayMilliseconds)
+                if (ElapsedUnits(pending.StartTime, pending.PriorUnits) / 1000L < pending.DelayMilliseconds)
                     continue;
 
                 readyCount++;
@@ -509,7 +452,7 @@ namespace ExtraFeatures
             selectedReplacementUnitId = 0;
             if (!TryResolveAliveUnitByGlobalId(pending.Snapshot, eChimps.CHIMP_TYPE_SWORDSMAN, out int swordsmanUnitId) ||
                 !APIShared.UnitAccess.TryGetById(swordsmanUnitId, out GameUnit* swordsman, out _) ||
-                !ReservationMatches(pending, swordsmanUnitId, swordsman))
+                !ReservationMatches(pending, swordsmanUnitId))
             {
                 return false;
             }
@@ -528,19 +471,21 @@ namespace ExtraFeatures
                 return false;
             }
 
-            HorseAllocation allocation = pending.Allocation;
-            if (!TryTransferReservationToKnight(
-                    pending, swordsmanUnitId, swordsman, knightUnitId, knight, reason + "-transfer"))
+            bool transferSelection = ShouldTransferSelection(currentSnapshot, swordsman);
+            StableHorseSlot allocation = pending.Allocation;
+            uint knightGlobalId = knight->r_GlobalId;
+            uint swordsmanGlobalId = (uint)pending.Snapshot.GlobalId;
+            if (!TryTransferHorse(allocation, swordsmanUnitId, swordsmanGlobalId, knightUnitId, knightGlobalId, reason))
             {
+                LogError($"Knight mount could not transfer its horse: reason={reason}, stableId={allocation.StableId}, slot={allocation.Slot}, sourceUnitId={swordsmanUnitId}.");
                 if (APIShared.UnitAccess.TryGetById(knightUnitId, out _, out _)) GameUnitManagerAPI.Instance.DeleteUnit(knightUnitId);
                 return false;
             }
 
-            bool transferSelection = ShouldTransferSelection(currentSnapshot, swordsman);
             if (!(APIShared.UnitAccess.TryGetById(swordsmanUnitId, out _, out _) && GameUnitManagerAPI.Instance.DeleteUnitSafe(swordsmanUnitId)))
             {
-                ReleaseExactHorseLink(allocation, knightUnitId, (int)knight->r_GlobalId, reason + "-delete-rollback");
-                RestoreReservationToSwordsman(pending, swordsmanUnitId, reason + "-delete-rollback");
+                if (!TryTransferHorse(allocation, knightUnitId, knightGlobalId, swordsmanUnitId, swordsmanGlobalId, reason))
+                    LogError($"Knight mount could not restore its reservation: reason={reason}, stableId={allocation.StableId}, sourceUnitId={swordsmanUnitId}.");
                 if (APIShared.UnitAccess.TryGetById(knightUnitId, out _, out _)) GameUnitManagerAPI.Instance.DeleteUnit(knightUnitId);
                 return false;
             }
@@ -571,176 +516,33 @@ namespace ExtraFeatures
                     snapshot.GlobalId, (int)source->r_UnitChimp), IsSelected(source));
         }
 
-        private bool TryTransferReservationToKnight(
-            PendingKnightTransformation pending,
-            int swordsmanUnitId,
-            GameUnit* swordsman,
-            int knightUnitId,
-            GameUnit* knight,
-            string reason)
+        private static bool ReservationMatches(PendingKnightTransformation pending, int unitId) =>
+            StableHorseAccess.Current.Matches(pending.Allocation, unitId, (uint)pending.Snapshot.GlobalId);
+
+        private bool TryTransferHorse(StableHorseSlot allocation, int sourceId, uint sourceGlobalId,
+            int targetId, uint targetGlobalId, string reason)
         {
-            HorseAllocation allocation = pending.Allocation;
-            int knightGlobalId = knight == null ? 0 : (int)knight->r_GlobalId;
-            if (knightGlobalId <= 0 || knightUnitId <= 0 ||
-                knight->r_LinkedStableBuildingId != 0 || knight->r_LinkedStableGlobalId != 0 ||
-                !ReservationMatches(pending, swordsmanUnitId, swordsman) ||
-                !global::APIShared.BuildingAccess.TryGetById(allocation.StableId, out GameBuilding* stable, out _) ||
-                !IsUsableStable(stable, allocation.OwnerPlayerId) ||
-                (int)stable->r_GlobalId != allocation.StableGlobalId)
+            try
             {
+                return StableHorseAccess.Current.TryTransfer(allocation, sourceId, sourceGlobalId, targetId, targetGlobalId);
+            }
+            catch (Exception ex)
+            {
+                LogError($"Horse reservation transfer failed: reason={reason}, stableId={allocation.StableId}, error={ex.GetBaseException().Message}.");
                 return false;
             }
-
-            int totalBefore = stable->r_TotalHorses;
-            int usedBefore = stable->r_UsedHorses;
-            int rechargeBefore = stable->r_HorseRechargeTimer;
-            GameBuildingManagerAPI.Instance.UnlinkStablesUnitIdLink(
-                allocation.StableId, allocation.Slot, bidirectional: true);
-
-            if (!IsStableHorseSlotFree(stable, allocation.Slot) ||
-                swordsman->r_LinkedStableBuildingId != 0 || swordsman->r_LinkedStableGlobalId != 0)
-            {
-                RestoreReservationToSwordsman(pending, swordsmanUnitId, reason + "-unlink-rollback");
-                LogError(
-                    $"Knight mount could not cleanly unlink its reservation: reason={reason}, " +
-                    $"stableId={allocation.StableId}, slot={allocation.Slot}, sourceUnitId={swordsmanUnitId}.");
-                return false;
-            }
-
-            GameBuildingManagerAPI.Instance.SetStablesUnitIdLink(
-                allocation.StableId,
-                allocation.Slot,
-                knightUnitId,
-                knightGlobalId,
-                bidirectional: true);
-
-            bool transferMatches =
-                GetStableHorseSlotUnitId(stable, allocation.Slot) == knightUnitId &&
-                GetStableHorseSlotGlobalId(stable, allocation.Slot) == knightGlobalId &&
-                knight->r_LinkedStableBuildingId == allocation.StableId &&
-                knight->r_LinkedStableGlobalId == (uint)allocation.StableGlobalId &&
-                swordsman->r_LinkedStableBuildingId == 0 && swordsman->r_LinkedStableGlobalId == 0 &&
-                stable->r_TotalHorses == totalBefore &&
-                stable->r_UsedHorses == usedBefore &&
-                stable->r_HorseRechargeTimer == rechargeBefore;
-            if (transferMatches)
-                return true;
-
-            if (GetStableHorseSlotUnitId(stable, allocation.Slot) == knightUnitId &&
-                GetStableHorseSlotGlobalId(stable, allocation.Slot) == knightGlobalId &&
-                knight->r_LinkedStableBuildingId == allocation.StableId &&
-                knight->r_LinkedStableGlobalId == (uint)allocation.StableGlobalId)
-            {
-                GameBuildingManagerAPI.Instance.UnlinkStablesUnitIdLink(
-                    allocation.StableId, allocation.Slot, bidirectional: true);
-            }
-
-            bool restored = RestoreReservationToSwordsman(
-                pending, swordsmanUnitId, reason + "-validation-rollback");
-            LogError(
-                $"Knight mount rolled back an invalid direct reservation transfer: reason={reason}, " +
-                $"stableId={allocation.StableId}, slot={allocation.Slot}, sourceUnitId={swordsmanUnitId}, " +
-                $"knightUnitId={knightUnitId}, restored={restored}.");
-            return false;
         }
 
-        private bool ReservationMatches(PendingKnightTransformation pending, int unitId, GameUnit* unit)
+        private void ReleaseExactHorseLink(StableHorseSlot allocation, int unitId, int unitGlobalId, string reason)
         {
-            HorseAllocation allocation = pending.Allocation;
-            if (!global::APIShared.BuildingAccess.TryGetById(allocation.StableId, out GameBuilding* stable, out _) ||
-                !IsUsableStable(stable, allocation.OwnerPlayerId) ||
-                (int)stable->r_GlobalId != allocation.StableGlobalId)
+            try
             {
-                return false;
+                if (!StableHorseAccess.Current.TryRelease(allocation, unitId, (uint)unitGlobalId))
+                    LogError($"Could not release the horse reservation: reason={reason}, stableId={allocation.StableId}, slot={allocation.Slot}, unitId={unitId}, globalId={unitGlobalId}.");
             }
-
-            return GetStableHorseSlotUnitId(stable, allocation.Slot) == unitId &&
-                GetStableHorseSlotGlobalId(stable, allocation.Slot) == pending.Snapshot.GlobalId &&
-                unit->r_LinkedStableBuildingId == allocation.StableId &&
-                unit->r_LinkedStableGlobalId == (uint)allocation.StableGlobalId;
-        }
-
-        private static bool ReservationSlotIsFree(HorseAllocation allocation)
-        {
-            return global::APIShared.BuildingAccess.TryGetById(allocation.StableId, out GameBuilding* stable, out _) &&
-                IsUsableStable(stable, allocation.OwnerPlayerId) &&
-                (int)stable->r_GlobalId == allocation.StableGlobalId &&
-                IsStableHorseSlotFree(stable, allocation.Slot);
-        }
-
-        private bool RestoreReservationToSwordsman(PendingKnightTransformation pending, int unitId, string reason)
-        {
-            HorseAllocation allocation = pending.Allocation;
-            if (!ReservationSlotIsFree(allocation) ||
-                !APIShared.UnitAccess.TryGetById(unitId, out GameUnit* swordsman, out _) ||
-                (int)swordsman->r_GlobalId != pending.Snapshot.GlobalId ||
-                swordsman->r_LinkedStableBuildingId != 0 || swordsman->r_LinkedStableGlobalId != 0)
+            catch (Exception ex)
             {
-                LogError(
-                    $"Knight mount could not restore its swordsman reservation: reason={reason}, " +
-                    $"stableId={allocation.StableId}, slot={allocation.Slot}, unitId={unitId}.");
-                return false;
-            }
-
-            GameBuildingManagerAPI.Instance.SetStablesUnitIdLink(
-                allocation.StableId,
-                allocation.Slot,
-                unitId,
-                pending.Snapshot.GlobalId,
-                bidirectional: true);
-
-            bool restored = ReservationMatches(pending, unitId, swordsman);
-            if (!restored)
-            {
-                LogError(
-                    $"Knight mount restored an incomplete swordsman reservation: reason={reason}, " +
-                    $"stableId={allocation.StableId}, slot={allocation.Slot}, unitId={unitId}.");
-            }
-
-            return restored;
-        }
-
-        private bool ReleaseExactHorseLink(
-            HorseAllocation allocation,
-            int unitId,
-            int unitGlobalId,
-            string reason)
-        {
-            if (!global::APIShared.BuildingAccess.TryGetById(allocation.StableId, out GameBuilding* stable, out _) ||
-                !IsUsableStable(stable, allocation.OwnerPlayerId) ||
-                (int)stable->r_GlobalId != allocation.StableGlobalId)
-            {
-                ClearMatchingUnitBacklink(unitId, unitGlobalId, allocation);
-                return false;
-            }
-
-            if (GetStableHorseSlotUnitId(stable, allocation.Slot) != unitId ||
-                GetStableHorseSlotGlobalId(stable, allocation.Slot) != unitGlobalId ||
-                !APIShared.UnitAccess.TryGetById(unitId, out GameUnit* unit, out _) ||
-                (int)unit->r_GlobalId != unitGlobalId ||
-                unit->r_LinkedStableBuildingId != allocation.StableId ||
-                unit->r_LinkedStableGlobalId != (uint)allocation.StableGlobalId)
-            {
-                LogError($"Skipped unsafe horse unlink: reason={reason}, stableId={allocation.StableId}, slot={allocation.Slot}, unitId={unitId}, globalId={unitGlobalId}.");
-                return false;
-            }
-
-            GameBuildingManagerAPI.Instance.UnlinkStablesUnitIdLink(allocation.StableId, allocation.Slot, bidirectional: true);
-            return true;
-        }
-
-        private static void ClearMatchingUnitBacklink(
-            int unitId,
-            int unitGlobalId,
-            HorseAllocation allocation)
-        {
-            if (APIShared.UnitAccess.TryGetById(unitId, out GameUnit* unit, out _) &&
-                (int)unit->r_GlobalId == unitGlobalId &&
-                unit->r_LinkedStableBuildingId == allocation.StableId &&
-                unit->r_LinkedStableGlobalId == (uint)allocation.StableGlobalId)
-            {
-                unit->r_LinkedStableBuildingId = 0;
-                unit->r_LinkedStableGlobalId = 0;
+                LogError($"Horse reservation release failed: reason={reason}, stableId={allocation.StableId}, unitId={unitId}, error={ex.GetBaseException().Message}.");
             }
         }
 
@@ -845,6 +647,7 @@ namespace ExtraFeatures
                 }
                 else
                 {
+                    RestoreReservations();
                     CancelPendingByGlobalIds(playerId, globalIds, "local-stop");
                 }
             }
@@ -881,8 +684,10 @@ namespace ExtraFeatures
 
             int globalId = (int)unit->r_GlobalId;
             if (globalId > 0 && seen.Add(globalId) &&
-                pendingTransformations.TryGetValue(globalId, out PendingKnightTransformation pending) &&
-                pending.PlayerId == playerId)
+                (restoreRows != null
+                    ? KnightOrder.OwnedBy(restoreRows, globalId, playerId)
+                    : pendingTransformations.TryGetValue(globalId, out PendingKnightTransformation pending) &&
+                      pending.PlayerId == playerId))
             {
                 result.Add(globalId);
             }
@@ -895,134 +700,6 @@ namespace ExtraFeatures
 
             int globalId = (int)unit->r_GlobalId;
             return globalId > 0 && Volatile.Read(ref pendingView).ContainsKey(globalId);
-        }
-
-        private bool PreparePendingSave(
-            string path,
-            int screenCentreX,
-            int screenCentreY,
-            int realScreenCentreX,
-            int realScreenCentreY,
-            bool lockMap,
-            bool tempLockOnly,
-            bool mapSave)
-        {
-            if (!RequiresChoreTransport())
-            {
-                // Vanilla's SaveSaveGame takes the same monitor only around the native save.
-                lock (EngineLock.Gate)
-                    CancelAllPending("singleplayer-save", refundGold: true, releaseReservedHorse: true);
-                return persistentSaveTrampoline(
-                    path, screenCentreX, screenCentreY, realScreenCentreX, realScreenCentreY,
-                    lockMap, tempLockOnly, mapSave);
-            }
-
-            lock (EngineLock.Gate)
-            {
-                if (deferredSave != null || scheduledSave != null)
-                {
-                    LogError("A save was refused while another Knight transformation cleanup save is pending.");
-                    return false;
-                }
-
-                deferredSave = new DeferredSaveRequest
-                {
-                    Path = path,
-                    ScreenCentreX = screenCentreX,
-                    ScreenCentreY = screenCentreY,
-                    RealScreenCentreX = realScreenCentreX,
-                    RealScreenCentreY = realScreenCentreY,
-                    LockMap = lockMap,
-                    TempLockOnly = tempLockOnly,
-                    MapSave = mapSave
-                };
-                deferredSaveReadyAfterTick = long.MaxValue;
-
-                int playerId = ControlledPlayer.GetId();
-                if (!IsChoreTransportReady() ||
-                    !TrySendTransformationPacket(playerId, KnightTransformationPacket.CancelAllAction, Array.Empty<int>()))
-                {
-                    deferredSave = null;
-                    LogError("Save was not started because synchronized Knight transformation cleanup could not be queued.");
-                }
-            }
-
-            return false;
-        }
-
-        private void ScheduleDeferredSaveCompletion()
-        {
-            if (deferredSave == null)
-                return;
-
-            int currentTick = GameTimeManagerAPI.Instance.CaptureTimeStamp().CapturedGameTick;
-            deferredSaveReadyAfterTick = (long)currentTick + 1L;
-            if (Shared.DebugLogHelper.DiagnosticsEnabled)
-                LogDebug($"Knight transformation save cleanup completed; save deferred until tick {deferredSaveReadyAfterTick}.");
-        }
-
-        private void TryCompleteDeferredSave(int currentTick)
-        {
-            if (deferredSave == null || currentTick < deferredSaveReadyAfterTick)
-                return;
-
-            deferredSaveReadyAfterTick = long.MaxValue;
-            CompleteDeferredSave();
-        }
-
-        private void CompleteDeferredSave()
-        {
-            DeferredSaveRequest request = deferredSave;
-            deferredSave = null;
-            if (request == null || persistentSaveTrampoline == null)
-                return;
-
-            // This runs inside EngineInterface.run. Vanilla's SaveSaveGame first waits for the
-            // engine to leave the tick (Director.SafeToSave) and would give up here without saving.
-            scheduledSave = request;
-            if (!Shared.UnityMainThreadDispatch.TryEnqueue(() => RunDeferredSave(request)))
-            {
-                scheduledSave = null;
-                LogError("The synchronized Knight transformation cleanup finished, but the save could not be scheduled on the main thread.");
-            }
-        }
-
-        // Main thread, outside the engine monitor so Vanilla can pause the engine before saving.
-        private void RunDeferredSave(DeferredSaveRequest request)
-        {
-            bool revoked;
-            bool transformationStarted;
-            lock (EngineLock.Gate)
-            {
-                revoked = !ReferenceEquals(scheduledSave, request);
-                if (!revoked)
-                    scheduledSave = null;
-                transformationStarted = pendingTransformations.Count != 0;
-            }
-
-            // The map ended before the main thread got here.
-            if (revoked)
-                return;
-
-            // Paid gold and horse links of a transformation that started after the cleanup would be
-            // written into the save without their pending state. A Chore applied while Vanilla's
-            // SafeToSave waits for the engine (after this check) can still slip in; closing that
-            // window would need the monitor held across SaveSaveGame, which makes the save fail.
-            if (transformationStarted)
-            {
-                LogError("The save was skipped because a Knight transformation started during the synchronized save cleanup. Save again.");
-                return;
-            }
-
-            persistentSaveTrampoline(
-                request.Path,
-                request.ScreenCentreX,
-                request.ScreenCentreY,
-                request.RealScreenCentreX,
-                request.RealScreenCentreY,
-                request.LockMap,
-                request.TempLockOnly,
-                request.MapSave);
         }
 
         private void UpdateProgressVisual(Chimp chimp)
@@ -1059,7 +736,7 @@ namespace ExtraFeatures
                 hpLocal.z);
             float progress = pending.DelayMilliseconds <= 0
                 ? 1f
-                : Mathf.Clamp01((float)GameTimeManagerAPI.Instance.GetElapsedMilliseconds(pending.StartTime) /
+                : Mathf.Clamp01((float)ElapsedUnits(pending.StartTime, pending.PriorUnits) / 1000f /
                     pending.DelayMilliseconds);
             visual.GameObject.transform.localScale = new Vector3(hpBounds.size.x * 32f * progress, 2f, 1f);
             visual.Renderer.sortingLayerID = chimp.sprRenderer5.sortingLayerID;
@@ -1114,7 +791,7 @@ namespace ExtraFeatures
             {
                 view = new Dictionary<int, PendingProgress>(pendingTransformations.Count);
                 foreach (KeyValuePair<int, PendingKnightTransformation> entry in pendingTransformations)
-                    view.Add(entry.Key, new PendingProgress(entry.Value.StartTime, entry.Value.DelayMilliseconds));
+                    view.Add(entry.Key, new PendingProgress(entry.Value.StartTime, entry.Value.DelayMilliseconds, entry.Value.PriorUnits));
             }
 
             Volatile.Write(ref pendingView, view);
@@ -1150,11 +827,12 @@ namespace ExtraFeatures
             public int Action;
             public int PlayerId;
             public GameTimeStamp StartTime;
+            public long PriorUnits;
             public int DelayMilliseconds;
             public int PaidGold;
             public long LimitReservationId;
             public bool HasHorseAllocation;
-            public HorseAllocation Allocation;
+            public StableHorseSlot Allocation;
 
             public eChimps ExpectedType => Action == MountAction
                 ? eChimps.CHIMP_TYPE_SWORDSMAN
@@ -1164,11 +842,13 @@ namespace ExtraFeatures
         private readonly struct PendingProgress
         {
             public readonly GameTimeStamp StartTime;
+            public readonly long PriorUnits;
             public readonly int DelayMilliseconds;
 
-            public PendingProgress(GameTimeStamp startTime, int delayMilliseconds)
+            public PendingProgress(GameTimeStamp startTime, int delayMilliseconds, long priorUnits)
             {
                 StartTime = startTime;
+                PriorUnits = priorUnits;
                 DelayMilliseconds = delayMilliseconds;
             }
         }
@@ -1177,18 +857,6 @@ namespace ExtraFeatures
         {
             public GameObject GameObject;
             public SpriteRenderer Renderer;
-        }
-
-        private sealed class DeferredSaveRequest
-        {
-            public string Path;
-            public int ScreenCentreX;
-            public int ScreenCentreY;
-            public int RealScreenCentreX;
-            public int RealScreenCentreY;
-            public bool LockMap;
-            public bool TempLockOnly;
-            public bool MapSave;
         }
     }
 }

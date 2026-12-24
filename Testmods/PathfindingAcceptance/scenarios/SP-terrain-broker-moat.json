@@ -1,0 +1,13 @@
+{
+  "enabled": true,
+  "series": "SP-terrain-broker-moat",
+  "role": "sp",
+  "quitWhenDone": true,
+  "steps": [
+    {"id":"menu","do":"WaitMainMenu","timeoutMs":90000,"allowErrors":true,"stopOnFail":true},
+    {"id":"foreign-consumer","do":"TerrainBroker.Register","stopOnFail":true},
+    {"id":"editor","do":"PathfindingManualMoatLadder.LoadEditorMap","args":["test_pathfinding.map"],"timeoutMs":90000,"stopOnFail":true},
+    {"id":"terrain-cycle","do":"TerrainBroker.MoatRoundTrip","timeoutMs":60000,"stopOnFail":true},
+    {"id":"leave","do":"QuitToMenu","timeoutMs":30000,"stopOnFail":true}
+  ]
+}

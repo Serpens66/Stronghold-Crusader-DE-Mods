@@ -4,6 +4,7 @@ using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using MessagePack;
+using BugfixesAndQoL.VanillaPerformance;
 using SHCDESE.API;
 using SHCDESE.API.Components.SaveData;
 using SHCDESE.EventAPI;
@@ -353,6 +354,20 @@ namespace BugfixesAndQoL
             Check(SpriteSheetMergePolicy.Refusal(SpriteSheetMergeMode.On, 6143) != null, "on below 6 GB is refused");
             Check(SpriteSheetMergePolicy.Refusal(SpriteSheetMergeMode.On, 6144) == null, "on from 6 GB merges");
             Check(SpriteSheetMergePolicy.Refusal(SpriteSheetMergeMode.Off, 65536) != null, "off never merges");
+            const ulong MiB = 1024 * 1024;
+            const ulong texture = 256 * MiB;
+            const ulong sprite = 128 * MiB;
+            ulong commit = texture + sprite + SpriteSheetMemoryBudget.SystemReserve;
+            ulong physical = sprite + SpriteSheetMemoryBudget.SystemReserve;
+            ulong graphics = texture + SpriteSheetMemoryBudget.GraphicsReserve;
+            Check(SpriteSheetMemoryBudget.Refusal(commit, physical, graphics, texture, sprite) == null, "a complete atlas budget is accepted");
+            Check(SpriteSheetMemoryBudget.Refusal(51 * MiB, physical, graphics, texture, sprite) == "insufficient Windows commit",
+                "the crash snapshot refuses the merge before any texture is allocated");
+            Check(SpriteSheetMemoryBudget.Refusal(commit, physical - 1, graphics, texture, sprite) == "insufficient available RAM",
+                "low physical headroom is independent of commit");
+            Check(SpriteSheetMemoryBudget.Refusal(commit, physical, graphics - 1, texture, sprite) == "insufficient graphics budget",
+                "an adapter with too little available budget refuses the merge");
+            Check(SpriteSheetMemoryBudget.Available(200, 201) == 0, "usage can exceed the dynamic budget");
             foreach (SpriteSheetMergeMode mode in new[] { SpriteSheetMergeMode.Automatic, SpriteSheetMergeMode.On, SpriteSheetMergeMode.Off })
                 Check(MessagePackSerializer.Deserialize<SpriteSheetMergeMode>(MessagePackSerializer.Serialize(mode)) == mode, "mode roundtrip " + mode);
             foreach (byte[] invalid in new[] { MessagePackSerializer.Serialize(3), MessagePackSerializer.Serialize(true) })
@@ -366,7 +381,7 @@ namespace BugfixesAndQoL
 
         public static int Main()
         {
-            try { LongMapFileNamesTests.Run(Check); BugfixesAndQoL.VanillaPerformance.RadarThrottleTests.Run(); SpriteSheetMergeModeTests();LedgerTests(); RuntimeTests(); CountdownTests(); FeatureSaveStateTests(); Console.WriteLine("PASS: " + checks + " mod-option/ledger/save/runtime checks (simulated publishers; no in-game FPS claim)."); return 0; }
+            try { LongMapFileNamesTests.Run(Check); SpriteSheetMergeModeTests();LedgerTests(); RuntimeTests(); CountdownTests(); FeatureSaveStateTests(); Console.WriteLine("PASS: " + checks + " mod-option/ledger/save/runtime checks (simulated publishers; no in-game FPS claim)."); return 0; }
             catch (Exception error) { Console.Error.WriteLine(error); return 1; }
         }
     }

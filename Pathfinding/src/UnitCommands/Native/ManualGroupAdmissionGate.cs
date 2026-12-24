@@ -37,6 +37,7 @@ namespace Pathfinding.UnitCommands
             // Native unit base + 65C + GameUnit.GlobalId(94).
             asm.mov(r10d, __dword_ptr[rcx + r13 + 0x6F0]);
             asm.cmp(__dword_ptr[r11 + 40], r10d); asm.jne(pass);
+            asm.mov(__byte_ptr[r11 + ManualRegionAdmissionBatch.HeaderBytes + ManualRegionAdmissionBatch.RejectedByGateOffset], 1);
             asm.pop(r11); asm.pop(r10); asm.popfq(); asm.jmp(reject);
             asm.Label(ref pass);
             asm.pop(r11); asm.pop(r10); asm.popfq();

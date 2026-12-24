@@ -1,0 +1,21 @@
+{
+  "enabled": true,
+  "series": "MP-siege-tent-qualification",
+  "role": "host",
+  "relay": [
+    { "from": "client", "step": "observe", "checkpoint": "client-observed-siege-tent" }
+  ],
+  "steps": [
+    { "id": "menu", "do": "WaitMainMenu", "timeoutMs": 180000, "stopOnFail": true },
+    { "id": "host", "do": "Mp.Host", "args": ["DoHostDefault", "private"], "timeoutMs": 70000, "stopOnFail": true },
+    { "id": "map", "do": "Lobby.SelectMap", "args": ["Cyclades.map"], "stopOnFail": true },
+    { "id": "setup", "do": "SiegeTent.Setup", "timeoutMs": 180000, "stopOnFail": true },
+    { "id": "roster", "do": "SiegeTent.Arm", "timeoutMs": 60000, "stopOnFail": true },
+    { "id": "ready", "do": "Mp.Ready", "args": ["after-peers"], "timeoutMs": 180000, "allowErrors": true, "stopOnFail": true },
+    { "id": "play", "do": "Lobby.Play", "timeoutMs": 240000, "stopOnFail": true },
+    { "id": "real-mp", "do": "Mp.ExpectRealMultiplayer", "stopOnFail": true },
+    { "id": "observe", "do": "SiegeTent.Observe", "timeoutMs": 1200000, "stopOnFail": true },
+    { "id": "client-observed", "do": "Paired.WaitCheckpoint", "args": ["client-observed-siege-tent"], "timeoutMs": 90000, "stopOnFail": true },
+    { "id": "leave", "do": "QuitToMenu", "timeoutMs": 50000, "stopOnFail": true }
+  ]
+}

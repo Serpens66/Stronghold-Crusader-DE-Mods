@@ -67,8 +67,13 @@ invalidate history rather than repainting the new object.
 
 BugfixesAndQoL's private native stubs own only the disjoint soil/capture spans listed
 in its `MoatTerrain/NativeDefinition.cs`. ExtraFeatures retains its height hooks;
-command-runtime task entry detours remain authoritative. The native-site registry
-records the new exclusive spans. No new APIShared interception API is introduced.
+command-runtime task entry detours remain authoritative. APIShared's terrain broker owns Paint (0x7082E).
+BugfixesAndQoL subscribes to its before-write phase, where the released Paint invalidation ran.
+Its private Erase invalidation stays at 0x7AFAF, separate from the broker's later Clear notification at 0x7AFF0.
+On brush removal, a second visit to a now-unmarked cell still reaches the soil-zero store.
+The terrain owner stages that unmarked cell's current soil before the store and restores it
+afterward. A tracked first removal uses its stored origin. An untracked moat still follows
+Vanilla's first removal.
 
 The map-scoped ushort buffer is mod memory: planned, dug, bridge and transient direct
 placement states are distinct. It never occupies spare Vanilla record fields. Only
@@ -112,7 +117,7 @@ The pitch branch of `0x77E60` accepts `PlannedMoat`. It rejects `IsMoat` via
 `0x7B060` with the installed pitch structure's zero permission entry. At
 `0x6D8DF`, `0x6D580` tests the two moat bits. The branch calls `0x61ED0` at
 `0x6D902` and clears both bits at `0x6D907` before the normal pitch writer
-`0x59380` sets `PitchTrap`. This removes a live dig task even though the pitch
+`0x59380` sets `PitchTrap`. This requests removal of the dig task even though the pitch
 admission permitted the tile. The continuation at `0x6D912` writes the display
 grid, separate from the moat task-index grid.
 
@@ -228,3 +233,80 @@ observed tiles. With the client back on view 2 at tick 2219, no additional
 resync was recorded until it returned to view 0 at tick 3343. Neither of
 the original mission archives has planned or completed moat tile flags.
 The twelve sampled runtime tasks already belonged to player 4 by tick 2.
+
+## Missing ground side under building ruins, 2026-12-08 [Vanilla facts]
+
+Native `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`,
+managed `BC8B6A395F01D48557DB413600C8DD8D1FDFD3ABDF97BFBBB68A3C56B04FD789`.
+A saved ordinary moat at `(453..457,480)` borders destroyed-building
+tiles at `(453..457,481)`. Once a camera direction exposes that bank,
+`0x7C0A0` computes `ShowHi=8` on both ruined and ordinary bank tiles.
+On the dirty land tile, `0x65830` reads StructureWas and MiscDisplay,
+selects the ruin family `0x95` at `0x65D3C` and stores its graphic
+at `0x65D44`. That branch does not assign PillarGFX. The ground pass
+`0x650C0` supplies PillarGFX `0x00090000` on ordinary land when its main
+graphic is zero. It skips the ruin tile because the main graphic is
+already populated. The map renderer `0x41D60` reads ShowHi and the
+pillar graphic separately and serializes the latter through `0x1A2D90`.
+A pillar value of zero omits the side from the packet. Managed
+`GameMap.processTestMap` uses that separate data for the chevron.
+
+Runtime readback at the same tiles, with the installed modpack and again
+with only a standalone observer and no gameplay mods, gave ruined
+`(455,481)` ShowHi `8`, GFX `0x0095000F` and pillar `0` in the
+exposed directions. Ordinary `(459,481)` gave ShowHi `8` and pillar
+`0x00090000`. The two layouts produced the same render inputs after
+loading the existing save. This comparison does not reconstruct the
+building destruction sequence that originally produced the save.
+
+The observer-only run showed the black strip under the rubble in the
+South view. Supplying the ordinary pillar to the five affected cells
+and rebuilding the view restored the side. The South and West views
+with the production patch exported ordinary side file 9, image 1,
+while the main ruin family, height, soil and structure history were
+unchanged in the sampled bank. This confirms the presentation failure
+and remedy for the saved case.
+
+The same saved bank was also changed in memory using Vanilla's worker
+fill terminal `0x69470` and completed brush `0x6FE90`. The moat tile went
+from height 0 to 8 and back to 0. Vanilla reproduced the missing pillar
+after digging again. The local fix supplied `0x00090000` before and after
+that sequence. A real two-player Coop run verified side 9/1 on both
+host and client in the South and West views. The Coop run used the same
+hook source with the deployed BugfixesAndQoL 1.0.245 and APIShared 0.84
+build base. Fresh building destruction in a new match remains unverified.
+
+## Fresh Vanilla FreeBuild reproduction, 2026-12-08 [Vanilla facts]
+
+A new game on the shipped map A Mightier Oasis had a Human hovel at
+(456,394) and a completed Human moat at Y393. The observer used the
+native constructor, completed moat brush and building damage path.
+Destroying the hovel at an existing moat produced real rubble but
+left its existing PillarGFX 0x0009000A in use. The same side remained
+visible when a second fresh game destroyed the hovel first and then
+dug, filled and re-dug a moat along its rubble.
+
+A scratch save from the second game reproduced the black strip after
+Vanilla reloaded it. StructureWas was 0x01 for the destroyed hovel,
+main GFX stayed in the ruin family 0x95 and ShowHi was 8, but the
+derived PillarGFX was zero. The neighbouring unruined control had
+the same side height and PillarGFX 0x00090000. Vanilla's save section
+table at 0x336B20 omits the pillar layer. Load initialization at
+0x8C9E clears it before graphics are derived. The test did not
+require any gameplay mods to create the state or reproduce the
+missing side on reload.
+
+## Brush removal and task lookup [Vanilla facts]
+
+Static instruction audit on 2026-12-14 for the SHA-256 above. The plan-cancel
+branch (`0x70571`) and completed brush removal (`0x70624`) call `0x61ED0`.
+That wrapper adds the native row offset to X and jumps directly to `0x61E70`
+with the resulting packed tile ID. The callee interprets the argument as a
+task slot, rejects values above 63999, and tests the slot's owner byte. For
+an occupied slot it clears the lookup at the record's tile (`0x61EAC`),
+zeroes the 16-byte record and decrements the active count (`0x61EC0`).
+Unless the packed ID happens to equal the task slot, this call can leave the
+removed tile's task in place or clear a different slot. Brush removal still
+clears the tile's moat flags. On subsequent placement `0x59210` reads the
+lookup via `0x69560` (`0x59272`) and returns a nonzero index without checking
+the referenced record when the overwrite-owner byte is zero.

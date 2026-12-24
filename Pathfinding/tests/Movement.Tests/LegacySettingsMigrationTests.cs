@@ -121,7 +121,9 @@ namespace Pathfinding.Movement.Tests
                 check(original.SequenceEqual(File.ReadAllBytes(source)), "preserving an edit after partial source validation never modifies BFQoL");
                 old[LegacyBfqolSettings.Keys.Last()] = MessagePackSerializer.Serialize(false); Write(source, old);
                 var retry = Create(root); retry.Prepare(Defaults());
-                var working = LegacyBfqolSettings.Keys.ToDictionary(key => key, _ => MessagePackSerializer.Serialize(true));
+                // Live settings contain only current properties; retired archive names are not imported.
+                var working = LegacyBfqolSettings.Keys.Except(LegacyBfqolSettings.RetiredKeys)
+                    .ToDictionary(key => key, _ => MessagePackSerializer.Serialize(true));
                 Apply(retry, root, working);
                 var stored = LegacyBfqolSettings.ReadSettings(target, null);
                 check(MessagePackSerializer.Deserialize<bool>(stored[Key]) && stored.Where(entry => entry.Key != Key).All(entry => !MessagePackSerializer.Deserialize<bool>(entry.Value)),
@@ -133,6 +135,27 @@ namespace Pathfinding.Movement.Tests
                 using (File.Open(journal, FileMode.Open, FileAccess.Read, FileShare.Read))
                     check(Reject(() => plan.PreserveEdit(Key)), "a failed cancellation-journal replacement reports failure");
                 check(original.SequenceEqual(File.ReadAllBytes(journal)), "failed cancellation write preserves the previous valid journal bytes");
+            }
+            {
+                // EnableLadderAttackPathfindingFix was removed (ladders are a fixed base capability). It stays an
+                // archived mission name, but a journal written before the removal must still load, and the old
+                // BFQoL value is never imported because the live settings no longer contain the property.
+                const string retired = "EnableLadderAttackPathfindingFix";
+                string root = next(), target = SettingsPath(root, "Pathfinding_Serp"), journal = JournalPath(root);
+                check(LegacyBfqolSettings.RetiredKeys.Contains(retired) && LegacyBfqolSettings.Keys.Contains(retired),
+                    "retired ladder setting remains an archived mission name");
+                Directory.CreateDirectory(Path.GetDirectoryName(journal));
+                File.WriteAllText(journal, "{\"Version\":1,\"AwaitingSource\":false,\"Eligible\":{},\"Pending\":{\"" + retired +
+                    "\":{\"Value\":false,\"Baseline\":true},\"" + Key + "\":{\"Value\":false,\"Baseline\":true}}}");
+                var plan = Create(root); plan.Prepare(Defaults());
+                var working = Value(true); Apply(plan, root, working);
+                var stored = LegacyBfqolSettings.ReadSettings(target, null);
+                check(!MessagePackSerializer.Deserialize<bool>(stored[Key]) && !stored.ContainsKey(retired),
+                    "a journal with a retired setting loads and still imports the remaining values");
+                string freshRoot = next(), freshTarget = SettingsPath(freshRoot, "Pathfinding_Serp");
+                var old = Value(false); old.Add(retired, MessagePackSerializer.Serialize(false)); Write(SettingsPath(freshRoot, "BugfixesAndQoL_Serp"), old);
+                var fresh = Create(freshRoot); fresh.Prepare(Defaults()); Apply(fresh, freshRoot, Value(true));
+                check(!LegacyBfqolSettings.ReadSettings(freshTarget, null).ContainsKey(retired), "a retired BFQoL value is not imported");
             }
             TestBootstrapGate(check, project, next);
             Console.WriteLine("Legacy settings migration fixtures: " + suite);

@@ -22,6 +22,13 @@ namespace CrashDiagnostics
         [DllImport(Dll, CallingConvention = CallingConvention.StdCall)] internal static extern uint CD_GetStatus();
         [DllImport(Dll, CallingConvention = CallingConvention.StdCall)] internal static extern void CD_Bootstrap(uint budgetMicros);
 
+        [DllImport(Dll, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Unicode, ExactSpelling = true)]
+        internal static extern uint CD_StartMonoMemory(string filePath, string runNonce);
+        [DllImport(Dll, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
+        internal static extern void CD_ObserveMonoMemory(long monoUsed, int collectionCount);
+        [DllImport(Dll, CallingConvention = CallingConvention.StdCall, ExactSpelling = true)]
+        internal static extern void CD_StopMonoMemory();
+
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         internal static extern IntPtr LoadLibraryExW(string path, IntPtr reserved, uint flags);
         [DllImport("kernel32.dll", SetLastError = true)]

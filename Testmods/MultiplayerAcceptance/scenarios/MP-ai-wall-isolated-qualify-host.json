@@ -1,0 +1,22 @@
+{
+  "enabled": true,
+  "series": "MP-ai-wall-isolated-qualify-host",
+  "role": "host",
+  "relay": [
+    { "from": "client", "step": "observe", "checkpoint": "client-isolated-wall" }
+  ],
+  "steps": [
+    { "id": "menu", "do": "WaitMainMenu", "timeoutMs": 180000, "stopOnFail": true, "allowErrors": true },
+    { "id": "host", "do": "Mp.Host", "args": ["DoHostDefault", "private"], "timeoutMs": 70000, "stopOnFail": true },
+    { "id": "map", "do": "Lobby.SelectMap", "args": ["Cyclades.map"], "stopOnFail": true },
+    { "id": "template", "do": "StableAccess.Setup", "timeoutMs": 300000, "stopOnFail": true },
+    { "id": "isolated-plan", "do": "AiWallIsolated.Prepare", "timeoutMs": 60000, "stopOnFail": true },
+    { "id": "arm", "do": "AiWallIsolated.Arm", "timeoutMs": 60000, "stopOnFail": true },
+    { "id": "ready", "do": "Mp.Ready", "args": ["after-peers"], "timeoutMs": 180000, "stopOnFail": true, "allowErrors": true },
+    { "id": "play", "do": "Lobby.Play", "timeoutMs": 240000, "stopOnFail": true },
+    { "id": "real-mp", "do": "Mp.ExpectRealMultiplayer", "stopOnFail": true },
+    { "id": "observe", "do": "AiWallIsolated.Observe", "timeoutMs": 180000, "stopOnFail": true },
+    { "id": "client-wall", "do": "Paired.WaitCheckpoint", "args": ["client-isolated-wall"], "timeoutMs": 90000, "stopOnFail": true },
+    { "id": "leave", "do": "QuitToMenu", "timeoutMs": 50000, "stopOnFail": true }
+  ]
+}

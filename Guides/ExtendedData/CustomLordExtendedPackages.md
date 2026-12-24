@@ -4,13 +4,13 @@
 
 ## English
 
-Create the Lord's AI and castle in the editor first. ExtendedData helps you share extra Lord files and keep the selected Lord data with a Trail.
+Create the Lord's AI and castle in the editor first. APIShared helps you share extra Lord files and keep the selected Lord data with a Trail.
 
 ### Create and share a Custom Lord
 
 1. Create and test your Lord's AI and castle files with the **Castle & CPU Lord Editor**. Keep the `.lordjson` and `.aivjson` files together in one Lord folder. An optional `avatar.png` provides the base portrait.
 2. If you want translated details, extra portraits, speech, or other Script Extender content, add `info.json` and `lordmeta.json` to that folder. The examples below show what to write. A Lord using only the base game files does not need these extra files.
-3. Test the Lord in the game. If you use it in a Trail, export the Trail with ExtendedData and keep the generated files beside its missions.
+3. Test the Lord in the game. If you use it in a Trail, export the Trail with APIShared and keep the generated files beside its missions.
 4. When uploading the Lord to Workshop, enable **Upload additional files for mod support** to include supported extra files. Review the upload warning: excluded files will not be published.
 
 For example, this `lordmeta.json` adds an English and German display name:
@@ -68,7 +68,7 @@ Use a globally unique ASCII GUID and local asset mode in `info.json`:
 }
 ```
 
-`Manifest: 0` identifies an asset/Lua package. `AssetMode: "Local"` keeps the Lord's `Override/` files private to its GUID, so several Lords can safely reuse names such as `face.png` or `attack.ogg`. If `AssetMode` is absent, the Script Extender uses `Global`, where files with the same path can replace one another. ExtendedData warns about generic Override filenames in global mode, including when `AssetMode` is absent or invalid. Use `NetworkMode: 1` instead of `0` when Lua or another package feature changes simulation state.
+`Manifest: 0` identifies an asset/Lua package. `AssetMode: "Local"` keeps the Lord's `Override/` files private to its GUID, so several Lords can safely reuse names such as `face.png` or `attack.ogg`. If `AssetMode` is absent, the Script Extender uses `Global`, where files with the same path can replace one another. APIShared warns about generic Override filenames in global mode, including when `AssetMode` is absent or invalid. Use `NetworkMode: 1` instead of `0` when Lua or another package feature changes simulation state.
 
 Add only the text and media fields your Lord uses; the complete example below shows their exact spelling.
 
@@ -196,7 +196,7 @@ Paths in `lordmeta.json` are relative to `Override/`. With `AssetMode: "Local"`,
 
 Use the complete path below `Override/` for every media reference. For example, `Override/Assets/GUI/Video/Angry.webm` is referenced as `"VideoPath": "Assets/GUI/Video/Angry"`, and `Override/fx/speech/ADD_PLAYER.wav` as `"AudioPath": "fx/speech/ADD_PLAYER"`. A bare `"Angry"` or `"ADD_PLAYER"` does not point to those files. If you rename a media file, update every matching path in `lordmeta.json`.
 
-An omitted texture extension probes `.png`, `.jpg`, `.tga`, and `.dds`. DDS is supported by the runtime but is not part of ExtendedData's Custom Lord upload allowlist. If `FacePath` cannot be loaded, the detail panel falls back to the validated `avatar.png`, then to the game's question-mark portrait.
+An omitted texture extension probes `.png`, `.jpg`, `.tga`, and `.dds`. DDS is supported by the runtime but is not part of APIShared's Custom Lord upload allowlist. If `FacePath` cannot be loaded, the detail panel falls back to the validated `avatar.png`, then to the game's question-mark portrait.
 
 Audio resolution checks:
 
@@ -278,21 +278,21 @@ Lua that changes resources, units, buildings, terrain, AI behavior, or other sim
 
 #### Custom Lords in Trails
 
-ExtendedData's Trail export writes a matching `.lordrequirements.json` sidecar for each exported mission. A normal exported mission uses `Trail_Mission_1.lordrequirements.json` beside `Trail_Mission_1.trail`; a Coop package uses `CoopMissions/01.lordrequirements.json` beside `01.coopmission.json`. The sidecar records the mission digest and, for selected Custom Lords, the configuration and AIV checksums plus available `.modlord.json` and Fixes values. Keep it with the mission when distributing the Trail.
+APIShared's Trail export writes a matching `.lordrequirements.json` sidecar for each exported mission. A normal exported mission uses `Trail_Mission_1.lordrequirements.json` beside `Trail_Mission_1.trail`; a Coop package uses `CoopMissions/01.lordrequirements.json` beside `01.coopmission.json`. The sidecar records the mission digest and, for selected Custom Lords, the configuration and AIV checksums plus available `.modlord.json` and Fixes values. Keep it with the mission when distributing the Trail.
 
 The AIC and castles come from the Trail itself. When a selected Lord has a valid `lordmeta.json`, the sidecar also retains its complete contents, even without embedded media. In the Trail Maker, **Embed Custom Lord media** optionally includes referenced images, audio and videos when exporting a normal or Coop Trail; it is disabled by default. Distribute the resulting `LordMedia/` folders with their relative locations intact alongside the missions and sidecars.
 
 Without embedded media, a registered installed Lord package can provide optional media only when its `lordmeta.json` is text-identical to the saved metadata. Matching AIC/AIV checksums alone is insufficient. The Workshop upload page reports the exported Trail's metadata/media status; its **Include modsettings** option independently controls modsettings sidecars and does not remove embedded Lord media. To change media inclusion, re-export from the Trail Maker. See [Custom Lord metadata and media in Trails](Custom%20Trail%20Mod%20Settings.md#custom-lord-metadata-and-media).
 
-If the Lord package has additional gameplay files, the matching complete package must still be installed and registered by Script Extender at startup. ExtendedData checks this before the mission starts and blocks a missing or different required package. Portraits, audio, video, and other presentation files are optional for this package check. In a Coop Trail, every participant must also have the same Coop package contents.
+If the Lord package has additional gameplay files, the matching complete package must still be installed and registered by Script Extender at startup. APIShared checks this before the mission starts and blocks a missing or different required package. Portraits, audio, video, and other presentation files are optional for this package check. In a Coop Trail, every participant must also have the same Coop package contents.
 
-#### Publishing with ExtendedData
+#### Publishing with APIShared
 
 A Workshop item must install the Lord directory as an immediate child of the item's content directory. On the upload page, keep **Upload additional files for mod support** enabled to stage supported extended files.
 
-The game handles direct root `.lordjson`, `.aivjson`, and optional `avatar.png`. ExtendedData adds this case-insensitive allowlist:
+The game handles direct root `.lordjson`, `.aivjson`, and optional `avatar.png`. APIShared adds this case-insensitive allowlist:
 
-| Location | Files added by ExtendedData |
+| Location | Files added by APIShared |
 |---|---|
 | Any directory, including the Lord root | `*.json` |
 | Lord root | direct `*.lua` |
@@ -313,7 +313,7 @@ Packages requiring DDS, XAML patches, AssetBundles, or other files outside this 
 4. Test local asset isolation with another Lord using the same relative filenames.
 5. Test localized and global audio fallback and reject unsupported WAV files cleanly.
 6. Verify `NetworkMode` for every Lua or gameplay-affecting feature.
-7. Review every ExtendedData preflight warning and the full excluded-file list in the log.
+7. Review every APIShared preflight warning and the full excluded-file list in the log.
 8. Install the published Workshop item, inspect its actual files, and repeat the runtime tests.
 
 Current upstream references:
@@ -327,13 +327,13 @@ Current upstream references:
 
 ## Deutsch
 
-Erstelle zuerst die KI und Burg deines Lords im Editor. ExtendedData hilft dir, zusätzliche Lord-Dateien weiterzugeben und die ausgewählten Lord-Daten mit einem Trail zu verbinden.
+Erstelle zuerst die KI und Burg deines Lords im Editor. APIShared hilft dir, zusätzliche Lord-Dateien weiterzugeben und die ausgewählten Lord-Daten mit einem Trail zu verbinden.
 
 ### Custom Lord erstellen und teilen
 
 1. Erstelle und teste die KI- und Burgdateien deines Lords mit dem **Castle & CPU Lord Editor**. Bewahre `.lordjson` und `.aivjson` gemeinsam in einem Lord-Ordner auf. Ein optionales `avatar.png` liefert das einfache Porträt.
 2. Wenn du übersetzte Details, weitere Porträts, Sprachausgabe oder andere Script-Extender-Inhalte möchtest, füge diesem Ordner `info.json` und `lordmeta.json` hinzu. Die Beispiele unten zeigen, was hineingehört. Ein Lord mit reinen Basisdateien benötigt diese Zusatzdateien nicht.
-3. Teste den Lord im Spiel. Wenn du ihn in einem Trail verwendest, exportiere den Trail mit ExtendedData und behalte die erzeugten Dateien neben den Missionen.
+3. Teste den Lord im Spiel. Wenn du ihn in einem Trail verwendest, exportiere den Trail mit APIShared und behalte die erzeugten Dateien neben den Missionen.
 4. Aktiviere beim Workshop-Upload des Lords **Zusätzliche Dateien für Mod-Unterstützung hochladen**, um unterstützte Zusatzdateien aufzunehmen. Prüfe die Upload-Warnung: Ausgeschlossene Dateien werden nicht veröffentlicht.
 
 Dieses Beispiel für `lordmeta.json` ergänzt einen englischen und deutschen Anzeigenamen:
@@ -391,7 +391,7 @@ Verwende in `info.json` eine weltweit eindeutige ASCII-GUID und den lokalen Asse
 }
 ```
 
-`Manifest: 0` kennzeichnet ein Asset-/Lua-Paket. `AssetMode: "Local"` hält die Dateien unter `Override/` im privaten GUID-Namensraum des Lords, sodass mehrere Lords Namen wie `face.png` oder `attack.ogg` sicher wiederverwenden können. Fehlt `AssetMode`, verwendet der Script Extender `Global`; Dateien mit demselben Pfad können sich dann gegenseitig ersetzen. ExtendedData warnt im globalen Modus vor generischen Override-Dateinamen, auch bei fehlendem oder ungültigem `AssetMode`. Verwende `NetworkMode: 1` statt `0`, wenn Lua oder ein anderes Paketfeature den Simulationszustand verändert.
+`Manifest: 0` kennzeichnet ein Asset-/Lua-Paket. `AssetMode: "Local"` hält die Dateien unter `Override/` im privaten GUID-Namensraum des Lords, sodass mehrere Lords Namen wie `face.png` oder `attack.ogg` sicher wiederverwenden können. Fehlt `AssetMode`, verwendet der Script Extender `Global`; Dateien mit demselben Pfad können sich dann gegenseitig ersetzen. APIShared warnt im globalen Modus vor generischen Override-Dateinamen, auch bei fehlendem oder ungültigem `AssetMode`. Verwende `NetworkMode: 1` statt `0`, wenn Lua oder ein anderes Paketfeature den Simulationszustand verändert.
 
 Ergänze nur die Text- und Medienfelder, die dein Lord verwendet. Das vollständige Beispiel unten zeigt die genaue Schreibweise.
 
@@ -519,7 +519,7 @@ Pfade in `lordmeta.json` sind relativ zu `Override/`. Mit `AssetMode: "Local"` v
 
 Verwende für jeden Medienbezug den vollständigen Pfad unterhalb von `Override/`. Beispielsweise wird `Override/Assets/GUI/Video/Angry.webm` als `"VideoPath": "Assets/GUI/Video/Angry"` referenziert und `Override/fx/speech/ADD_PLAYER.wav` als `"AudioPath": "fx/speech/ADD_PLAYER"`. Ein bloßes `"Angry"` oder `"ADD_PLAYER"` zeigt nicht auf diese Dateien. Nach dem Umbenennen einer Mediendatei müssen alle zugehörigen Pfade in `lordmeta.json` angepasst werden.
 
-Bei einer Textur ohne Endung werden `.png`, `.jpg`, `.tga` und `.dds` geprüft. DDS wird zur Laufzeit unterstützt, gehört aber nicht zur Custom-Lord-Upload-Allowlist von ExtendedData. Kann `FacePath` nicht geladen werden, fällt das Detailfenster auf die validierte `avatar.png` und danach auf das Fragezeichenporträt des Spiels zurück.
+Bei einer Textur ohne Endung werden `.png`, `.jpg`, `.tga` und `.dds` geprüft. DDS wird zur Laufzeit unterstützt, gehört aber nicht zur Custom-Lord-Upload-Allowlist von APIShared. Kann `FacePath` nicht geladen werden, fällt das Detailfenster auf die validierte `avatar.png` und danach auf das Fragezeichenporträt des Spiels zurück.
 
 Die Audioauflösung prüft:
 
@@ -601,21 +601,21 @@ Lua, das Ressourcen, Einheiten, Gebäude, Gelände, KI-Verhalten oder anderen Si
 
 #### Custom Lords in Trails
 
-Der Trail-Export von ExtendedData schreibt für jede exportierte Mission ein passendes `.lordrequirements.json`-Sidecar. Eine normale exportierte Mission verwendet `Trail_Mission_1.lordrequirements.json` neben `Trail_Mission_1.trail`; ein Koop-Paket verwendet `CoopMissions/01.lordrequirements.json` neben `01.coopmission.json`. Das Sidecar enthält den Missions-Hash und für ausgewählte Custom Lords die Konfigurations- und AIV-Prüfsummen sowie vorhandene `.modlord.json`- und Fixes-Werte. Gib es beim Verteilen des Trails zusammen mit der Mission weiter.
+Der Trail-Export von APIShared schreibt für jede exportierte Mission ein passendes `.lordrequirements.json`-Sidecar. Eine normale exportierte Mission verwendet `Trail_Mission_1.lordrequirements.json` neben `Trail_Mission_1.trail`; ein Koop-Paket verwendet `CoopMissions/01.lordrequirements.json` neben `01.coopmission.json`. Das Sidecar enthält den Missions-Hash und für ausgewählte Custom Lords die Konfigurations- und AIV-Prüfsummen sowie vorhandene `.modlord.json`- und Fixes-Werte. Gib es beim Verteilen des Trails zusammen mit der Mission weiter.
 
 AIC und Burgen stammen aus dem Trail selbst. Besitzt ein ausgewählter Lord eine gültige `lordmeta.json`, bewahrt das Sidecar außerdem deren vollständigen Inhalt auf, auch ohne eingebettete Medien. Im Trail Maker nimmt **Medien der Custom Lords einbetten** optional referenzierte Bilder, Audio und Videos beim Export eines normalen oder Koop-Trails auf; die Option ist standardmäßig deaktiviert. Gib die erzeugten `LordMedia/`-Ordner mit unveränderten relativen Speicherorten zusammen mit den Missionen und Sidecars weiter.
 
 Ohne eingebettete Medien kann ein registriertes installiertes Lord-Paket optionale Medien nur liefern, wenn seine `lordmeta.json` mit den gespeicherten Metadaten textidentisch ist. Übereinstimmende AIC-/AIV-Prüfsummen allein reichen nicht. Die Workshop-Upload-Seite zeigt den Metadaten-/Medienstatus des exportierten Trails an; ihre Option **Modsettings aufnehmen** steuert unabhängig davon die Modsettings-Sidecars und entfernt keine eingebetteten Lord-Medien. Um die Medienauswahl zu ändern, exportiere erneut aus dem Trail Maker. Siehe [Custom-Lord-Metadaten und Medien in Trails](Custom%20Trail%20Mod%20Settings.md#custom-lord-metadaten-und-medien).
 
-Enthält das Lord-Paket zusätzliche Gameplay-Dateien, muss das passende vollständige Paket weiterhin installiert und beim Spielstart vom Script Extender registriert sein. ExtendedData prüft dies vor Missionsbeginn und blockiert fehlende oder abweichende erforderliche Pakete. Porträts, Audio, Video und andere Darstellungsdateien sind für diese Paketprüfung optional. In einem Koop-Trail müssen außerdem alle Teilnehmer dieselben Koop-Paketinhalte besitzen.
+Enthält das Lord-Paket zusätzliche Gameplay-Dateien, muss das passende vollständige Paket weiterhin installiert und beim Spielstart vom Script Extender registriert sein. APIShared prüft dies vor Missionsbeginn und blockiert fehlende oder abweichende erforderliche Pakete. Porträts, Audio, Video und andere Darstellungsdateien sind für diese Paketprüfung optional. In einem Koop-Trail müssen außerdem alle Teilnehmer dieselben Koop-Paketinhalte besitzen.
 
-#### Veröffentlichung mit ExtendedData
+#### Veröffentlichung mit APIShared
 
 Ein Workshop-Element muss das Lord-Verzeichnis als direktes Kind seines Inhaltsverzeichnisses installieren. Lasse auf der Upload-Seite **Zusätzliche Dateien für Mod-Unterstützung hochladen** aktiviert, um unterstützte erweiterte Dateien bereitzustellen.
 
-Das Spiel verarbeitet direkte `.lordjson`, `.aivjson` und eine optionale `avatar.png` an der Wurzel. ExtendedData ergänzt diese Allowlist ohne Beachtung der Groß-/Kleinschreibung:
+Das Spiel verarbeitet direkte `.lordjson`, `.aivjson` und eine optionale `avatar.png` an der Wurzel. APIShared ergänzt diese Allowlist ohne Beachtung der Groß-/Kleinschreibung:
 
-| Ort | Von ExtendedData ergänzte Dateien |
+| Ort | Von APIShared ergänzte Dateien |
 |---|---|
 | Jedes Verzeichnis einschließlich der Lord-Wurzel | `*.json` |
 | Lord-Wurzel | direkte `*.lua` |
@@ -636,7 +636,7 @@ Pakete, die DDS, XAML-Patches, AssetBundles oder andere Dateien außerhalb diese
 4. Teste die lokale Asset-Isolation mit einem anderen Lord, der dieselben relativen Dateinamen verwendet.
 5. Teste lokalisierte und globale Audio-Fallbacks sowie die saubere Ablehnung nicht unterstützter WAV-Dateien.
 6. Prüfe `NetworkMode` für jedes Lua- oder gameplay-verändernde Feature.
-7. Prüfe jede ExtendedData-Preflight-Warnung und die vollständige Liste ausgeschlossener Dateien im Log.
+7. Prüfe jede APIShared-Preflight-Warnung und die vollständige Liste ausgeschlossener Dateien im Log.
 8. Installiere das veröffentlichte Workshop-Element, kontrolliere seine tatsächlichen Dateien und wiederhole die Laufzeittests.
 
 Aktuelle Upstream-Referenzen:

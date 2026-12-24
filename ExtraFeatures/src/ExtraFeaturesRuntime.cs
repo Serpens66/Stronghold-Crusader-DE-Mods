@@ -136,6 +136,7 @@ namespace ExtraFeatures
                 LogFeatureFailure("synchronized action packet group", ex);
             }
 
+            TryRunFeature("knight pending save", knightDismountRuntime.RegisterPendingSave);
             // Local lifecycle setup does not require a functioning custom packet group.
             TryRunFeature("gatehouse automation lifecycle", gatehouseAutomationRuntime.Initialize);
             TryRunFeature("AI defense repair lifecycle", aiDefenseRepairRuntime.Initialize);
@@ -237,6 +238,7 @@ namespace ExtraFeatures
                 Shared.DebugLogHelper.LogErrorLimited(log, "ExtraFeatures/BuildingRepairHudVisibility/unavailable",
                     "Building repair HUD hidden: native damage eligibility table could not be validated.");
             nativeLibraryAvailable = true;
+            RegisterMarketPriceModifier();
             elevatedMoatRuntime.InitializeNative(context, fixedLayoutHashValidated);
             TryRunFeature("multiplayer moat synchronization",
                 () => InitializeMoatLandRotation(context, fixedLayoutHashValidated));
@@ -308,6 +310,7 @@ namespace ExtraFeatures
             TryRunFeature("health", ReconcileHealthModifierRuntime);
             ApplyPlagueDurationSetting();
             ApplyMonkAlwaysRunSetting();
+            ApplyPlagueApothecarySearchRangeSetting();
             TryRunFeature("gatehouse automation", gatehouseAutomationRuntime.ApplySettings);
         }
 
@@ -664,6 +667,7 @@ namespace ExtraFeatures
             TryRunFeature("campfire peasants", ApplyCampfirePeasantsLimit);
             ApplyPlagueDurationSetting();
             ApplyMonkAlwaysRunSetting();
+            ApplyPlagueApothecarySearchRangeSetting();
             TryRunFeature("gatehouse automation", gatehouseAutomationRuntime.ApplySettings);
         }
 
@@ -702,10 +706,28 @@ namespace ExtraFeatures
                     settings.EnableFearFactorNeutralization, Shared.GameplayModActivationGate.IsAllowed));
         }
 
+        // These two switches control a shared native rule with no per-instance predicate.
+        // Leave that rule at vanilla when a mod registers another use of the same type.
+        private static bool HasUnitVariant(eChimps type)
+        {
+            foreach (var entry in APIShared.Units.UnitCatalog.Entries)
+                if (entry.NativeType == (int)type) return true;
+            return false;
+        }
+
+        private static bool HasHealerVariant()
+        {
+            if (HasUnitVariant(eChimps.CHIMP_TYPE_HEALER)) return true;
+            foreach (var entry in APIShared.Buildings.Variants.BuildingVariants.Entries)
+                if (entry.BuildingType == eStructs.STRUCT_HEALER) return true;
+            return false;
+        }
+
         private void ApplyMonkAlwaysRunSetting()
         {
             monkAlwaysRunPatch?.SetEnabled(
-                Shared.GameplayModActivationGate.IsEnabled(settings.EnableMod) && settings.EnableMonksAlwaysRun);
+                Shared.GameplayModActivationGate.IsEnabled(settings.EnableMod) && settings.EnableMonksAlwaysRun &&
+                !HasUnitVariant(eChimps.CHIMP_TYPE_MONK));
         }
 
         private void OnSessionStarted(Shared.GameplaySessionStartedContext context)
@@ -816,7 +838,7 @@ namespace ExtraFeatures
             try
             {
                 plagueApothecarySearchRangePatch.SetEffectiveMaximum(
-                    Shared.GameplayModActivationGate.IsEnabled(settings.EnableMod),
+                    Shared.GameplayModActivationGate.IsEnabled(settings.EnableMod) && !HasHealerVariant(),
                     settings.ApothecaryPlagueSearchDistance);
             }
             catch (Exception ex)

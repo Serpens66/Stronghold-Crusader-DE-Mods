@@ -88,3 +88,38 @@ production cursor fixture exercises pending-state clearing, provider settings,
 route repair and attack isolation. Rendering still reads final native feedback;
 formations and Shift commands continue through the original group/member
 checks. Visible Vanilla comparison and multiplayer acceptance remain pending.
+
+## 2026-12-06: mixed-group Assassin mode [Vanilla facts]
+
+The installed DLL matches SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`.
+`11B520` calls the Assassin-only tribe predicate `117820` at `11B6FE`.
+`118E00` calls the same predicate at `118E30`, keeps its result in `R12D`,
+and writes `setne(R12D != 0)` to path manager `+0x88` at `118FA6`
+before calling `196280` for each admitted member. The member's type plays
+no part in this write. A mixed group reaches this caller with mode zero
+even for its Assassin members. `196280` calls the standing-moat predicate
+at `19634D`, before the region branch and `F4930`. The independent temporary
+path probe `18E1E0` also observes `+0x88` at `18E391` to skip the ordinary
+cross-region query when Assassin mode is set.
+
+At `8F350`, the ground cursor uses the selected representative's live tile
+and calls `E2CA0` with `R9B=1`. At `E2D00`, a nonzero fourth argument skips
+the PCL-pair cache. The building approach call instead passes zero, allowing
+the native cache to share results between candidate tiles in the footprint.
+
+## 2026-12-07: hard Move target veto at the selection adapter
+
+The installed native image remains FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2.
+At 8F325 the earlier reachability result is still in EBX and the target and
+selection permission is still in R15D. Returning zero from 196870 alone can
+still take 8F367 with a positive EBX, or let 8F370 reach the elevated-start
+recovery. Clearing EAX, EBX and R15D at the existing adapter takes the native
+8F3DA ground rejection in both cases. The native dispatch stages no Move on
+that branch. Other selection adapter call sites retain the full-width result
+and both nonvolatile registers.
+
+Pathfinding uses this exit for an active `RouteTileRules.Forbidden` entry on
+the requested coordinate in ordinary Move mode, matching the synchronized
+group boundary's owner-policy check. The production emitter fixture executes
+the original Win64 displaced call with and without that decision for all six
+sites and verifies that the two registers change only in the ground branch.

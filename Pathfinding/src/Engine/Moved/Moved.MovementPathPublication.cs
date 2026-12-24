@@ -1,5 +1,6 @@
 using BepInEx.Logging;
 using APIShared;
+using APIShared.Pathfinding;
 using R3;
 using SHCDESE.API;
 using SHCDESE.EventAPI;
@@ -538,9 +539,7 @@ namespace Pathfinding.Engine
             string audit = null;
             try
             {
-                for (int index = 0; index < NativeUnitPathBufferStride; index++)
-                    path[index] = index < route.Bytes.Length ? route.Bytes[index] : (byte)0;
-                *(int*)(manager + PathManagerOutputLengthOffset) = route.DirectionCount;
+                NativeRouteOutput.WriteVerified(pathManager, (IntPtr)path, route.Bytes, route.DirectionCount, NativeUnitPathBufferStride);
                 if (!TryAuditFallbackPath(
                         pathManager, path, route.DirectionCount, plan, unit,
                         out audit, edgesAudited))
@@ -573,10 +572,7 @@ namespace Pathfinding.Engine
         {
             if (pathManager == IntPtr.Zero || path == null || backup == null)
                 return;
-            Marshal.Copy(backup, 0, (IntPtr)path, backup.Length);
-            *(byte**)((byte*)pathManager.ToPointer() + PathManagerOutputBufferOffset) = path;
-            *(int*)((byte*)pathManager.ToPointer() + PathManagerOutputLengthOffset) =
-                originalLength;
+            NativeRouteOutput.RestoreVerified(pathManager, (IntPtr)path, backup, originalLength);
         }
     }
 }

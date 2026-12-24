@@ -14,6 +14,8 @@ namespace DesyncTest
         [ThreadStatic] private static NativeCapture dispatchOwner;
         [ThreadStatic] private static CaptureEvent dispatchContext;
         [ThreadStatic] private static bool dispatchContextValid;
+        [ThreadStatic] private static int wallChoreTile;
+        [ThreadStatic] private static int repairUnitSlot;
         private int lastSample=-1,lastCheckpoint=-1;
         private int lastCheckpointMode=-1,lastCheckpointCommand=-1;
         private int lastWorkerTick=-1, workerHighWater;
@@ -25,9 +27,6 @@ namespace DesyncTest
         internal const int UnitChecksumSlots = 9999;
         internal const int BuildingChecksumSlots = 3999, BuildingRecordSize = 0x32C, BuildingRecords = 0x64CCC0C;
         internal const int BuildingChecksumsOffset = 0x1A6F0C;
-        private const int MaximumBuildingRecordsPerCheckpoint = 512;
-        private readonly uint[] recordedBuildingHashes = new uint[BuildingChecksumSlots + 1];
-        private readonly bool[] recordedBuildings = new bool[BuildingChecksumSlots + 1];
         private const int UnitManager = 0x67E8400;
         private const int WorkerPayloadSize = 28;
 
@@ -49,11 +48,10 @@ namespace DesyncTest
             if(Marshal.SizeOf<GameBuilding>()!=BuildingRecordSize ||
                 Marshal.OffsetOf<GameBuilding>(nameof(GameBuilding.r_GlobalId)).ToInt32()!=0xD8)
                 throw new InvalidOperationException("Building trace layout differs from the audited layout.");
+            ValidateWorkerFields();
+            ValidateDependencyFields();
             if(recorder.Options.WorkerPlayer!=0)
-            {
-                ValidateWorkerFields();
                 workerMarks=new WorkerMark[GameUnitManager.NativeUnitSlotCount];
-            }
         }
         internal int Tick => *(int*)(Base+TickRva);
         internal byte* M => Base+Manager;
@@ -66,10 +64,11 @@ namespace DesyncTest
         internal void WorkerDecision(int building,int player,int role,int ordinal,int entranceCalls,int result) =>
             RecordWorkerDecision(RecordKind.WorkerDecision,building,player,role,ordinal,entranceCalls,0,0,result);
 
-        internal void WorkerEntrance(int building,int player,int role,int ordinal,int call,int requested,int expansion,int result) =>
-            RecordWorkerDecision(RecordKind.WorkerEntrance,building,player,role,ordinal,call,requested,expansion,result);
+        internal void WorkerEntrance(int building,int player,int role,int ordinal,int call,int requested,int expansion,int result,WorkerAccessTrace? access) =>
+            RecordWorkerDecision(RecordKind.WorkerEntrance,building,player,role,ordinal,call,requested,expansion,result,access);
 
-        private void RecordWorkerDecision(RecordKind kind,int building,int player,int role,int ordinal,int call,int requested,int expansion,int result)
+        private void RecordWorkerDecision(RecordKind kind,int building,int player,int role,int ordinal,int call,int requested,int expansion,int result,
+            WorkerAccessTrace? access=null)
         {
             if(building < 1 || building > BuildingChecksumSlots)
             {
@@ -77,24 +76,29 @@ namespace DesyncTest
                 return;
             }
             byte* record=Base+BuildingRecords+building*BuildingRecordSize;
-            int* detail=stackalloc int[6];
+            const int decisionBytes=6*sizeof(int);
+            int size=decisionBytes+(access.HasValue?sizeof(WorkerAccessTrace):0);
+            byte* payload=stackalloc byte[size];
+            int* detail=(int*)payload;
             detail[0]=result;
             detail[1]=requested;
             detail[2]=expansion;
             detail[3]=*(short*)(record+0xFC);
             detail[4]=*(short*)(record+0xFE);
             detail[5]=*(short*)(record+0x100);
+            if(access.HasValue)*(WorkerAccessTrace*)(payload+decisionBytes)=access.Value;
             Recorder.Record(new CaptureEvent{Kind=kind,Tick=Tick,Phase=11,Opcode=-1,Player=player,Command=role,Planned=ordinal,
-                Unit=building,Global=*(int*)(record+0xD8),Stage=call},(IntPtr)detail,6*sizeof(int));
+                Unit=building,Global=*(int*)(record+0xD8),Stage=call},(IntPtr)payload,size);
         }
         internal void ResetSession()
         {
-            lastSample=-1;lastCheckpoint=-1;lastCheckpointMode=-1;lastCheckpointCommand=-1;
+            lastSample=-1;lastCheckpoint=-1;lastCheckpointMode=-1;lastCheckpointCommand=-1;lastFocusTick=-1;
             lastWorkerTick=-1;workerHighWater=0;
             terrainTick=-1;terrainPass=0;
             commandTick=-1;commandsThisTick=0;
+            ResetBuildingDependencies();
+            Array.Clear(oxCallCount,0,oxCallCount.Length);
             if(workerMarks!=null)Array.Clear(workerMarks,0,workerMarks.Length);
-            Array.Clear(recordedBuildings,0,recordedBuildings.Length);
         }
 
         private static void ValidateWorkerFields()
@@ -131,10 +135,16 @@ namespace DesyncTest
             CaptureEvent e=default;bool valid=false;
             if(Active)try {e=Context(RecordKind.Dispatch);valid=true;Recorder.Record(e,IntPtr.Zero,0);}catch{Interlocked.Increment(ref Recorder.CallbackFailures);}
             var previousOwner=dispatchOwner;var previousContext=dispatchContext;bool previousValid=dispatchContextValid;
+            int previousWallTile=wallChoreTile;
+            int previousRepairUnit=repairUnitSlot;
             dispatchOwner=this;dispatchContext=e;dispatchContextValid=valid;
+            wallChoreTile=-1;
+            repairUnitSlot=0;
             bool commandObserved=false;
+            bool focusedCommand=valid&&TraceCommand(e);
             try
             {
+              if(focusedCommand)try {CaptureRandom(e,1);}catch{Interlocked.Increment(ref Recorder.CallbackFailures);}
               if(valid&&e.Phase==0&&e.Opcode==106)
               {
                   try{commandObserved=BeginCommand(e);}
@@ -144,8 +154,10 @@ namespace DesyncTest
               if(Active&&valid)try
               {
                 if(commandObserved)EndCommand(e);
+                if(focusedCommand)CaptureRandom(e,2);
+                if(wallChoreTile>=0) NotifyWallChore(e,wallChoreTile,true);
                 e.Stage=1;Recorder.Record(e,IntPtr.Zero,0);
-                if(e.Phase==0&&e.Opcode==56)CaptureUnit(*(int*)(M+0x14D00C),4,RecordKind.Unit,e.Phase);
+                if(repairUnitSlot!=0)CaptureUnit(repairUnitSlot,4,RecordKind.Unit,e.Phase);
                 if(e.Phase==0&&e.Opcode==101)Recorder.Record(Context(RecordKind.CategoryFlags),(IntPtr)(M+0x14D34C),14);
               }catch{Interlocked.Increment(ref Recorder.CallbackFailures);}
             }
@@ -153,6 +165,8 @@ namespace DesyncTest
             {
                 if(commandObserved)Volatile.Write(ref commandBusy,0);
                 dispatchOwner=previousOwner;dispatchContext=previousContext;dispatchContextValid=previousValid;
+                wallChoreTile=previousWallTile;
+                repairUnitSlot=previousRepairUnit;
             }
         }
         internal void Arrival(int player,IntPtr data,int length)
@@ -177,14 +191,39 @@ namespace DesyncTest
             int limit=scheduled==0?180000:0x4EC;
             if(offset<0||offset>limit-length||(scheduled!=0&&(slot<0||slot>=500))){Interlocked.Increment(ref Recorder.CallbackFailures);return;}
             byte* wire=scheduled==0?M+0x84CD8+offset:M+0xB0C09+slot*0x500+offset;
-            if(e.Phase==0&&e.Opcode==56&&unpack==1&&offset==0&&length==4)
-                CaptureUnit(*(int*)wire,0,RecordKind.Unit,e.Phase);
+            e.Stage=offset; // For Field records Stage stores wire offset, not an incident number.
+            // Handler 41 unpacks the target DWORD before its first gameplay write.
+            if(dispatchOwner==this&&dispatchContextValid&&e.Phase==0&&e.Opcode==41&&unpack==1&&scheduled==1)
+            {
+                if(offset==0&&length==sizeof(int)&&wallChoreTile<0&&WallChoreObservation.Current!=null)
+                {
+                    int tile=*(int*)wire;
+                    if((uint)tile<320800)
+                    {
+                        wallChoreTile=tile;
+                        NotifyWallChore(e,tile,false);
+                    }
+                }
+                Recorder.Record(e,(IntPtr)wire,length);
+                return;
+            }
+            if(dispatchOwner==this&&dispatchContextValid&&e.Phase==0&&e.Opcode==56&&unpack==1&&offset==0&&length==4)
+            {
+                int receivedSlot=*(int*)wire;
+                CaptureUnit(receivedSlot,0,RecordKind.Unit,e.Phase);
+                if(receivedSlot>=1&&receivedSlot<=UnitChecksumSlots)repairUnitSlot=receivedSlot;
+            }
             // Capture actual wire fields during execution/packing, never mode-2 measurement.
             if(e.Phase==2)return;
             e.Unit=e.Opcode==56?*(int*)(M+0x14D00C):0;
-            e.Stage=offset; // For Field records Stage stores wire offset, not an incident number.
-            if(Recorder.IsDeep||*(int*)(M+0xDAC)!=0||(e.Phase==0&&e.Opcode==106&&unpack==1))
+            if(Recorder.IsDeep||*(int*)(M+0xDAC)!=0||(e.Phase==0&&e.Opcode==106&&unpack==1)||
+                (TraceCommand(e)&&unpack==1&&scheduled==1))
                 Recorder.Record(e,unpack==1?(IntPtr)wire:field,length);
+        }
+        private void NotifyWallChore(CaptureEvent e,int tile,bool after)
+        {
+            try { WallChoreObservation.Current?.Invoke(e.Tick,e.Player,e.Command,e.Planned,tile,after); }
+            catch { Interlocked.Increment(ref Recorder.CallbackFailures); }
         }
         internal void Checksum(bool ran,int mode)
         {
@@ -223,29 +262,17 @@ namespace DesyncTest
         {
             uint* checksums=(uint*)(M+BuildingChecksumsOffset)+player*(BuildingChecksumSlots+1);
             e.Kind=RecordKind.BuildingChecksumTable;
-            if(!Recorder.Record(e,(IntPtr)(checksums+1),BuildingChecksumSlots*sizeof(uint))||mode!=0)return;
-            e.Kind=RecordKind.BuildingState;
-            int budget=MaximumBuildingRecordsPerCheckpoint;
-            for(int id=1;id<=BuildingChecksumSlots;id++)
-            {
-                uint checksum=checksums[id];
-                bool hadRecord=recordedBuildings[id];
-                if(hadRecord&&recordedBuildingHashes[id]==checksum)continue;
-                var building=(GameBuilding*)(Base+BuildingRecords+id*BuildingRecordSize);
-                uint global=building->r_GlobalId;
-                if(!hadRecord&&global==0)continue;
-                if(budget==0){Interlocked.Increment(ref Recorder.BuildingRowsDeferred);continue;}
-                budget--;
-                e.Unit=id;e.Global=unchecked((int)global);e.Command=unchecked((int)checksum);
-                if(!Recorder.Record(e,(IntPtr)building,BuildingRecordSize))continue;
-                recordedBuildingHashes[id]=checksum;
-                recordedBuildings[id]=true;
-            }
+            Recorder.Record(e,(IntPtr)(checksums+1),BuildingChecksumSlots*sizeof(uint));
+            CaptureBuildingSnapshot(e, checksums);
         }
         internal void Sample()
         {
-            if(workerMarks!=null && Active)SampleWorkers(Tick);
-            if(!Active||!Recorder.IsDeep||!UnitContract||Tick==lastSample||Tick%Recorder.Options.Interval!=0)return;
+            if(!Active||!UnitContract)return;
+            int tick=Tick;
+            SampleBuildingDependencies(tick);
+            if(workerMarks!=null)SampleWorkers(tick);
+            SampleFocusedUnits();
+            if(!Recorder.IsDeep||Tick==lastSample||Tick%Recorder.Options.Interval!=0)return;
             lastSample=Tick;
             byte* hash=stackalloc byte[12];
             for(int id=1;id<10000;id++)

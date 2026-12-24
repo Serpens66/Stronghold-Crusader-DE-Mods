@@ -8,8 +8,8 @@
     <OutputType>Library</OutputType>
     <RootNamespace>BugfixesAndQoL</RootNamespace>
     <AssemblyName>BugfixesAndQoL</AssemblyName>
-    <AssemblyVersion>1.0.246.0</AssemblyVersion>
-    <FileVersion>1.0.246.0</FileVersion>
+    <AssemblyVersion>1.0.273.0</AssemblyVersion>
+    <FileVersion>1.0.273.0</FileVersion>
     <TargetFrameworkVersion>v4.8.1</TargetFrameworkVersion>
     <LangVersion>latest</LangVersion>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
@@ -29,12 +29,15 @@
   <PropertyGroup Condition="'$(ExtenderDir)' == '' and Exists('$(LocalScriptExtenderBuildOutput)\SHCDESE.dll')"><ExtenderDir>$(LocalScriptExtenderBuildOutput)</ExtenderDir></PropertyGroup>
   <PropertyGroup Condition="'$(ExtenderDir)' == '' and Exists('$(LocalScriptExtenderModOutput)\SHCDESE.dll')"><ExtenderDir>$(LocalScriptExtenderModOutput)</ExtenderDir></PropertyGroup>
   <ItemGroup>
+    <Compile Include="src\TrappedUnitRescue\*.cs" />
+    <Compile Include="src\MapPings\*.cs" />
     <Compile Include="src\Multiplayer\SaveLoading\*.cs" />
     <Compile Include="src\AI\Market\MarketPendingDemandFix.cs" />
     <Compile Include="src\AI\Market\MarketDemandPersistence.cs" />
     <Compile Include="src\AI\Market\MarketDemandMissionState.cs" />
     <Compile Include="src\AI\Market\MarketDemandSaveCodec.cs" />
     <Compile Include="src\AI\Market\MarketDemandTarget.cs" />
+    <Compile Include="src\AI\Market\MarketDemandRequest.cs" />
     <Compile Include="src\AI\Market\MarketDemandSites.cs" />
     <Compile Include="src\AI\Market\MarketDemandWriterHooks.cs" />
     <Compile Include="src\AI\Market\MarketAmmoDemandSource.cs" />
@@ -53,6 +56,8 @@
     <Compile Include="src\Core\Native\BfqolNativeCache.cs" />
     <Compile Include="src\Core\Native\EngineThreadLock.cs" />
     <Compile Include="src\Settings\BugfixesAndQoLViewModel.PitchStairs.cs" />
+    <Compile Include="src\Settings\BugfixesAndQoLViewModel.TrappedUnitRescue.cs" />
+    <Compile Include="src\Core\Bootstrap\BugfixesAndQoLRuntime.TrappedUnitRescue.cs" />
     <Compile Include="src\Settings\BugfixesAndQoLViewModel.Crenels.cs" />
     <Compile Include="src\Settings\BugfixesAndQoLViewModel.MarketGoods.cs" />
     <Compile Include="src\Core\Bootstrap\BugfixesAndQoLRuntime.PitchStairs.cs" />
@@ -71,8 +76,9 @@
     <Compile Include="src\VanillaPerformance\AchievementDataOptimization.cs" />
     <Compile Include="src\VanillaPerformance\SpriteSheetMergeOptimization.cs" />
     <Compile Include="src\VanillaPerformance\SpriteSheetMergeMode.cs" />
+    <Compile Include="src\VanillaPerformance\SpriteSheetMemoryBudget.cs" />
+    <Compile Include="src\VanillaPerformance\SpriteSheetD3D11.cs" />
     <Compile Include="src\VanillaPerformance\MinimapRefreshThrottle.cs" />
-    <Compile Include="src\VanillaPerformance\RadarThrottlePolicy.cs" />
     <Compile Include="src\VanillaPerformance\TribeMemberLookupCode.cs" />
     <Compile Include="src\VanillaPerformance\TribeMemberLookupOptimization.cs" />
     <Compile Include="src\GatehouseLivingCapture\CaptureAdapterEmitter.cs" />
@@ -95,6 +101,8 @@
     <Compile Include="src\DrawbridgeDestructionFix\FixRuntime.cs" />
     <Compile Include="src\SiegeCrew\NativeContract.cs" />
     <Compile Include="src\SiegeCrew\AiCrewReadinessPatch.cs" />
+    <Compile Include="src\SiegeCrew\FixesHarassmentOrderCorrection.cs" />
+    <Compile Include="src\SiegeCrew\FixesSiegeTentDirectionCorrection.cs" />
     <Compile Include="src\SiegeCrew\AutoCrewBindingPatch.cs" />
     <Compile Include="src\SiegeCrew\SiegeCrewFirePatch.cs" />
     <Compile Include="src\SiegeCrew\FixRuntime.cs" />
@@ -102,6 +110,7 @@
     <Reference Include="BepInEx"><HintPath>$(GameDir)\BepInEx\core\BepInEx.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="0Harmony"><HintPath>$(GameDir)\BepInEx\core\0Harmony.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="APIShared"><HintPath>$(ApiSharedDir)\APIShared.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="APIShared.DependencyBootstrap"><HintPath>$(ApiSharedDir)\..\..\patchers\APIShared.DependencyBootstrap.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Mono.Cecil"><HintPath>$(GameDir)\BepInEx\core\Mono.Cecil.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="MonoMod.RuntimeDetour"><HintPath>$(GameDir)\BepInEx\core\MonoMod.RuntimeDetour.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="MonoMod.Utils"><HintPath>$(GameDir)\BepInEx\core\MonoMod.Utils.dll</HintPath><Private>false</Private></Reference>
@@ -109,6 +118,8 @@
     <Reference Include="UnityEngine.AssetBundleModule"><HintPath>$(GameDir)\Stronghold Crusader Definitive Edition_Data\Managed\UnityEngine.AssetBundleModule.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.AudioModule"><HintPath>$(GameDir)\Stronghold Crusader Definitive Edition_Data\Managed\UnityEngine.AudioModule.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.CoreModule"><HintPath>$(GameDir)\Stronghold Crusader Definitive Edition_Data\Managed\UnityEngine.CoreModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.TextRenderingModule"><HintPath>$(GameDir)\Stronghold Crusader Definitive Edition_Data\Managed\UnityEngine.TextRenderingModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.TextCoreFontEngineModule"><HintPath>$(GameDir)\Stronghold Crusader Definitive Edition_Data\Managed\UnityEngine.TextCoreFontEngineModule.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.ImageConversionModule"><HintPath>$(GameDir)\Stronghold Crusader Definitive Edition_Data\Managed\UnityEngine.ImageConversionModule.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.GridModule"><HintPath>$(GameDir)\Stronghold Crusader Definitive Edition_Data\Managed\UnityEngine.GridModule.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.InputLegacyModule"><HintPath>$(GameDir)\Stronghold Crusader Definitive Edition_Data\Managed\UnityEngine.InputLegacyModule.dll</HintPath><Private>false</Private></Reference>
@@ -135,9 +146,7 @@
     <Compile Include="src\Core\Common\LocalSelectionSnapshot.cs" />
     <Compile Include="src\AI\Raid\AiRaidRetargetFixRuntime.cs" />
     <Compile Include="src\AI\Raid\RaidActivationState.cs" />
-    <Compile Include="src\AI\Raid\RaidAttackFieldEvaluation.cs" />
-    <Compile Include="src\AI\Raid\RaidSearchEvidence.cs" />
-    <Compile Include="src\AI\Raid\RaidSearchObserver.cs" />
+    <Compile Include="src\AI\Engage\*.cs" />
 
     <Compile Include="..\Shared\Runtime\Persistence\AtomicFileReplacement.cs"><Link>Shared\Runtime\Persistence\AtomicFileReplacement.cs</Link></Compile>
     <Compile Include="..\Shared\Runtime\Diagnostics\CrashBreadcrumbDiagnostics.cs"><Link>Shared\Runtime\Diagnostics\CrashBreadcrumbDiagnostics.cs</Link></Compile>
@@ -154,6 +163,7 @@
     <Compile Include="..\Shared\Runtime\Native\NativePatternResolver.cs"><Link>Shared\Runtime\Native\NativePatternResolver.cs</Link></Compile>
     <Compile Include="..\Shared\Runtime\Native\CommittedMemory.cs"><Link>Shared\Runtime\Native\CommittedMemory.cs</Link></Compile>
     <Compile Include="..\Shared\Runtime\Native\AuditedEntryDetour.cs"><Link>Shared\Runtime\Native\AuditedEntryDetour.cs</Link></Compile>
+    <Compile Include="..\Shared\Runtime\Native\StartupPatchWindow.cs"><Link>Shared\Runtime\Native\StartupPatchWindow.cs</Link></Compile>
     <Compile Include="..\Shared\Runtime\Native\NativePatchGuard.cs"><Link>Shared\Runtime\Native\NativePatchGuard.cs</Link></Compile>
     <Compile Include="..\Shared\Runtime\Native\NativeResolutionCache.cs"><Link>Shared\Runtime\Native\NativeResolutionCache.cs</Link></Compile>
     <Compile Include="..\Shared\Runtime\Native\NativeInstructionOperands.cs"><Link>Shared\Runtime\Native\NativeInstructionOperands.cs</Link></Compile>
@@ -168,8 +178,10 @@
     <Compile Include="src\Lobby\FixesSuppressMessagesSync.cs" />
     <Compile Include="src\AI\Prebuilt\AIPreplacedBuildingFixPolicy.cs" />
     <Compile Include="src\AI\Prebuilt\AIPreplacedBuildingFixRuntime.cs" />
+    <Compile Include="src\AI\Prebuilt\AIPreplacedEconomyPersistence.cs" />
     <Compile Include="src\AI\Prebuilt\AiWoodBuildCallScope.cs" />
     <Compile Include="src\AI\Economy\AIEconomyProtectionHook.cs" />
+    <Compile Include="src\AI\Economy\AiStableAccessRuntime.cs" />
     <Compile Include="src\AI\Economy\AIEmergencyDemolitionHook.cs" />
     <Compile Include="src\AI\Economy\AIEmergencyDemolitionNativeContract.cs" />
     <Compile Include="src\AI\Economy\AIEmergencyDemolitionDispatch.cs" />
@@ -205,6 +217,7 @@
     <Compile Include="src\Core\Bootstrap\BugfixesAndQoLRuntime.BuildingAndEconomy.cs" />
 
     <Compile Include="src\Core\Native\BugfixesHookInfrastructure.cs" />
+    <Compile Include="src\Core\Native\RuinTerrainSidePatch.cs" />
     <Compile Include="src\Core\Native\DemandGatedContextHook.cs" />
     <Compile Include="src\Core\Native\HookInstallPhase.cs" />
     <Compile Include="src\Core\Native\PermanentInstructionSkipPatch.cs" />
@@ -222,6 +235,7 @@
     <Compile Include="src\Multiplayer\MultiplayerGameSpeedPolicy.cs" />
     <Compile Include="src\Multiplayer\MultiplayerGameSpeedRuntime.cs" />
     <Compile Include="src\Multiplayer\MultiplayerAutosavePausePatch.cs" />
+    <Compile Include="src\Multiplayer\MultiplayerAutosavePauseCode.cs" />
     <Compile Include="src\Multiplayer\MultiplayerSafetyPolicy.cs" />
     <Compile Include="src\Multiplayer\MultiplayerTimeControlPermission.cs" />
     <Compile Include="src\Multiplayer\MultiplayerTimeControlRosterPolicy.cs" />
@@ -276,21 +290,19 @@
     <Compile Include="src\AI\Fixes\KeepFlagRotationRuntime.cs" />
     <Compile Include="src\AI\Fixes\KeepFlagRotationNative.cs" />
     <Compile Include="src\AI\Fixes\KeepFlagRotationTrampoline.cs" />
-    <Compile Include="src\Multiplayer\MultiplayerAutosavePauseCode.cs" />
     <Compile Include="src\AI\Fixes\CorruptLordDataSpawnPolicy.cs" />
     <Compile Include="src\AI\Fixes\CorruptLordDataSpawnRuntime.cs" />
     <Compile Include="src\AI\Prebuilt\PrebuiltAiWorkshopBothFixRuntime.cs" />
     <Compile Include="src\AI\Prebuilt\PrebuiltAiStorageFixRuntime.cs" />
     <Compile Include="src\AI\Prebuilt\Snake2StockpileAivFix.cs" />
-    <Compile Include="src\FixesCompatibility\FixesBuildingEntranceCorrection.cs" />
-    <Compile Include="src\SiegeCrew\FixesSiegeTentDirectionCorrection.cs" />
-    <Compile Include="src\Core\Native\RuinTerrainSidePatch.cs" />
-    <Compile Include="src\Hud\AttackHereModeCode.cs" />
-    <Compile Include="src\Hud\AttackHereModeFix.cs" />
     <Compile Include="src\AI\Prebuilt\PrebuiltAiStorageCompletionPolicy.cs" />
     <Compile Include="..\Shared\Runtime\Gameplay\DeferredStoragePlacements.cs"><Link>Shared\Runtime\Gameplay\DeferredStoragePlacements.cs</Link></Compile>
     <Compile Include="..\Shared\Runtime\Gameplay\StoragePlacementBackend.cs"><Link>Shared\Runtime\Gameplay\StoragePlacementBackend.cs</Link></Compile>
     <Compile Include="src\Buildings\NativeTannerFade.cs" />
+    <Compile Include="src\FixesCompatibility\FixesBuildingEntranceCorrection.cs" />
+    <Compile Include="src\FixesCompatibility\FixesCaptureTribeCorrection.cs" />
+    <Compile Include="src\FixesCompatibility\FixesKeepLookupCorrection.cs" />
+    <Compile Include="src\FixesCompatibility\FixesSiegeCaptureAgreement.cs" />
     <Compile Include="src\Buildings\NativeTannerFadeState.cs" />
     <Compile Include="src\Notifications\NotificationQueueNativeContract.cs" />
     <Compile Include="src\Notifications\NotificationSkipBehavior.cs" />
@@ -327,6 +339,8 @@
     <Compile Include="src\Lobby\SaveDeletionPolicy.cs" />
     <Compile Include="src\CameraDisplay\MinimapInputFeature.cs" />
     <Compile Include="src\Core\Common\LocalPerPlayerSetting.cs" />
+    <Compile Include="src\Hud\ControlGroupOverlay.cs" />
+    <Compile Include="src\Hud\ControlGroupNumbers.cs" />
     <Compile Include="src\LordAndControlGroups\LordUnitControlsFeature.cs" />
     <Compile Include="src\LordAndControlGroups\LordUnitHudRegistration.cs" />
     <Compile Include="src\Hud\LordPortraits.cs" />
@@ -404,6 +418,8 @@
     <Compile Include="src\Hud\TimerCountdownViewModel.cs" />
     <Compile Include="src\Hud\TimerCountdownFeature.cs" />
     <Compile Include="src\Hud\TroopHudMiddleClickCameraFeature.cs" />
+    <Compile Include="src\Hud\AttackHereModeCode.cs" />
+    <Compile Include="src\Hud\AttackHereModeFix.cs" />
     <Compile Include="src\Lobby\TrailCustomizationFeature.cs" />
     <Compile Include="src\Lobby\TrailCustomizationLaunchOriginApi.cs" />
     <Compile Include="src\Lobby\TrailCustomizationOriginRegistration.cs" />
@@ -453,7 +469,7 @@
   </ItemGroup>
   <ItemGroup><Compile Include="src\Core\Native\PermanentNativeSwitch.cs"/><Compile Include="src\Core\Native\NativeSwitchCatalog.cs"/></ItemGroup>
   <ItemGroup>
-    <Compile Include="src\LordTeleportGuard\LordTeleportNative.cs" />
+    <Compile Include="src\LordTeleportGuard\LordTeleportPolicy.cs" />
     <Compile Include="src\LordTeleportGuard\LordTeleportGuardRuntime.cs" />
     <Compile Include="src\Core\Bootstrap\BugfixesAndQoLRuntime.LordTeleport.cs" />
   </ItemGroup>

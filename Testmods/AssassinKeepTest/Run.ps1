@@ -22,6 +22,8 @@ $restored=$false
 try {
     try {$locked=$mutex.WaitOne(0)} catch [Threading.AbandonedMutexException] {$locked=$true}
     if(-not $locked){throw 'Another in-game test is running.'}
+    . (Join-Path $PSScriptRoot '../../Shared/Tools/Automation/Reservation.ps1')
+    Assert-TestReservation
     if(Get-Process -Name 'Stronghold Crusader Definitive Edition' -ErrorAction SilentlyContinue){throw 'Close the game first.'}
     $extra=@{}
     if($SdkRoot){

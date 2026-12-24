@@ -33,6 +33,10 @@ namespace BugfixesAndQoL
     {
         internal static readonly TimeSpan HeartbeatTimeout = TimeSpan.FromSeconds(5);
 
+        internal static bool MatchesPrompt(ulong expected, ulong current, long revision, long currentRevision,
+            bool warned, bool requiresWarning) =>
+            expected == current && revision == currentRevision && warned == requiresWarning;
+
         internal static bool TrySelect(
             IEnumerable<ResyncHostKickCandidate> candidates,
             DateTime now,

@@ -9,9 +9,28 @@ namespace Pathfinding.UnitCommands
     internal sealed unsafe partial class FormationRuntime
     {
         bool IFormationCommandHandler.IsDispatching => IsDispatching;
+        bool IFormationCommandHandler.HasPendingFormation(TribeIssueOrderMoveHereEventArgs args)
+        {
+            lock (stateSync) return Enabled && pendingCommand?.Matches(args) == true && !pendingCommand.NativeDispatchObserved;
+        }
         bool IFormationCommandHandler.HasPreparedFormation(TribeIssueOrderMoveHereEventArgs args)
         {
             lock (stateSync) return Enabled && activeCommand != null && activeCommand.Matches(args);
+        }
+        // A fully deferred command intentionally skips the native mover and its Post event.
+        void IFormationCommandHandler.CompleteDeferredFormation(TribeIssueOrderMoveHereEventArgs args, int count)
+        {
+            lock (stateSync)
+            {
+                if (activeCommand == null || !activeCommand.Matches(args)) return;
+                var evidence = FormationMoveSupport.Current;
+                if (evidence?.Matches(args) == true)
+                    evidence.FullyDeferred = count > 0 && count == activeCommand.ExpectedCount;
+                ClearUnitAssignmentFrames(activeCommand);
+                if (ReferenceEquals(commonGroupCommand, activeCommand)) commonGroupCommand = null;
+                activeCommand = null;
+                RecordFormationTargets(args, count);
+            }
         }
         bool IFormationCommandHandler.TryChooseStandardFormationSlot(IntPtr manager, int spacing, int x, int y) =>
             TryChooseStandardFormationSlot(manager, spacing, x, y);
@@ -24,7 +43,19 @@ namespace Pathfinding.UnitCommands
             OnTribeIssueOrderMoveHere(args);
         void IFormationCommandHandler.OnUnitMoveHere(UnitMoveHereEventArgs args) => OnUnitMoveHere(args);
         void IFormationCommandHandler.ResetTransientState() => ResetTransientState();
-        void IFormationCommandHandler.ClearRepairPreview() => ClearPreview();
+        void IFormationCommandHandler.ClearRepairPreview()
+        {
+            ReleaseConsumptionWatch interrupted;
+            lock (stateSync)
+            {
+                interrupted = releaseConsumptionWatch;
+                releaseConsumptionWatch = null;
+                supportHistory.Clear();
+            }
+            if (interrupted != null)
+                LogFormationSupport("repair-interrupted", $"FORMATION_OBSERVATION_INCOMPLETE reason=resync operation={interrupted.OperationId} player={interrupted.Player}");
+            ClearPreview();
+        }
         void IFormationCommandHandler.DisableForProcess(string contract, Exception exception) =>
             DisableForProcess(contract, exception);
     }

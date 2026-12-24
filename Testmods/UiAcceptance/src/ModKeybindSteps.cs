@@ -7,7 +7,7 @@ using UnityEngine;
 using Key = Noesis.Key;
 using Point = Noesis.Point;
 
-namespace UiAcceptance
+namespace InGameTestFramework
 {
     internal static class ModKeybindSteps
     {
@@ -19,7 +19,7 @@ namespace UiAcceptance
         {
             KeybindChord initial = new KeybindChord(KeyCode.F9);
             KeybindChord configured = initial;
-            var fixture = new ModKeybindRegistration(UiAcceptancePlugin.Guid, "options-acceptance", "UI Acceptance",
+            var fixture = new ModKeybindRegistration(FrameworkPlugin.Guid, "options-acceptance", "UI Acceptance",
                 () => FixtureTitle, initial, () => configured, chord => configured = chord,
                 chord => true, () => true, () => false, () => { });
             Runner.Require(ModKeybinds.TryRegister(fixture, out string reason), "Fixture registration failed: " + reason);

@@ -187,7 +187,7 @@ internal static partial class Program
                     if (string.IsNullOrWhiteSpace(dir)) continue;
                     string path = Path.Combine(dir, name);
                     if (!File.Exists(path)) continue;
-                    if (name != "BepInEx.dll" && !name.StartsWith("Mono.", StringComparison.Ordinal) &&
+                    if (name != "BepInEx.dll" && name != "0Harmony.dll" && !name.StartsWith("Mono.", StringComparison.Ordinal) &&
                         !name.StartsWith("MonoMod.", StringComparison.Ordinal)) return Assembly.LoadFrom(path);
                     // The test runner and production DLL must share the exact Cecil/MonoMod type identities.
                     if (!byteLoaded.TryGetValue(path, out Assembly loaded))
@@ -197,6 +197,12 @@ internal static partial class Program
                 return null;
             };
             mod=Assembly.LoadFrom(dll);modelType=mod.GetType("BugfixesAndQoL.BugfixesAndQoLViewModel",true);
+            if (args.Length > 3 && args[3] == "--map-ping-routing-only")
+            {
+                MapPingRoutingTests();
+                Console.WriteLine("PASS: map ping recipient resolution and pre-Steam routing: " + checks);
+                return 0;
+            }
             if (args.Length > 3 && args[3] == "--ai-market-only")
             {
                 AiMarketSettingsTests(workspace);
@@ -211,6 +217,12 @@ internal static partial class Program
                 Console.WriteLine("PASS: production settings metadata, defaults, reset, report slots and UI: " + checks);
                 return 0;
             }
+            if (args.Length > 3 && args[3] == "--preplaced-economy")
+            {
+                PreplacedEconomyTests();
+                Console.WriteLine("PASS: preplaced economy record checks: " + checks);
+                return 0;
+            }
             LocalAutosaveFileTests();
             LocalAutosaveSchedulingTests();
             LocalAutosaveLobbyChoiceTests();
@@ -219,6 +231,7 @@ internal static partial class Program
                 Console.WriteLine("PASS: local autosave file checks: " + checks);
                 return 0;
             }
+            PreplacedEconomyTests();
             FixesSuppressMessagesSyncTests(game);
             object presetModel = FormatterServices.GetUninitializedObject(modelType);
             var retired = modelType.GetMethod("IsRetiredPresetProperty", All);
@@ -302,20 +315,39 @@ internal static partial class Program
             }
             finally { System.Runtime.InteropServices.Marshal.FreeHGlobal(treeState); }
             Type lordRuntime = mod.GetType("BugfixesAndQoL.LordTeleportGuard.LordTeleportGuardRuntime", true);
-            IntPtr lordFlag = System.Runtime.InteropServices.Marshal.AllocHGlobal(4);
+            // Construct the real SDK policy handle against private fixture memory, without installing
+            // a native game hook. This observes the production BQoL gate's publication boundary.
+            FieldInfo lordPolicyField = lordRuntime.GetField("policy", All);
+            Assembly relocationApi = lordPolicyField.FieldType.Assembly;
+            Type registryType = relocationApi.GetType("APIShared.Units.UnitRelocationPolicies", true);
+            Type contextType = relocationApi.GetType("APIShared.Units.UnitRelocationContext", true);
+            IntPtr lordInterest = System.Runtime.InteropServices.Marshal.AllocHGlobal(ushort.MaxValue + 1);
             try
             {
+                object registry = Activator.CreateInstance(registryType, All, null,
+                    new object[]{lordInterest, new Action<Exception>(error => { throw new Exception("Unexpected policy fixture fault", error); })}, null);
+                MethodInfo register = registryType.GetMethod("Register", All);
+                Type unitType = Nullable.GetUnderlyingType(register.GetParameters()[2].ParameterType);
+                Type cancelType = typeof(Func<,>).MakeGenericType(contextType, typeof(bool));
+                var cancelMethod = new DynamicMethod("LordSettingsNeverCancel", typeof(bool), new[]{contextType}, typeof(Program), true);
+                ILGenerator cancelIl = cancelMethod.GetILGenerator(); cancelIl.Emit(OpCodes.Ldc_I4_0); cancelIl.Emit(OpCodes.Ret);
+                object[] registration = {"bqol-lord-settings-fixture", "lord", Enum.Parse(unitType,"CHIMP_TYPE_LORD"),
+                    cancelMethod.CreateDelegate(cancelType), 0, null, null};
+                Check((bool)register.Invoke(registry,registration), "isolated real SDK Lord policy registers");
+                object handle = registration[5];
+                object policyState = handle.GetType().GetField("Policy",All).GetValue(handle);
+                FieldInfo logicalEnabled = policyState.GetType().GetField("Enabled",All);
+                Check((int)logicalEnabled.GetValue(policyState)==0,"SDK Lord registration starts disabled");
                 object lord = FormatterServices.GetUninitializedObject(lordRuntime);
-                lordRuntime.GetField("enabled", All).SetValue(lord, lordFlag);
-                foreach(bool ready in new[]{false,true}) foreach(bool main in new[]{false,true}) foreach(bool option in new[]{false,true})
+                lordPolicyField.SetValue(lord, handle);
+                foreach(bool main in new[]{false,true}) foreach(bool option in new[]{false,true})
                 {
-                    lordRuntime.GetField("ready", All).SetValue(lord, ready);
                     lordRuntime.GetMethod("SetEnabled", All).Invoke(lord,new object[]{main,option});
-                    Check(System.Runtime.InteropServices.Marshal.ReadInt32(lordFlag) == (ready && main && option ? 1 : 0),
-                        "integrated Lord native flag follows readiness/main/host option");
+                    Check((int)logicalEnabled.GetValue(policyState)==(main && option ? 1 : 0),
+                        "integrated Lord policy follows main/host option through real SDK handle");
                 }
             }
-            finally { System.Runtime.InteropServices.Marshal.FreeHGlobal(lordFlag); }
+            finally { System.Runtime.InteropServices.Marshal.FreeHGlobal(lordInterest); }
             Policies();
             object protectedMap=Feature("VanillaMapEditorHook",Model(false,false,"ShowLoadSaveDialogControls",false));
             Check(!Bool(protectedMap,"OriginalMapProtectionEnabled"),"unused map protection has no hidden feature activation");
@@ -470,12 +502,15 @@ internal static partial class Program
     {
         var scopes=new Dictionary<string,bool>{{"EnableCompactLobbyChat",false},{"EnableLocalAutosave",false},{"EnableLordAndMapListEnhancements",false},{"EnableMissingMapSaveRecovery",false},{"EnablePitchMoatLines",false},{"EnableAreaDemolition",false},{"EnableOccupiedWallDemolition",true},{"EnableTroopPanelPageCountFix",false},{"EnableRandomOpponentSelectionEnhancements",true},{"EnableMultiplayerStartupStateFix",true},{"EnablePeaceTimeGameplayFixes",true},{"EnablePeaceTimeCivilianProximityReduction",true},{"EnablePitchStairsFix",true},{"EnableSiegeCrewDuplicationFix",true},{"EnableSiegeCrewFireLossFix",true},{"EnableTreeBlightDecayFix",true},{"EnablePrebuiltAiStorageFix",true},{"EnableAiOutpostRetargetFix",true}};
         scopes.Add("EnableAiMarketOverbuyFix", true);
+        scopes.Add("EnableAiEngageTargetFix", true);
         scopes.Add("EnableAreaConstruction", false);
+        scopes.Add("EnableMapPings", false);
         scopes.Add("EnableProjectileTrails", false);
         scopes.Add("ReplaceStandardProjectileAfterimages", true);
         scopes.Add("EnableIngameMultiplayerSaveLoading", true);
         scopes.Add("EnableSnake2StockpileAivFix", true);
         scopes.Add("EnableFixesModCorrections", true);
+        scopes.Add("FixDiagonalCrenelHeights", true);
         MethodBase ctor=modelType.GetConstructors(All).Single();
         List<Tuple<OpCode,object>> body=Instructions(ctor);
         var xaml=new XmlDocument();xaml.Load(Path.Combine(workspace,"BugfixesAndQoL/Override/ScriptExtenderUI/BugfixesAndQoLSettings.xaml"));
@@ -506,6 +541,13 @@ internal static partial class Program
         var missionProperties = (PropertyInfo[])presetApplication.GetMethod("GetMissionHostProperties")
             .Invoke(null, new[] { FormatterServices.GetUninitializedObject(modelType) });
         Check(!missionProperties.Contains(ingameLoad), "in-game multiplayer loading is excluded from mission snapshots");
+        var mapPings = modelType.GetProperty("EnableMapPings");
+        Check(!hostProperties.Contains(mapPings) && !missionProperties.Contains(mapPings) &&
+            !mapPings.GetCustomAttributesData().Any(attribute => attribute.AttributeType.Name == "SyncPerPlayerAttribute"),
+            "map pings preference stays local in multiplayer and mission presets");
+        Check(reset.Select((instruction, index) => new { instruction, index }).Any(entry =>
+            Equals(entry.instruction.Item2, mapPings.GetSetMethod()) && entry.index > 0 &&
+            reset[entry.index - 1].Item1 == OpCodes.Ldc_I4_1), "full reset enables map pings");
         var fixesCorrections = modelType.GetProperty("EnableFixesModCorrections");
         Check(hostProperties.Contains(fixesCorrections) && missionProperties.Contains(fixesCorrections),
             "Fixes corrections use the synchronized host setting in mission snapshots");

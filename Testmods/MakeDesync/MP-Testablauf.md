@@ -127,10 +127,11 @@ gewöhnliche KI. Den Graben hebt der Host auf einer freien Grasfläche aus.
 Einheiten-Resync und Vorkommen wurden bereits geprüft und müssen für die
 offenen Fälle nicht wiederholt werden.
 
-Benötigt werden die identischen Pakete auf beiden Rechnern, insbesondere
-APIShared **0.69.0** mit passendem Patcher, BugfixesAndQoL **1.0.237**,
-MakeDesync **0.2.1**, Deposit Restoration **0.3.1**, der
-AI-Market-Diagnosebuild **0.1.0** und MultiplayerRestartTest **0.1.4**.
+Verwendet auf beiden Rechnern identische Testpakete. Für die Marktprüfung
+gehören dazu der zu prüfende APIShared-Build mit passendem Patcher, der
+integrierte Handelsfix aus BugfixesAndQoL und MakeDesync mit der Marktsonde.
+Für die übrigen Prüfungen kommen die passenden Builds von Deposit Restoration
+und MultiplayerRestartTest hinzu.
 Die frühere Partie `test_stone` deckt bereits Mauerabriss und Vorkommen ab.
 Für die positiven ESC-Neustarts bleibt die neue Partie die Ausgangsmission.
 
@@ -170,15 +171,22 @@ Für die positiven ESC-Neustarts bleibt die neue Partie die Ausgangsmission.
    für den Typ absichtlich auf.
 5. Lasst die KI noch weiter handeln. Für jeden Resync vergleichen wir auf
    beiden Rechnern `MAKE_DESYNC_MARKET_BOUNDARY` bei `stage=start`
-   und `stage=complete`. `pass=True` bestätigt für diese Callbackgrenzen
-   unveränderte native Kaufzellen, geleerte private Zuordnungen und die
-   erwarteten Writer-Gates. Neue Handelsmarker oder Zähler nach dem
-   Abschluss belegen, dass die KI wieder Aufträge bearbeitet.
+   und `stage=complete`. `pass=True` bestätigt für jede Callbackgrenze
+   unveränderte native Kaufzellen und Liefergutschriften sowie die erwarteten
+   Writer-Gates. Zwischen den Grenzen übernimmt der Client den vorbereiteten
+   Hostbestand. Neue Handelsmarker nach Abschluss belegen laufenden Handel.
 
 Der spezielle Marktfall mit echtem Fünferauftrag, Rest 4 und Gutschrift 1
-braucht einen bestätigten Auftrag mit genau dieser Historie. `partialBefore`
-zeigt, ob der Beobachter zu Beginn einen passenden Zwischenstand gesehen
-hat. Für eine gezielte Reproduktion fehlt eine synchronisierte MP-Fixture.
+braucht einen bestätigten Auftrag mit genau dieser Historie. Bei
+`stage=start` und `stage=complete` muss für dieselbe Reparatur auf beiden
+Peers derselbe Eintrag unter `partialEvidence` stehen. Der Eintrag enthält
+Spieler-/Warenzelle, native Quelle und Policy-Quelle, AIC-ID sowie die Werte
+5 Produkte, 4 offen, 1 gutgeschrieben und 0 auf Lager. `repairOrdinal` und
+`tick` ordnen die separaten `MARKET_REPAIR_EVIDENCE`-Meldungen zusammen.
+Die Sonde schreibt diese Meldungen nach erfolgreicher Prüfung des Callbacks.
+Danach prüfen, ob der ursprüngliche
+Auftrag mit vier Waren endet. Für eine gezielte Reproduktion fehlt eine
+synchronisierte MP-Fixture.
 
 ## 3. ESC-Neustart zuletzt
 

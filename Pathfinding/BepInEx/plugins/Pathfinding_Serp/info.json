@@ -3,14 +3,14 @@
   "Author": "Serpens66",
   "Name": "Pathfinding",
   "Description": "Faster and smarter unit movement: shared group routes, better commands, gate routing, Assassin climbing, formations, command queue and synchronized troop movement.",
-  "Version": "0.1.17",
+  "Version": "0.1.38",
   "Website": "https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/tree/main",
   "MinimumScriptExtenderVersion": "2.14.3",
   "MaximumScriptExtenderVersion": "",
   "Dependencies": [
     {
       "GUID": "APIShared_Serp",
-      "MinimumVersion": "0.65.0"
+      "MinimumVersion": "0.100.3"
     }
   ],
   "Manifest": 1,
@@ -20,10 +20,138 @@
   ],
   "SerpChangelog": [
     {
-      "Version": "0.1.17",
+      "Version": "0.1.38",
+      "Changes": [
+        "Limit expensive Assassin wall slot searches to 32 per group order. All multiplayer participants need the same version.",
+        "Use the current group owner for gate routing when a wall attack follows group creation in the same tick.",
+        "Leave Stop commands without a group to the game without reporting an Assassin climbing failure."
+      ]
+    },
+    {
+      "Version": "0.1.37",
+      "Changes": [
+        "New option (off by default): siege towers of all players, including the AI, can also dock at diagonal walls. The bridge lowers straight onto the wall, troops leave over the three wall tiles below it, and high crenels stay closed. Requires APIShared 0.100.3. All multiplayer participants need the same version."
+      ]
+    },
+    {
+      "Version": "0.1.36",
+      "Changes": [
+        "Formation orders use the current group when the command takes effect. Troops keep the chosen aspect ratio after losses and can move around newly blocked positions. Large formations now send a single compact command. All multiplayer participants need the same version."
+      ]
+    },
+    {
+      "Version": "0.1.35",
+      "Changes": [
+        "Keep pending climbing orders and their destinations when saving immediately after a load, even before the first simulation tick."
+      ]
+    },
+    {
+      "Version": "0.1.34",
+      "Changes": [
+        "Trail Maker locks Host/Player and Default inputs and restores Author values during editing. Requires APIShared 0.100.0."
+      ]
+    },
+    {
+      "Version": "0.1.33",
+      "Changes": [
+        "Choose Fixed, Host or Default for this mod or individual settings in the Trail Maker. Requires APIShared 0.99.0."
+      ]
+    },
+    { "Version": "0.1.32", "Changes": ["Plan separate destinations and show individual move markers for Assassins and ladder users while climbing. Recheck blocked slots at landing and keep pending targets through saves."] },
+    { "Version": "0.1.31", "Changes": ["Use the same march speed for movement and attack orders based on participating troops. Fill the target wall first and gather excess troops at successive approaches along the route. Recheck blocked group destinations when landing on a ladder route."] },
+    { "Version": "0.1.30", "Changes": ["Fill connected wall positions before assigning ground destinations at the approach to stairs, siege towers, ladders or Assassin climbs."] },
+    {
+      "Version": "0.1.29",
+      "Changes": [
+        "Share movement planning across formation previews, formation orders and regular orders for friendly moats, islands and crowded ladder walls.",
+        "Show pending move targets while climbing and accept new formation moves for climbers at their next safe landing."
+      ]
+    },
+    {
+      "Version": "0.1.28",
+      "Changes": [
+        "Prevent outdated movement search results from causing multiplayer resyncs when troops cross a ladder or moat. Assassin groups also keep their targets within the current movement search."
+      ]
+    },
+    {
+      "Version": "0.1.27",
+      "Changes": [
+        "Use the effective route type and movement delay of troop variants in previews, formations, queued orders and group pace."
+      ]
+    },
+    {
+      "Version": "0.1.26",
+      "Changes": [
+        "Handle immediate APIShared 0.92.0 unit orders alongside Shift queues and formation gestures."
+      ]
+    },
+    {
+      "Version": "0.1.25",
+      "Changes": [
+        "Use APIShared 0.90.0 for player commands, route publication, ladders, gates, drawbridges and rally-point placement so other mods can share the same movement hooks."
+      ]
+    },
+    {
+      "Version": "0.1.24",
+      "Changes": [
+        "Require APIShared 0.88.4 so its central startup switch can disable region-search crash protection for troubleshooting. Pathfinding respects the selected startup state."
+      ]
+    },
+    {
+      "Version": "0.1.23",
+      "Changes": [
+        "Enable additional drawbridge passages by default, including side exits when the gate has no native passage slot. Require APIShared 0.88.3 for protected region searches."
+      ]
+    },
+    {
+      "Version": "0.1.22",
+      "Changes": [
+        "With the optional extra drawbridge passages enabled, units can use lowered drawbridges that connect several separate land areas. Requires APIShared 0.88.2."
+      ]
+    },
+    {
+      "Version": "0.1.21",
+      "Changes": [
+        "During a multiplayer resync, restore the host's pending movement orders and open escape, return and hazard waits. Restart interrupted route searches on the repaired map.",
+        "A new attack on a building now clears earlier Shift orders for melee troops that take the attack, even with improved manual commands off.",
+        "Make improved ladders a permanent part of Pathfinding: ladders no longer use the game's limited passage slots, so the limit of 199 usable ladders and gates no longer applies to them. Units use ladders in any order together with moats. The separate ladder attack setting was removed; attacks through existing ladders are always available.",
+        "Let groups move over ladders, including AI groups and players without improved manual commands. On routes with several ladders in a row, units take the next ladder after the first climb.",
+        "Without improved manual commands, a mixed group pointed at the top of an own wall shows the attack cursor as in Vanilla instead of a move over a ladder.",
+        "Show the move cursor for ground targets that troops can only reach over a ladder (also with moats on the way) when improved manual commands are off.",
+        "Use ladders placed by the map maker in matches, including routes that start behind an own moat. Saving a map in the editor preserves its native ladders for play without Pathfinding.",
+        "Spread large groups across reachable places on walls, stairs, siege tower decks and nearby ground as in Vanilla.",
+        "Reduce lag when a large group fills the available places on its ladders.",
+        "Hide old destination markers after Stop while stacked units spread out.",
+        "Let Assassins in mixed groups attack stationary defenders on Keep roofs. Use the same climb costs for Assassin moves and attacks.",
+        "When a group is sent over a ladder onto a small area with fewer free places than members, the extra members share the places there instead of walking to a spot near their start.",
+        "Units that are fighting take a new group order as in Vanilla and follow it once their fight is over; before, they could lose the order when some members of the selection were left out.",
+        "Keep mixed groups at the slowest unit's speed only on normal marches. Groups on a fast march use their own speeds.",
+        "Let knights, camel riders and other mounted units move onto passable stockpile tiles with group and destination orders.",
+        "Selecting units no longer ends their extended Shift queue. Stop in the unit panel joins all selected units into one group and ends their queues, so all of them follow the next orders.",
+        "A new move order for a climbing Assassin keeps Vanilla behavior. Stop cancels the climb, and the Assassin then follows new orders."
+      ]
+    },
+    {
+      "Version": "0.1.20",
+      "Changes": [
+        "Let troops attack buildings behind walls through existing ladder routes. Units that cannot reach the target keep their orders.",
+        "Improve mixed attacks on moving and elevated targets and keep Shift queues moving past an unreachable order.",
+        "Apply the hostile gatehouse setting to routes that hunters use to reach live prey and carcasses."
+      ]
+    },
+    {
+      "Version": "0.1.19",
+      "Changes": [
+        "Identify which Shift order queue error stopped a multiplayer game. Requires APIShared 0.87.4."
+      ]
+    },
+    {
+      "Version": "0.1.18",
       "Changes": [
         "Reduced the work needed to show the cursor when hovering over enemy buildings or checking movement for Assassins.",
-        "With friendly moat crossing enabled, mixed groups can move even if some units are stranded. Units that can reach the destination move, and stranded units keep their current orders."
+        "With friendly moat crossing enabled, mixed groups can move even if some units are stranded. Units that can reach the destination move, and stranded units keep their current orders.",
+        "Fast individual and group routes now straighten back-and-forth diagonal bends when units can take the straight section for the same or lower movement cost.",
+        "On clear ground, newly calculated direct routes keep their heading for longer, with the same number of steps."
       ]
     },
     {

@@ -563,6 +563,21 @@ namespace Pathfinding.UnitCommands
                 new HashSet<string>(StringComparer.Ordinal);
             public Dictionary<int, HashSet<int>> PublishedBuildingApproaches { get; } =
                 new Dictionary<int, HashSet<int>>();
+            internal BuildingApproachCandidate[] ManualBuildingAttackApproaches;
+            internal PlanScope ManualBuildingAttackPlan;
+            internal Dictionary<(int Player, int Source, int Target, int Mode), bool> NativeBuildingRegions;
+            internal long NativeBuildingRegionRevision;
+            internal bool BuildingLadderSearchRefreshed;
+            internal Dictionary<int, ManualUnitAttackRoute> ManualUnitAttackRoutes;
+            // GRP-01 decided every member of this AttackUnit order (PrepareUnitAttackByRule).
+            internal bool UnitAttackByRule;
+            internal int SharedUnitAttackSlots;
+            internal HashSet<int> SlotlessUnitAttackChosen;
+            internal int SlotlessObservedTargetTile;
+            internal int SlotlessBuildingAttackMember;
+            internal SlotlessLadderApproach SlotlessBuildingAttackRoute;
+            internal Dictionary<QueueUnitIdentity, int> QueueBuildingAssignments;
+            internal bool QueueBuildingConsumerWasEmpty;
             public HashSet<LadderRegionTransition> PositiveLadderRegionTransitions { get; } =
                 new HashSet<LadderRegionTransition>();
             public HashSet<int> PublishedUnitAttackApproaches { get; } = new HashSet<int>();

@@ -1,0 +1,72 @@
+{
+  "suite": "PathfindingLoadTest",
+  "kind": "api",
+  "guid": "PathfindingLoadTest_Serp",
+  "tests": [
+    {
+      "id": "PathfindingLoadTest.open-1000",
+      "scenario": "open-1000",
+      "role": "sp"
+    },
+    {
+      "id": "PathfindingLoadTest.open-5000",
+      "scenario": "open-5000",
+      "role": "sp"
+    },
+    {
+      "id": "PathfindingLoadTest.shape-end",
+      "scenario": "shape-end",
+      "role": "sp"
+    },
+    {
+      "id": "PathfindingLoadTest.shape-far",
+      "scenario": "shape-far",
+      "role": "sp"
+    },
+    {
+      "id": "PathfindingLoadTest.shape-gap",
+      "scenario": "shape-gap",
+      "role": "sp"
+    },
+    {
+      "id": "PathfindingLoadTest.startup-probe",
+      "scenario": "startup-probe",
+      "role": "sp"
+    },
+    {
+      "id": "PathfindingLoadTest.stress-observe",
+      "scenario": "stress-observe",
+      "role": "sp"
+    },
+    {
+      "id": "PathfindingLoadTest.wall-1000",
+      "scenario": "wall-1000",
+      "role": "sp"
+    },
+    {
+      "id": "PathfindingLoadTest.wall-5000",
+      "scenario": "wall-5000",
+      "role": "sp"
+    },
+    {
+      "id": "PathfindingLoadTest.wall-5000-gate",
+      "scenario": "wall-5000-gate",
+      "role": "sp"
+    },
+    {
+      "id": "PathfindingLoadTest.wall-5000-gatelarge",
+      "scenario": "wall-5000-gatelarge",
+      "role": "sp"
+    },
+    {
+      "id": "PathfindingLoadTest.wall-5000-long",
+      "scenario": "wall-5000-long",
+      "role": "sp"
+    },
+    {
+      "id": "PathfindingLoadTest.watch-bench",
+      "scenario": "watch-bench",
+      "role": "sp"
+    }
+  ]
+}

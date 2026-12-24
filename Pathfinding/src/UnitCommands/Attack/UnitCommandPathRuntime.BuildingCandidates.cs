@@ -95,6 +95,8 @@ namespace Pathfinding.UnitCommands
             {
                 ObserveBuildingCandidateConsumerWithMoat(
                     tribeManager, tribeId, builderVariant);
+                TrySeedManualBuildingAttackApproach(tribeId);
+                ObserveQueueBuildingCandidateGate(tribeId);
                 bridgeCompleted = true;
             }
             finally
@@ -126,7 +128,7 @@ namespace Pathfinding.UnitCommands
             bool ladder = !disposed && tribeManager != IntPtr.Zero && command != null &&
                 command.MapEpoch == mapEpoch && command.TribeId == tribeId &&
                 IsBuildingAttackCommand(command.Command) &&
-                settings.EnableMod && settings.EnableLadderAttackPathfindingFix;
+                settings.EnableMod;
             BuildingApproachCandidate[] vanillaCandidates = Array.Empty<BuildingApproachCandidate>();
             if (ladder)
             {

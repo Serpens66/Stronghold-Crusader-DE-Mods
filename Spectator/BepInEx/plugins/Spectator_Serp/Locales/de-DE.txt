@@ -77,7 +77,7 @@ Tools.StopPlacement=Platzieren beenden
 
 Tools.PowerCancelled=Kraftaktion abgebrochen.
 
-Tools.ResetAmountHelp=Menge auf 0 zur�cksetzen.
+Tools.ResetAmountHelp=Menge auf 0 zurücksetzen.
 Tools.Statistics=Statistik
 Tools.RefreshStatistics=Aktualisieren
 Tools.RefreshStatisticsHelp=Statistik aus der laufenden Simulation aktualisieren.

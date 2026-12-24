@@ -67,11 +67,21 @@ namespace BugfixesAndQoL.AreaConstruction
                     bool shared = Volatile.Read(ref agreed);
                     int stockpile = model.EmptyStockpileLimit;
                     int granaryArmoury = model.EmptyGranaryArmouryLimit;
+                    // These checks occur before a building exists and share one limit per group.
+                    foreach (var variant in APIShared.Buildings.Variants.BuildingVariants.Entries)
+                    {
+                        if (variant.BuildingType == SHCDESE.Interop.eStructs.STRUCT_GOODS_YARD)
+                            stockpile = StorageEmptyLimitPolicy.Vanilla;
+                        if (variant.BuildingType == SHCDESE.Interop.eStructs.STRUCT_ARMOURY ||
+                            variant.BuildingType == SHCDESE.Interop.eStructs.STRUCT_GRANARY)
+                            granaryArmoury = StorageEmptyLimitPolicy.Vanilla;
+                    }
                     bool requested = model.EnableMod &&
                         (stockpile != StorageEmptyLimitPolicy.Vanilla || granaryArmoury != StorageEmptyLimitPolicy.Vanilla);
                     bool ready = patch.CheckIntegrity();
                     if (requested && multiplayer && shared && !ready)
-                        SimulationAgreement.ReportFault("The agreed storage placement limit patch changed during map start.");
+                        SimulationAgreement.ReportFault(BugfixesAndQoLPlugin.PluginGuid, StorageEmptyLimitPatch.Feature,
+                            "start-patch-integrity-lost", "The agreed storage placement limit patch changed during map start.");
                     if (requested && ready && (!multiplayer || shared))
                         patch.SetLimits(stockpile, granaryArmoury);
                     else

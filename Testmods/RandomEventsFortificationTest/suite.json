@@ -1,0 +1,17 @@
+{
+  "suite": "RandomEventsFortificationTest",
+  "kind": "api",
+  "guid": "RandomEventsFortificationTest_Serp",
+  "tests": [
+    {
+      "id": "RandomEventsFortificationTest.closed-wall",
+      "scenario": "closed-wall",
+      "role": "sp"
+    },
+    {
+      "id": "RandomEventsFortificationTest.open-keep",
+      "scenario": "open-keep",
+      "role": "sp"
+    }
+  ]
+}

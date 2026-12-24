@@ -1,0 +1,12 @@
+{
+  "suite": "LocalResyncAcceptance",
+  "kind": "api",
+  "guid": "LocalResyncAcceptance_Serp",
+  "tests": [
+    {
+      "id": "LocalResyncAcceptance.local-resync-owners",
+      "scenario": "local-resync-owners",
+      "role": "sp"
+    }
+  ]
+}

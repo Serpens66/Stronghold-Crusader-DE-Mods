@@ -18,6 +18,18 @@ def instruction(rva, length=1, flow='Next', regs=(), targets=(), fallthrough=Non
             'fallthrough':a.hx(fallthrough) if fallthrough else None,'flagsRead':flags}
 
 class NativeAnalysisTests(unittest.TestCase):
+    def test_profile_version_reads_selected_ghidra_installation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            properties = Path(directory) / 'Ghidra' / 'application.properties'
+            properties.parent.mkdir()
+            for version in ['12.2', '12.3']:
+                with self.subTest(version=version):
+                    properties.write_text('application.name=Ghidra\napplication.version=' + version + '\napplication.release.name=DEV\n', encoding='utf-8')
+                    self.assertEqual(a.ghidra_version(directory), version)
+            properties.write_text('application.name=Ghidra\n', encoding='utf-8')
+            with self.assertRaisesRegex(ValueError, 'version metadata is missing'):
+                a.ghidra_version(directory)
+
     def test_source_changes_allow_feature_and_contract_queries(self):
         for command in [('feature','fixture'),('summary','0x1000')]:
             with patch.object(q,'freshness',return_value=({},['source changed: unfinished-mod.cs'])),patch.object(q,'dispatch',return_value={'status':'observations'}):

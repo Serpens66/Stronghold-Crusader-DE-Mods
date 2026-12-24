@@ -31,6 +31,10 @@ namespace Pathfinding.UnitCommands
             int unitId)
         {
             BuildingCursorDecision previous = activeBuildingCursorDecision;
+            PortalFingerprintCache previousLadderSearch = buildingPortalFingerprint;
+            int previousGraphChecks = buildingRouteGraphChecks;
+            buildingPortalFingerprint = new PortalFingerprintCache { Reuse = true };
+            buildingRouteGraphChecks = BuildingRouteGraphCheckLimit;
             activeBuildingCursorDecision = !disposed && ManualCommandsEnabled && !TraversalEnabled &&
                 buildingId > 0 && unitId > 0
                 ? new BuildingCursorDecision {
@@ -38,7 +42,12 @@ namespace Pathfinding.UnitCommands
                     PlacementRevision = placementRevision }
                 : null;
             try { return QualifyBuildingCursor(buildingManager, buildingId, unitId); }
-            finally { activeBuildingCursorDecision = previous; }
+            finally
+            {
+                activeBuildingCursorDecision = previous;
+                buildingPortalFingerprint = previousLadderSearch;
+                buildingRouteGraphChecks = previousGraphChecks;
+            }
         }
 
         private int QualifyBuildingCursor(IntPtr buildingManager, int buildingId, int unitId)
@@ -196,19 +205,38 @@ namespace Pathfinding.UnitCommands
             int nativeRepresentative)
         {
             pendingAttackCursorPair = null;
-            if (vanillaResult != 0)
-                return vanillaResult;
             if (disposed || selectionState == IntPtr.Zero)
                 return vanillaResult;
             // A path witness may repair reachability, never the preceding native
             // selection/target veto. Clear pending state even when this query is rejected.
             if (callSiteRva == 0x8F325 && nativeGroundPermission == 0)
                 return vanillaResult;
+            // The forced wall attack branches to rejection when this predicate is true.
+            // A legal movement endpoint on the crest must not replace the wall attack's perimeter check.
+            if (callSiteRva == 0xB7321 && manualGroundCommandMode?.Read() ==
+                APIShared.Internal.NativeTroopCommandModeReader.AttackHereCommandMode)
+                return vanillaResult;
             if (activeBuildingCursorConnectivity != null)
-                return 1;
+                return vanillaResult != 0 ? vanillaResult : 1;
 
             try
             {
+                if (callSiteRva == 0x8F325 && IsForbiddenGroundCursorDestination(selectionState, nativeRepresentative))
+                    return ForbiddenGroundCursorResult;
+                if (callSiteRva == 0x8F325 && TryConsumeFortificationMove(out AttackCursorPairScope fortificationMove))
+                {
+                    pendingAttackCursorPair = fortificationMove;
+                    return vanillaResult != 0 ? vanillaResult : 1;
+                }
+                if (callSiteRva == 0x8F325 &&
+                    TryPrepareKeepMoveCursor(selectionState, nativeRepresentative, out AttackCursorPairScope keepMove))
+                {
+                    pendingAttackCursorPair = keepMove;
+                    return vanillaResult != 0 ? vanillaResult : 1;
+                }
+                if (vanillaResult != 0)
+                    return vanillaResult;
+
                 bool hasVanillaDiggerSelection = selectionCanDigMoat(selectionState) != 0;
 
                 bool reuseRepresentative = callSiteRva == 0x8F325 && selectionState == (IntPtr)nativeUnitManager &&
@@ -348,6 +376,14 @@ namespace Pathfinding.UnitCommands
                     // Walls are not reliably represented as living GameBuilding records.
                     // The cursor's dedicated wall field is the authoritative raw signal.
                     wallTarget |= rawHoveringOverWall != 0;
+                    // At the unit-target cursor (0x8D6F9..0x8D75A, adapter 0x8D724) Vanilla's sprite hit-test chose
+                    // the hovered unit; a hostile unit on a hostile building tile (Keep roof) is a unit target there,
+                    // not a B70C0 building approach (run 044: the mixed group's cursor rejected the attack).
+                    if (hostileUnitTarget && callSiteRva == UnitTargetCursorSelectionRva)
+                    {
+                        hostileBuildingTarget = false;
+                        buildingTarget = default;
+                    }
                     if (hostileBuildingTarget)
                         fallbackKind = CursorPairFallbackKind.BuildingApproach;
                     else if (hostileUnitTarget)
@@ -391,12 +427,18 @@ namespace Pathfinding.UnitCommands
                 bool ownerRoute;
                 bool dedicatedBuildingReachability =
                     fallbackKind == CursorPairFallbackKind.BuildingApproach;
+                // Without the member rule and without a Vanilla digger only the slotless ladder ground witness
+                // runs (e.g. Portable Shields the Fixes-Mod lets climb ladders): no moat/traversal witness, so the
+                // cursor of such selections stays Vanilla wherever no ladder route exists.
+                bool ladderGroundOnly = !ManualCommandsEnabled && !hasVanillaDiggerSelection;
                 if (vanillaResult == 0 && candidateScope != null &&
-                    (ManualCommandsEnabled || hasVanillaDiggerSelection) &&
+                    (ManualCommandsEnabled || hasVanillaDiggerSelection || ladderGroundOnly) &&
                     !dedicatedBuildingReachability)
                 {
-                    groupRouteEvaluated = TryQualifySelectedGroupCursorRoute(
-                        candidateScope, out AttackCursorPairScope groupScope, out groupRoute);
+                    AttackCursorPairScope groupScope;
+                    groupRouteEvaluated = ladderGroundOnly
+                        ? TryQualifySelectedLadderGroundRoute(candidateScope, out groupScope, out groupRoute)
+                        : TryQualifySelectedGroupCursorRoute(candidateScope, out groupScope, out groupRoute);
                     ownerRoute = groupRouteEvaluated && groupRoute.AllowFallback;
                     if (groupRouteEvaluated) RecordCursorDecision(ownerRoute ? "region-connected" : "no-region-connection", candidateScope);
                     if (ownerRoute)
@@ -418,8 +460,10 @@ namespace Pathfinding.UnitCommands
                     ownerRoute = false;
                 }
                 bool functionalArmed = candidateScope != null && ownerRoute &&
-                    (ManualCommandsEnabled || hasVanillaDiggerSelection);
-                if (candidateScope != null && (ManualCommandsEnabled || hasVanillaDiggerSelection) && !dedicatedBuildingReachability)
+                    (ManualCommandsEnabled || hasVanillaDiggerSelection || ladderGroundOnly);
+                // A ladder-only selection binds E2CA0 only with its witness; otherwise E2CA0 stays native.
+                if (candidateScope != null && (ManualCommandsEnabled || hasVanillaDiggerSelection || (ladderGroundOnly && ownerRoute)) &&
+                    !dedicatedBuildingReachability)
                     pendingAttackCursorPair = candidateScope;
 
                 // A positive Vanilla answer is authoritative. Only a Vanilla rejection may be
@@ -451,18 +495,31 @@ namespace Pathfinding.UnitCommands
                         return buildingResult;
                     if (scope != null && scope.MapEpoch == mapEpoch && useCache == 1 &&
                         scope.FallbackKind != CursorPairFallbackKind.BuildingApproach &&
-                        CursorStartMatchesBoundSelection(scope, selectedUnitTileId) && CursorScopeMatchesTargetTile(scope, targetTileId))
+                        CursorStartMatchesBoundSelection(scope, selectedUnitTileId))
                     {
-                        if (scope.HasCompletedGroupWitness && scope.QualifiedTick == CaptureCurrentGameTick() &&
-                            scope.QualifiedPlacementRevision == placementRevision)
+                        bool currentWitness = scope.HasCompletedGroupWitness &&
+                            scope.QualifiedTick == CaptureCurrentGameTick() &&
+                            scope.QualifiedPlacementRevision == placementRevision;
+                        if (scope.KeepMove)
                         {
-                            Shared.DevDiag.Count("manual.cursor.groupWitnessReused");
-                            return 1;
+                            if (currentWitness && TryPublishKeepMoveCursor(scope, targetTileId))
+                                return 1;
                         }
-                        if (TryQualifySelectedGroupCursorRoute(scope, out _, out CursorGroupRouteSummary group))
+                        else if (CursorScopeMatchesTargetTile(scope, targetTileId))
                         {
-                            RecordCursorDecision(group.AllowFallback ? "region-connected" : "no-region-connection", scope);
-                            return group.AllowFallback ? 1 : 0;
+                            if (currentWitness)
+                            {
+                                Shared.DevDiag.Count("manual.cursor.groupWitnessReused");
+                                return 1;
+                            }
+                            CursorGroupRouteSummary group;
+                            if (scope.LadderGroundOnly
+                                ? TryQualifySelectedLadderGroundRoute(scope, out _, out group)
+                                : TryQualifySelectedGroupCursorRoute(scope, out _, out group))
+                            {
+                                RecordCursorDecision(group.AllowFallback ? "region-connected" : "no-region-connection", scope);
+                                return group.AllowFallback ? 1 : 0;
+                            }
                         }
                     }
                 }
@@ -506,6 +563,7 @@ namespace Pathfinding.UnitCommands
 
         internal sealed class AttackCursorPairScope
         {
+            internal bool KeepMove;
             internal bool HasCompletedGroupWitness;
             internal int QualifiedTick;
             internal long QualifiedPlacementRevision;
@@ -568,6 +626,8 @@ namespace Pathfinding.UnitCommands
             public bool GroupCursorAuthorized { get; set; }
             public bool FriendlyGroundMove { get; set; }
             public bool OrdinaryGroundMove { get; set; }
+            // Bound by the ladder ground witness alone (no member rule, no Vanilla digger selected).
+            public bool LadderGroundOnly { get; set; }
             public int FriendlyUnitId { get; set; }
             public uint FriendlyUnitGlobalId { get; set; }
             public string GroupSelectionSignature { get; set; }

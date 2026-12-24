@@ -5,10 +5,13 @@ using R3;
 using SHCDESE.API.LowLevel;
 using System;
 
+[assembly: System.Reflection.AssemblyVersion(Pathfinding.PathfindingPlugin.PluginVersion + ".0")]
+[assembly: System.Reflection.AssemblyFileVersion(Pathfinding.PathfindingPlugin.PluginVersion + ".0")]
+
 namespace Pathfinding
 {
     [BepInDependency(ScriptExtenderGuid, "2.14.3")]
-    [BepInDependency(ApiSharedGuid, "0.65.0")]
+    [BepInDependency(ApiSharedGuid, "0.100.3")]
     [BepInDependency("ExtraFeatures_Serp", BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("fixes", BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("SerpsMods_Serp", BepInDependency.DependencyFlags.SoftDependency)]
@@ -29,7 +32,7 @@ namespace Pathfinding
 
         public const string PluginGuid = "Pathfinding_Serp";
         public const string PluginName = "Pathfinding";
-        public const string PluginVersion = "0.1.17";
+        public const string PluginVersion = "0.1.38";
 
         // Static roots: the plugin component itself is destroyed by the SHCDE startup cleanup.
         private static PathfindingPlugin processRoot;
@@ -56,6 +59,10 @@ namespace Pathfinding
             runtime = new PathfindingRuntime(Logger, Settings, System.IO.Path.GetDirectoryName(Info.Location));
             SimulationAgreement.Register(PluginGuid, ExtendedShiftCommandQueueRuntime.AdmissionId, false,
                 () => runtime.IsShiftQueueReady, ExtendedShiftCommandQueueRuntime.ApplyMultiplayerAdmission);
+            UnitCommands.SlotlessLadderCandidate.RegisterMultiplayerAdmission();
+            UnitCommands.UnitCommandPathRuntime.RegisterGroupFloodAgreement(() => runtime.CommandRuntime);
+            UnitCommands.UnitCommandPathRuntime.RegisterDiagonalSiegeTowerAgreement(() => runtime.CommandRuntime);
+            UnitCommands.DiagonalSiegeBridgeArt.Register(Logger);
             CrusaderLibrary.Instance.LibraryLoaded += OnCrusaderLibraryLoaded;
             Shared.DebugLogHelper.LogInfo(Logger, $"{PluginName} {PluginVersion} loaded; awaiting native library.");
             ReportOutdatedBugfixesAndQoL();
@@ -89,7 +96,8 @@ namespace Pathfinding
                 // Initial native installation window (see PathfindingHookInfrastructure.DetourBackend).
                 HookInstallPhase.InitialLibraryLoad = true;
                 bool completed;
-                try { completed = InitializeLibraryRuntime(context); }
+                // The shared window covers AuditedEntryDetour (slotless ladder hooks) the same way.
+                try { using (Shared.StartupPatchWindow.Open(Logger)) completed = InitializeLibraryRuntime(context); }
                 finally { HookInstallPhase.InitialLibraryLoad = false; }
                 if (completed) diagnostic.Complete();
             }

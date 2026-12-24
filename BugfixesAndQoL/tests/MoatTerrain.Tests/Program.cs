@@ -150,6 +150,11 @@ internal static unsafe partial class Program
         Reject(() => history.Begin(5, 700, true, filter), "different map layout cannot reuse pending history");
         Check(!history.Active, "mismatched restore stays disabled");
         history.Reset(); history.Begin(6, 400, true, filter); history.Tiles[Tile] = tiles[Tile];
+        Check(history.Capture(false, filter) == null && history.Active && history.Tiles[Tile] == tiles[Tile],
+            "inactive capture cannot disable writers or erase live terrain");
+        Reject(() => history.Capture(true, snapshot => { snapshot[Tile] = 0; throw new InvalidDataException(); }),
+            "filter failure is visible");
+        Check(history.Active && history.Tiles[Tile] == tiles[Tile], "failed capture leaves terrain intact");
         byte[] captured = history.Capture(true, filter);
         Check(TerrainState.Decode(captured, out _)[Tile] == tiles[Tile], "production capture reads the native buffer");
         history.Tiles[OtherTile] = TerrainState.Bridge;
@@ -225,7 +230,7 @@ internal static unsafe partial class Program
             case TerrainSiteKind.Filled: a.mov(rbx, M + 0x1F3EE40); a.mov(rdi, M + 16); break;
             case TerrainSiteKind.DirectPrepare:
             case TerrainSiteKind.BrushFinished:
-            case TerrainSiteKind.Paint: a.mov(rbx, (ulong)(uint)tile); a.mov(rdi, M); break;
+                a.mov(rbx, (ulong)(uint)tile); a.mov(rdi, M); break;
             case TerrainSiteKind.BridgeRemoved:
             case TerrainSiteKind.BridgePurged:
             case TerrainSiteKind.BuildingPrepare: a.mov(rsi, (ulong)(uint)tile); break;
@@ -335,6 +340,31 @@ internal static unsafe partial class Program
         Check(History[Tile] == (TerrainState.Planned | 0x10), "new plan records a distinct stage");
         Soil[Tile] = 0x80; Execute(TerrainSiteKind.Excavated);
         Check(History[Tile] == (TerrainState.Dug | 0x80), "actual excavation captures the current, not stale planned soil");
+        var terrain = new TerrainHistory(state);
+        Reset(true, 0x40, 0, TerrainState.Planned | 0x40);
+        terrain.ClearPaintHistory(Tile); // The shared before-Paint subscriber invalidates stale history.
+        Soil[Tile] = (byte)TileType.OasisGrass; // The foreign terrain writer publishes its chosen soil.
+        Execute(TerrainSiteKind.TaskCreated);
+        Execute(TerrainSiteKind.Excavated);
+        Soil[Tile] = 0;
+        Execute(TerrainSiteKind.Filled);
+        Check(Soil[Tile] == (byte)TileType.OasisGrass && History[Tile] == 0,
+            "a newly excavated moat restores the foreign writer's grass instead of former soil");
+        // The native three-wide brush repeats its centre after the first nine cells.
+        // Each repeat still passes the original soil-zero instruction.
+        for (int repeat = 0; repeat < 4; repeat++)
+        {
+            Execute(TerrainSiteKind.DirectPrepare, 3);
+            Soil[Tile] = 0;
+            Execute(TerrainSiteKind.BrushFinished, 3);
+            Check(Soil[Tile] == (byte)TileType.OasisGrass && History[Tile] == 0,
+                "a repeated removal must not erase already restored grass");
+        }
+        Reset(true, 0x40, (uint)TilePropertyFlag.IsMoat, 0);
+        Execute(TerrainSiteKind.DirectPrepare, 3);
+        Soil[Tile] = 0; Logic[Tile] = 0;
+        Execute(TerrainSiteKind.BrushFinished, 3);
+        Check(Soil[Tile] == 0 && History[Tile] == 0, "an old moat with no recorded origin still follows Vanilla");
         Reset(true, 0x40, 0, TerrainState.Planned | 0x10); Execute(TerrainSiteKind.BrushFinished, 1);
         Check(History[Tile] == 0 && Soil[Tile] == 0x40, "plan cancellation does not repaint soil");
         Reset(true, 0x10, 0, 0); Execute(TerrainSiteKind.DirectPrepare, 2);
@@ -367,7 +397,7 @@ internal static unsafe partial class Program
         Soil[Tile] |= 2;
         Execute(TerrainSiteKind.BridgeRemoved);
         Check(Soil[Tile] == 0x10 && History[Tile] == 0, "subsequent bridge demolition restores the same original exactly");
-        foreach (TerrainSiteKind kind in new[] { TerrainSiteKind.Paint, TerrainSiteKind.BuildingPrepare, TerrainSiteKind.Replaced,
+        foreach (TerrainSiteKind kind in new[] { TerrainSiteKind.BuildingPrepare, TerrainSiteKind.Replaced,
             TerrainSiteKind.Erased, TerrainSiteKind.Vegetation, TerrainSiteKind.VegetationUpdate })
         {
             Reset(true, 0x40, 0, TerrainState.Dug | 0x10); Execute(kind);

@@ -15,9 +15,13 @@ namespace BugfixesAndQoL
         internal static bool ValidAiv(CustomisationFileManager.CustomAIV aiv) =>
             aiv?.data != null && aiv.data.Length > 0;
 
+        // The lobby offers automatic facing and four directions. Test fixtures can
+        // temporarily use this field for a forced castle selector instead.
+        internal static bool IsLobbyRotation(int rotation) => rotation >= 0 && rotation <= 4;
+
         internal static bool CanRemember(FRONT_Multiplayer.MPAIVInfo info)
         {
-            if (info == null) return false;
+            if (info == null || !IsLobbyRotation(info.rotation)) return false;
             if (!IsCustom(info)) return true;
             if (string.IsNullOrWhiteSpace(info.lordName) || info.builtIn || info.community || info.historical ||
                 info.builtInLord || info.lordConfig == null || info.aivs == null || info.aivs.Count == 0) return false;

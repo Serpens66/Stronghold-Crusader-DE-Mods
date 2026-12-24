@@ -51,7 +51,7 @@ namespace Pathfinding.UnitCommands
             value = default;
             if (!cursorGroundContractReady || !CursorOrdinaryProbeContext(unit, x, y, tick)) return false;
             var profiles = APIShared.ScriptExtenderReplacements.GamePathingManagerAPI.Instance.GetUnitTypePathfindingProfiles();
-            int type = unchecked((short)unit->r_UnitChimp);
+            int type = (int)APIShared.Pathfinding.UnitPathTraits.GetEffectivePathfindingType(unit->r_GlobalId, unit->r_UnitChimp);
             // Both F32B0 (Large) and F3060 (Default), plus DAAC0/DA590/DB650,
             // use subsets of the same directed connection grid in ordinary mode.
             if (!APIShared.IndexBounds.IsValidIndex(type, profiles.Length) ||
@@ -133,7 +133,7 @@ namespace Pathfinding.UnitCommands
             if ((tileFlags[target] & 0x30u) != 0) { return true; }
             if ((tileFlags[target] & 0x10000100u) == 0) return false;
             var profiles = APIShared.ScriptExtenderReplacements.GamePathingManagerAPI.Instance.GetUnitTypePathfindingProfiles();
-            int type = unchecked((short)unit->r_UnitChimp);
+            int type = (int)APIShared.Pathfinding.UnitPathTraits.GetEffectivePathfindingType(unit->r_GlobalId, unit->r_UnitChimp);
             if (APIShared.IndexBounds.IsValidIndex(type, profiles.Length) && profiles[type] == PathfindingProfile.Large)
             { return true; }
             return false;

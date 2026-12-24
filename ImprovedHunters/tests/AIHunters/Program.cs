@@ -11,6 +11,45 @@ internal static unsafe class Program
     private static void Check(bool value, string name)
     { if (!value) throw new Exception(name); checks++; }
 
+    private static void CheckHunterRepair()
+    {
+        using var stream = new System.IO.MemoryStream();
+        using var writer = new System.IO.BinaryWriter(stream);
+        void Row(byte kind, int id, uint owner, int prey, uint global, long until)
+        {
+            writer.Write(kind); writer.Write(id); writer.Write(owner);
+            writer.Write(prey); writer.Write(global); writer.Write(until);
+        }
+        Row(0, 0, 0, 0, 20, long.MinValue);
+        Row(1, 1, 10, 0, 0, 800);
+        Row(2, 1, 10, 0, 0, 900);
+        Row(3, 1, 10, 2, 20, 0);
+        Row(4, 1, 10, 2, 20, 0);
+        Row(5, 1, 10, 2, 20, 0);
+        Row(6, 1, 10, 0, 20, 1000);
+        var bytes = stream.ToArray();
+        ImprovedHuntersRuntime.HunterRepair Decode(uint hunter, uint corpse, bool available) =>
+            ImprovedHuntersRuntime.DecodeHunterRepair(bytes, (id, global, isHunter) =>
+                isHunter ? id == 1 && global == hunter : id == 2 && global == corpse, available);
+        var repaired = Decode(10, 20, true);
+        Check(repaired.Preserve[20] == long.MinValue && repaired.Better[1] == 800 && repaired.Idle[1] == 900 &&
+            repaired.Cooldowns[new ImprovedHuntersRuntime.HunterPreyCooldownKey(1, 20)] == 1000,
+            "Repair preserves deadlines and expired corpse sentinel");
+        Check(repaired.Targets[1].GlobalId == 20 && repaired.Hit[1].UnitId == 2 && repaired.Choices[1].GlobalId == 20,
+            "Repair preserves target and corpse identities");
+        void Reject(uint hunter, uint corpse, bool available)
+        {
+            try { Decode(hunter, corpse, available); }
+            catch (System.IO.InvalidDataException) { checks++; return; }
+            throw new Exception("Invalid hunter state was accepted");
+        }
+        Reject(11, 20, true);
+        Reject(10, 21, true);
+        Reject(10, 20, false);
+        bytes = new byte[bytes.Length - 1];
+        Reject(10, 20, true);
+    }
+
     private static void CheckWildlifeOriginRepair()
     {
         var host = new WildlifeOriginTable();
@@ -40,6 +79,7 @@ internal static unsafe class Program
         try
         {
             CheckWildlifeOriginRepair();
+            CheckHunterRepair();
             var schedule = new HunterCheckSchedule();
             Check(!schedule.TryBeginCheck(80000), "loaded save anchors at its own restored tick");
             Check(!schedule.TryBeginCheck(80000), "paused start cannot consume delay");

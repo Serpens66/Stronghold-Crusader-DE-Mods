@@ -62,7 +62,8 @@ namespace ImprovedHunters
                 new[] { eStructs.STRUCT_TANNERS_WORKSHOP },
                 created.Create)
             {
-                ShowWhen = context => context.IsOwnedByLocalPlayer && created.isEnabled(),
+                ShowWhen = context => context.IsOwnedByLocalPlayer && created.isEnabled() &&
+                    APIShared.VariantIdentity.IsOriginalBuilding(context.BuildingId, context.GlobalId),
                 Opened = created.OnOpened,
                 Updated = created.OnUpdated,
                 Closed = created.OnClosed
