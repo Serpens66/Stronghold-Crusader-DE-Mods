@@ -36,7 +36,7 @@ namespace Pathfinding
                 EnableMoveFormationEnhancements = true; EnableExtendedShiftCommandQueue = true;
                 EnableTroopMovementFix = true; EnableRallyTerrainSlowdownFix = true; EnableFastRecruitRallyMovement = true;
                 EnableMountedStockpileMovementFix = true; EnableAssemblyPointPlacementFix = true;
-                EnableAllMeleeAttack = true;
+                EnableAllMeleeAttack = false;
                 EnableDiagonalSiegeTowerDocking = false;
                 AvoidFire = false; EscapeFire = true; FireWaitIndefinitely = false; FireWaitSeconds = 60; FireReturnSeconds = 120; FireDetourPercent = 50; FireDetourMinTiles = 10;
                 AvoidPlague = false; EscapePlague = true; EscapePlagueRaised = false; PlagueWaitIndefinitely = false; PlagueWaitSeconds = 90; PlagueReturnSeconds = 180;
@@ -74,7 +74,7 @@ namespace Pathfinding
         private bool enableMoveFormationEnhancements = true, enableExtendedShiftCommandQueue = true;
         private bool enableTroopMovementFix = true, enableRallyTerrainSlowdownFix = true, enableFastRecruitRallyMovement = true;
         private bool enableMountedStockpileMovementFix = true, enableAssemblyPointPlacementFix = true;
-        private bool enableAllMeleeAttack = true;
+        private bool enableAllMeleeAttack = false;
         private bool enableDiagonalSiegeTowerDocking;
         private bool avoidFire, escapeFire = true, avoidPlague, escapePlague = true, escapePlagueRaised;
         private bool fireWaitIndefinitely, plagueWaitIndefinitely;

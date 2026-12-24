@@ -13,6 +13,7 @@
     {"id":"pathfinding-enable","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnableMod","true"],"stopOnFail":true},
     {"id":"pathfinding-core","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnablePathfindingCore","true"],"stopOnFail":true},
     {"id":"manual-commands","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnableImprovedManualUnitCommands","true"],"stopOnFail":true},
+    {"id":"direct-setting","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnableAllMeleeAttack","true"],"stopOnFail":true},
     {"id":"moat-crossing-off","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnableFriendlyMoatTraversal","false"],"stopOnFail":true},
     {"id":"formations-enabled","do":"SetModSetting","args":["Pathfinding.PathfindingPlugin::processRoot.Settings","EnableMoveFormationEnhancements","true"],"stopOnFail":true},
     {"id":"lobby-a","do":"Skirmish.Open","timeoutMs":15000,"stopOnFail":true},

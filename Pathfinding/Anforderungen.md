@@ -366,7 +366,7 @@ Kurzer Klick mit und ohne Formationssteuerung, Ziehen, Vanilla und alle eigenen 
 
 ## Gruppenbefehle für Nahkämpfer und Assassinen
 
-- Bei einem direkten Spielerangriff auf eine Einheit oder ein Gebäude einschließlich Shift gilt die Host-Einstellung `EnableAllMeleeAttack` (standardmäßig aktiv). Alle geeigneten Nahkämpfer greifen an. Erreichbare Kontaktplätze möglichst gleichmäßig nutzen und erst bei Bedarf mehrfach vergeben.
+- Bei einem direkten Spielerangriff auf eine Einheit oder ein Gebäude einschließlich Shift gilt die Host-Einstellung `EnableAllMeleeAttack`. Sie ist beim ersten Start und nach dem Zurücksetzen deaktiviert. Wenn der Host sie aktiviert, greifen alle geeigneten Nahkämpfer an. Sie nutzen erreichbare Kontaktplätze möglichst gleichmäßig und belegen sie erst bei Bedarf mehrfach.
 - Bei ausgeschalteter Option gelten Vanillas Angriffs- und Annäherungsplätze. Auch Mitglieder jenseits der nativen Liste erhalten legale Plätze zur Annäherung. Automatische Angriffe, KI, Fernkampf und Belagerungsgeräte behalten ihre Regeln.
 - Die Regel gilt unabhängig von Anmarsch, Übergängen, Warteschlange und vorherigem Klettern. Ein Zielmarker allein beweist keinen Angriff. Treffer pro Angreifer und Zielidentität getrennt prüfen.
 - Assassinen teilen die Prüfung der erreichbaren Mauerfläche innerhalb eines Gruppenbefehls. Keine pauschale Grenze von 32 Platzprüfungen. Auch bei 100 und 200 Einheiten erst die erreichbare Mauer füllen, dann eindeutig am Aufgang verteilen.

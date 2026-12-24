@@ -2309,6 +2309,10 @@ internal static class Program
         string normalizedBugfixesViewModelSource = bugfixesViewModelSource.Replace(Environment.NewLine, "\n");
         string pathfindingViewModelSource = File.ReadAllText(
             Path.Combine(workspaceRoot, "Pathfinding", "src", "Settings/PathfindingViewModel.cs"));
+        Check(pathfindingViewModelSource.Contains("private bool enableAllMeleeAttack = false;") &&
+              pathfindingViewModelSource.Contains("[SyncHostOnly] public bool EnableAllMeleeAttack") &&
+              pathfindingViewModelSource.Contains("EnableAllMeleeAttack = false;"),
+            "All-melee attacks must be a host option disabled initially and after reset");
         Check(pathfindingViewModelSource.Contains("enableAssassinCombatResumeFix = true") &&
               pathfindingViewModelSource.Contains("[SyncHostOnly] public bool EnableAssassinCombatResumeFix") &&
               pathfindingViewModelSource.Contains("EnableAssassinCombatResumeFix = true;"),
