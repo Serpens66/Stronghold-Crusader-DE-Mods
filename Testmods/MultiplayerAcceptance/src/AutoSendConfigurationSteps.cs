@@ -28,13 +28,21 @@ namespace InGameTestFramework
                 new[] { typeof(string), typeof(string), transport, typeof(ushort) }, null);
             MethodInfo capture = runtime.GetMethod("CaptureAgreementKeys", BindingFlags.Static | BindingFlags.NonPublic,
                 null, Type.EmptyTypes, null);
-            Runner.Require(create != null && capture?.ReturnType == typeof(string[]), "APIShared route agreement contract has changed");
+            const BindingFlags fields = BindingFlags.Instance | BindingFlags.NonPublic;
+            FieldInfo all = capture?.ReturnType.GetField("All", fields);
+            FieldInfo required = capture?.ReturnType.GetField("Required", fields);
+            Runner.Require(create != null && all?.FieldType == typeof(string[]) && required?.FieldType == typeof(string[]),
+                "APIShared route agreement contract has changed");
 
             object route = create.Invoke(new[] { (object)Owner, Route, Enum.Parse(transport, "AuthenticatedChore"), Protocol });
             string expected = GameSteps.Read(key, route, "AgreementKey", BindingFlags.Instance) as string;
             Runner.Require(!string.IsNullOrEmpty(expected), "APIShared did not encode the expected AutoSend route");
             yield return new Until("AutoSend's stable authenticated Chore route", () =>
-                ((string[])capture.Invoke(null, null)).Contains(expected, StringComparer.Ordinal));
+            {
+                object snapshot = capture.Invoke(null, null);
+                return ((string[])all.GetValue(snapshot)).Contains(expected, StringComparer.Ordinal) &&
+                    ((string[])required.GetValue(snapshot)).Contains(expected, StringComparer.Ordinal);
+            });
             AcceptLog.Info($"AUTOSEND_CONFIGURATION_ROUTE owner={Owner} route={Route} transport=AuthenticatedChore protocol={Protocol}");
         }
 

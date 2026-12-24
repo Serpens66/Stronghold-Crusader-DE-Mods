@@ -87,6 +87,13 @@ class Catalog:
         name = case["id"]
         require(case["suite"] not in self.errors, self.errors.get(case["suite"]))
         result = dict(case, kind=suite["kind"], directory=str(suite["directory"]))
+        if "hostStartupProfile" in case:
+            require(suite["kind"] == "framework" and case["role"] == "host", "Startup profile requires a paired host")
+            guid = identifier(case["hostStartupProfile"])
+            profile = suite["directory"]/"Fixtures"/identifier(name)/guid/"settings.msgpack"
+            require(profile.resolve().is_relative_to(suite["directory"].resolve()) and
+                    profile.is_file() and profile.stat().st_size, f"Missing or invalid profile {profile}")
+            result["hostStartupProfile"] = str(profile)
         if suite["kind"] == "tool":
             for entry in case.get("entry", []):
                 path = (suite["directory"]/entry).resolve()
@@ -221,14 +228,27 @@ def workspace_proof():
                          r" Run .\APIShared\build.bat /workspace /tests:full /nopause /noinstall")
 
 
+def check_framework_api(info, installed):
+    for dep in info.get("Dependencies", []):
+        if dep["GUID"] == "APIShared_Serp" and dep.get("MinimumVersion"):
+            minimum = dep["MinimumVersion"]
+            require(tuple(map(int, installed.split("."))) >= tuple(map(int, minimum.split("."))),
+                    f"{CORE} requires APIShared >= {minimum}, supplied {installed}")
+
+
 def stage_files(cases, layout, api):
-    check_api(api)
+    version = check_api(api)["version"]
+    if any(case["kind"] == "framework" for case in cases):
+        check_framework_api(read(TESTS/CORE/"BepInEx/plugins"/GUID/"info.json"), version)
     paths = {api/"plugins/APIShared_Serp", api/"patchers/APIShared.DependencyBootstrap.dll", layout}
     for case in cases:
         require(case["kind"] != "tool" and not case.get("manual"), f"Special workflow: {case}")
         require(case["role"] != "client", "Select the host for a paired test")
         for mod in case.get("mods", []):
             require((layout/(mod+"_Serp")).is_dir() or (layout/"SerpsMods_Serp").is_dir(), f"{case['id']}: missing {mod}")
+        for plugin in case.get("testPlugins", []):
+            dll = layout/(identifier(plugin)+"_Serp")/(plugin+".dll")
+            require(dll.is_file(), f"{case['id']}: missing test plugin {dll}")
         if case["kind"] == "api":
             package = Path(case["directory"])/"obj/TestPackage"/case["guid"]
             dll = package/(case["suite"]+".dll")
@@ -239,6 +259,8 @@ def stage_files(cases, layout, api):
         else:
             paths.add(TESTS / CORE / "BepInEx/plugins" / GUID)
             paths.add(Path(case["path"]))
+            if "hostStartupProfile" in case:
+                paths.add(Path(case["hostStartupProfile"]))
             if "peer" in case:
                 paths.add(Path(case["peer"]))
             for module in case["modules"]:
@@ -319,7 +341,8 @@ def run_series(queue, key, job):
                             shutil.copy2(TESTS/module/"obj/module"/(module+".dll"), modules)
                 if paired:
                     held = True
-                    powershell(pair, "-HostScenario",case["path"],"-ClientScenario",case["peer"],
+                    profile = ["-HostStartupProfile", case["hostStartupProfile"]] if "hostStartupProfile" in case else []
+                    powershell(pair, *profile, "-HostScenario",case["path"],"-ClientScenario",case["peer"],
                                "-PluginLayout",staged,*common,"-KeepLayout",log=log)
                 else:
                     params = dict(GameDir=str(GAME), ModGuid=case.get("guid",GUID),ModPackage=str(package),

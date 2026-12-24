@@ -178,18 +178,19 @@ namespace InGameTestFramework
 
             private unsafe void RemoveStopShooters(int defender)
             {
-                // One-based projectile source slots confirmed by both peers in
-                // paired-9d633d94b32d and paired-ed999fa1782a on 4spielerkarte.map.
-                int[] confirmedSlots = { 13, 14, 15, 16, 17 };
+                // Starting armies and unit slots vary with the installed modpack.
                 var shooters = FindStopShooters(defender);
-                foreach (int slot in confirmedSlots)
-                    Runner.Require(shooters.Exists(shooter => shooter.Slot == slot),
-                        $"Stop fixture projectile source slot {slot} is not a ranged defender");
                 var units = GameUnitManagerAPI.Instance;
                 foreach (var shooter in shooters)
+                {
+                    Runner.Require(UnitAccess.TryGetById(shooter.Slot, out GameUnit* unit, out _) &&
+                        unit->r_GlobalId == shooter.Global && unit->r_UnitChimp == shooter.Type &&
+                        unit->r_ControllableForPlayerId == defender && IsStopProjectileSource(unit->r_UnitChimp),
+                        $"Stop fixture ranged defender changed at {shooter.Slot}/{shooter.Global}");
                     Runner.Require(APIShared.UnitAccess.TryGetById(units, shooter.Slot, out _, out _) &&
                         units.DeleteUnitSafe(shooter.Slot),
                         $"could not remove Stop fixture projectile source {shooter.Slot}/{shooter.Global}");
+                }
                 RemovedShooters = shooters.ToArray();
             }
 

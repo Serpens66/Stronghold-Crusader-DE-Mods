@@ -59,6 +59,7 @@
     "Coop.ArmContinuation",
     "Coop.ArmExtendedDataRepeat",
     "Coop.CancelConfirmation",
+    "Coop.WaitPartnerLeft",
     "Coop.ContinueAfterWin",
     "Coop.DelayConfirmation",
     "Coop.ExpectContinuedMission",
@@ -426,6 +427,7 @@
     },
     {
       "id": "MP-arrival-shield-resync-host",
+      "testPlugins": ["MakeDesync"],
       "role": "host",
       "client": "MP-arrival-shield-resync-client.json",
       "mods": [
@@ -493,6 +495,7 @@
     },
     {
       "id": "MP-fast-movement-repair-host",
+      "testPlugins": ["MakeDesync"],
       "role": "host",
       "client": "MP-fast-movement-repair-client.json",
       "mods": [
@@ -526,6 +529,7 @@
     },
     {
       "id": "MP-mixed-repair-host",
+      "testPlugins": ["MakeDesync"],
       "role": "host",
       "client": "MP-mixed-repair-client.json"
     },
@@ -535,6 +539,7 @@
     },
     {
       "id": "MP-moat-escape-resync-host",
+      "testPlugins": ["MakeDesync"],
       "role": "host",
       "client": "MP-moat-escape-resync-client.json",
       "mods": [
@@ -601,6 +606,7 @@
     },
     {
       "id": "MP-pending-rescue-and-moat-resync-host",
+      "testPlugins": ["MakeDesync"],
       "role": "host",
       "client": "MP-pending-rescue-and-moat-resync-client.json",
       "mods": [
@@ -625,6 +631,7 @@
     },
     {
       "id": "MP-persisted-autosend-host",
+      "hostStartupProfile": "BugfixesAndQoL_Serp",
       "role": "host",
       "client": "MP-persisted-autosend-client.json"
     },
@@ -634,6 +641,7 @@
     },
     {
       "id": "MP-pooled-workshop-repair-host",
+      "testPlugins": ["MakeDesync"],
       "role": "host",
       "client": "MP-pooled-workshop-repair-client.json"
     },
@@ -700,6 +708,7 @@
     },
     {
       "id": "MP-save-six-host",
+      "testPlugins": ["MakeDesync"],
       "role": "host",
       "client": "MP-save-six-client.json",
       "mods": [

@@ -383,6 +383,16 @@ namespace InGameTestFramework
 
             private object Ledger() => RepairMember(RepairMember(workers, "Supervisor"), "Ledger");
             private static int Count(object ledger) => (int)RepairMember(ledger, "Count");
+            // Host OFF retains local legacy receipts without synchronizing or executing them.
+            private void RequireInactiveLedger()
+            {
+                object ledger = Ledger();
+                bool host = FrameworkPlugin.Missions.Current.IsHost == true;
+                Runner.Require(ReferenceEquals(ledger, oldLedger) && Count(ledger) == (host ? 0 : 1) &&
+                    (int)RepairMember(ledger, "ReservedCount") == 0 &&
+                    ((IDictionary)RepairMember(ledger, "slotByUnit")).Contains(staleId) == !host,
+                    "the inactive receipt changed or crossed peers");
+            }
             private bool Active => Volatile.Read(ref armed) && Volatile.Read(ref failure) == null && !Volatile.Read(ref done);
 
             internal IEnumerable<Wait> Arm()
@@ -453,7 +463,7 @@ namespace InGameTestFramework
                         Runner.Require(tick < OffRepairDeadline, "the new OFF mission did not complete native repair");
                         return;
                     }
-                    Runner.Require(Count(Ledger()) == 0, "the stale receipt returned after authoritative repair");
+                    RequireInactiveLedger();
                     if (wakeTick == 0 && tick > repairTick)
                     {
                         wakeTile = ApplyArrivalWakeMoat(brush, Convert.ToInt32(RepairMember(staleTicket, "Owner")));
@@ -462,10 +472,16 @@ namespace InGameTestFramework
                     if (wakeTick != 0 && tick == wakeTick + OffWakeObservationTicks)
                     {
                         RequireRescueAdmission(feature, false);
-                        RequireArrivalTransfer(logStart);
+                        Runner.Require(AcceptLog.Count(logStart, new Regex(
+                            @"RESYNC_DATA_COMPLETED repair=[0-9]+ records=[1-9][0-9]* requestedRecords=0 transferredBytes=0$")) == 1 &&
+                            AcceptLog.Count(logStart, ArrivalTransfer) == 0,
+                            "OFF repair unexpectedly transferred private data");
+                        if (FrameworkPlugin.Missions.Current.IsHost == false)
+                            Runner.Require(AcceptLog.Count(logStart, ArrivalHealthRestored) == 1,
+                                "OFF repair did not restore the altered client lord's health");
                         AcceptLog.Info($"OBSERVE run={AcceptLog.RunId} session={session} tick={tick} label=arrival-shield-off-wake " +
                             $"staleUnit={staleId}/{staleGlobal} repairTick={repairTick} wakeTile={wakeTile} wakeTick={wakeTick} " +
-                            "hostRescue=False receipts=0 staleNativeMoves=0 staleRelocations=0");
+                            "hostRescue=False activeReceipts=0 staleNativeMoves=0 staleRelocations=0");
                         Volatile.Write(ref done, true);
                     }
                 }
@@ -505,12 +521,12 @@ namespace InGameTestFramework
                 try
                 {
                     Runner.Require(repairTick != 0, "OFF repair freeze did not follow the source observation");
-                    object decoded = ReadFrozenArrivalState(feature, workers);
-                    int expected = FrameworkPlugin.Missions.Current.IsHost == true ? 0 : 1;
-                    Runner.Require(Count(Ledger()) == expected && ((Array)RepairMember(decoded, "Pending")).Length == 0 &&
-                        ((Array)RepairMember(decoded, "Geometry")).Length == 0 &&
+                    RequireInactiveLedger();
+                    var bytes = (byte[])RepairMethod(feature, "CaptureResyncState").Invoke(feature, null);
+                    Runner.Require(MultiplayerResyncEvents.IsInProgress && bytes.Length == 0 &&
                         ((IDictionary)RepairMember(RepairMember(feature, "idleEscapes"), "receipts")).Count == 0,
-                        "the OFF provider did not freeze the specified empty host and stale-client pair");
+                        "the OFF provider published rescue data");
+                    int expected = Count(Ledger());
                     AcceptLog.Info($"ARRIVAL_OFF_FROZEN tick={repairTick} localReceipts={expected}");
                     frozen = true;
                 }
@@ -527,15 +543,12 @@ namespace InGameTestFramework
                         "OFF repair did not complete its native boundary");
                     Runner.Require(WorldMutationEvents.TryGetCurrentWorld(out long sid, out long generation) &&
                         sid == session && generation > generationBefore, "OFF repair did not publish its new local world");
-                    object ledger = Ledger();
                     RequireRescueAdmission(feature, false);
-                    Runner.Require(!ReferenceEquals(ledger, oldLedger) && Count(ledger) == 0 &&
-                        (int)RepairMember(ledger, "ReservedCount") == 0 &&
-                        (long)RepairMember(workers, "world") == generation && (long)RepairMember(workers, "session") == session &&
-                        (int)RepairMember(workers, "lastNativeTick") == repairTick,
-                        "the OFF host's empty ledger did not replace the client copy and bind to the repaired world");
+                    RequireInactiveLedger();
+                    Runner.Require(!(bool)RepairMember(feature, "resyncHasState"),
+                        "the OFF provider committed rescue data");
                     AcceptLog.Info($"OBSERVE run={AcceptLog.RunId} session={session} tick={repairTick} label=arrival-shield-off-repaired " +
-                        $"staleUnit={staleId}/{staleGlobal} hostRescue=False receipts=0 reserved=0 newWorld=True");
+                        $"staleUnit={staleId}/{staleGlobal} hostRescue=False activeReceipts=0 reserved=0 newWorld=True");
                     rebound = true;
                 }
                 catch (Exception error) { Volatile.Write(ref failure, "after OFF repair: " + error.Message); }

@@ -16,6 +16,36 @@
   ],
   "tests": [
     {
+      "id": "MP-coop-late-ready-client",
+      "role": "client",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "MP-coop-late-ready-host",
+      "role": "host",
+      "mods": [
+        "BugfixesAndQoL"
+      ],
+      "client": "MP-coop-late-ready-client.json"
+    },
+    {
+      "id": "MP-coop-leave-ready-client",
+      "role": "client",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "MP-coop-leave-ready-host",
+      "role": "host",
+      "mods": [
+        "BugfixesAndQoL"
+      ],
+      "client": "MP-coop-leave-ready-client.json"
+    },
+    {
       "id": "MP-coop-trail-client",
       "role": "client"
     },

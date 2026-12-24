@@ -134,6 +134,14 @@ namespace InGameTestFramework
             Assembly assembly = mod.Instance.GetType().Assembly;
             Type packet = assembly.GetType("BugfixesAndQoL.TrailCustomizationPacket", throwOnError: true);
             Type feature = assembly.GetType("BugfixesAndQoL.TrailCustomizationFeature", throwOnError: true);
+            object[] peerArgs = { Lobby.currentLobby, 0UL };
+            var receiver = feature.GetMethod("TryGetCoopPeer", BindingFlags.Static | BindingFlags.NonPublic);
+            var partner = Lobby.currentLobby.members.Single(m => m != null && !m.IsSelf() && !m.dummyToBeKicked && IsHuman(m));
+            var origin = GameSteps.ResolveStatic("BugfixesAndQoL.TrailCustomizationLaunchOriginApi::Origin");
+            Runner.Require(receiver != null && (bool)receiver.Invoke(null, peerArgs) &&
+                (ulong)peerArgs[1] == partner.id.m_SteamID && (ulong)peerArgs[1] != 0,
+                $"Coop receiver did not resolve the actual partner: skirmish={partner.SkirmishMember} human={partner.SkirmishHumanMember} origin={origin}");
+            Runner.Require(origin.ToString() == "CustomizedCoopTrail", $"Expected customized Coop setup, found {origin}");
             MethodInfo target = feature.GetMethod("ConfirmCoopLaunch", BindingFlags.Instance | BindingFlags.NonPublic,
                 null, new[] { typeof(FRONT_Multiplayer), packet, typeof(ulong) }, null);
             Runner.Require(target?.ReturnType == typeof(void), "The managed Trail confirmation receiver has changed.");

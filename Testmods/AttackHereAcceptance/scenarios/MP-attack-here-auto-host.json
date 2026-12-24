@@ -97,7 +97,8 @@
       "id": "arm",
       "do": "AttackHere.ArmPairedFixture",
       "args": [
-        "240"
+        "240",
+        "stop"
       ],
       "stopOnFail": true
     },

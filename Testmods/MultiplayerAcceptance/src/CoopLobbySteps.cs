@@ -27,6 +27,10 @@ namespace InGameTestFramework
                     ctx.Mode.CustomizedMissionId == s.Int(0), "expected restored Coop Trail mission " + s.Int(0));
                 AcceptLog.Info("COOP_RELOAD map=" + ctx.MapName + " " + ctx.Mode.ToDiagnosticString());
             }));
+            Runner.Register("Coop.WaitPartnerLeft", _ => new Wait[] {
+                new Until("departed partner no longer in the host lobby", () =>
+                    Lobby?.currentLobby == null || Lobby.currentLobby.isHost && HumanMembers() == 1)
+            });
             Runner.Register("Coop.DelayConfirmation", DelayCoopConfirmation);
             Runner.Register("Coop.CancelConfirmation", CancelCoopConfirmation);
             Runner.Register("Coop.HostExtendedData", HostExtendedDataCoop);

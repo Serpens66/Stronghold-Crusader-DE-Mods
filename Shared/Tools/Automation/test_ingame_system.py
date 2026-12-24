@@ -24,6 +24,38 @@ class SystemTests(unittest.TestCase):
     def submit(self):
         return self.queue.submit(["A", "B"], False, self.root)
 
+    def test_paired_startup_profile(self):
+        catalog = cli.Catalog()
+        host = catalog.cases["mp-persisted-autosend-host"]
+        profile = Path(catalog.resolve(host)["hostStartupProfile"])
+        # MessagePack map of two string keys with individually serialized bool values.
+        self.assertEqual(profile.read_bytes(), b"\x82\xaeEnableAutoSend\xc4\x01\xc2\xb4EnableClientFeatures\xc4\x01\xc3")
+        client = catalog.cases["mp-persisted-autosend-client"]
+        self.assertNotIn("hostStartupProfile", catalog.resolve(client))
+        for bad in (dict(host, hostStartupProfile="../escape"), dict(host, hostStartupProfile="missing"),
+                    dict(client, hostStartupProfile="BugfixesAndQoL_Serp")):
+            with self.assertRaises(ValueError):
+                catalog.resolve(bad)
+
+    def test_repair_needs_separate_test_plugin(self):
+        catalog = cli.Catalog()
+        case = catalog.resolve(catalog.cases["mp-save-six-host"])
+        (self.root/"SerpsMods_Serp").mkdir()
+        with patch.object(cli, "check_api", return_value={"version": "1.0.0"}):
+            with self.assertRaisesRegex(ValueError, "missing test plugin .*MakeDesync"):
+                cli.stage_files([case], self.root, self.root)
+            mod = self.root/"MakeDesync_Serp"
+            mod.mkdir()
+            (mod/"MakeDesync.dll").touch()
+            cli.stage_files([case], self.root, self.root)
+
+    def test_framework_minimum_before_game_start(self):
+        info = {"Dependencies": [{"GUID": "APIShared_Serp", "MinimumVersion": "0.100.0"}]}
+        with self.assertRaisesRegex(ValueError, "requires APIShared"):
+            cli.check_framework_api(info, "0.84.1")
+        cli.check_framework_api(info, "0.100.0")
+        cli.check_framework_api(info, "0.102.5")
+
     def test_fifo_series(self):
         q = self.queue
         first, second = self.submit(), self.submit()
