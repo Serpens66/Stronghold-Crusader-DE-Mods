@@ -42,6 +42,7 @@ internal static class Program
             ("waits for current mission and final castle-preview identity", FreeCastleIdentityReadinessTests.Run),
             ("keep range boundaries, allies, prepared raster and settings", KeepRangeTests.Run),
             ("maps player to keep slot", MapsPlayerToKeepSlot),
+            ("skips missing or ambiguous lobby keep slots on either peer", SkipsUnassignedPracticeSlots),
             ("maps lobby rotation values to native degrees", MapsLobbyRotationValues),
             ("counts elevated moat exposure independently of fit", CountsElevatedMoatExposure),
             ("gates map-height notices on patch state and projected rotations", GatesBuildNotices),
@@ -259,6 +260,32 @@ internal static class Program
         {
             Console.Error.WriteLine($"FAIL local integration: {ex}");
             return 1;
+        }
+    }
+
+    private static void SkipsUnassignedPracticeSlots()
+    {
+        using Fixture fixture = new();
+        string map = Path.Combine(FindCastlePlannerRoot(), "..", "Findings", "AIVPlacement",
+            "AivSeries-20260924", "NaturalLinkEightResults", "Assets", "CrusadesCrossing.map");
+        foreach (bool host in new[] { false, true })
+        foreach (bool duplicate in new[] { false, true })
+        {
+            int[] order = Enumerable.Repeat(-1, MapKeepAnchors.SlotCount).ToArray();
+            if (duplicate) order[0] = order[1] = 1;
+            var batch = new LobbyRequestBuilder().Build(1,
+                fixture.Capture(isHost: host, mapPath: map, keepOrder: order), fixture.VanillaDirectory);
+            var request = batch.Requests.Single();
+            Equal(-1, request.KeepSlotIndex);
+            Assert(request.Candidates.Count > 0, "missing AI candidates");
+            var service = new AivPlacementEvaluationService(new SequentialStateWorker(), 32, 2);
+            var native = service.EvaluateBatchAsync(batch).GetAwaiter().GetResult();
+            var practice = AivGeometricPractice.Evaluate(batch, new Dictionary<string, string>(),
+                native, CancellationToken.None);
+            var candidates = practice.Players[request.PlayerId];
+            Equal(request.Candidates.Count, candidates.Count);
+            foreach (var candidate in candidates.Values)
+                Equal(AivPlacementStatus.NotEvaluable, candidate.Status);
         }
     }
 
