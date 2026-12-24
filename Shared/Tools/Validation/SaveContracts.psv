@@ -8,6 +8,7 @@ APIShared/src/Economy/MarketPriceModifiers.cs|extender|Restore price modifiers o
 APIShared/src/Economy/Storage/NativeStorageRuntime.cs|versioned|Reconcile stock and cargo exactly once|APIShared/tests/Core.Tests/NativeStorageStateTests.cs
 APIShared/src/Economy/WeaponProduction/WeaponProductionSave.cs|versioned|Preserve workshop input, output and pending work|APIShared/tests/APISharedTests/WeaponProductionTests.cs
 APIShared/src/Economy/WorkerProductionStateRuntime.cs|versioned|Preserve fractional production across reload|Testmods/EconomyAcceptance/scenarios/SP-extra-features-production-save.json
+APIShared/src/Health/GameEffects.cs|versioned|Save effects together with health and resume suspended providers only once|Testmods/EffectAcceptance/src/Persistence.cs
 APIShared/src/Health/HealthRuntime.cs|extender|Restore health basis without cumulative scaling|Shared/Tests/SaveContracts.Tests/Program.cs#Health empty replacement
 APIShared/src/Savegames/SavegameModSettings.cs|extender|Apply archived settings before gameplay|APIShared/tests/APISharedTests/SavegameModSettingsTests.cs
 APIShared/src/Savegames/VersionedSaveDataRuntime.cs|extender|Deliver each required record exactly once|APIShared/tests/Core.Tests/VersionedSaveDataTests.cs
