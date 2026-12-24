@@ -29,7 +29,15 @@ $fixture = New-ShortWorkDirectory -Root ([IO.Path]::GetFullPath((Join-Path $PSSc
 # with a fake CLI, including failure after Steam allocated an item ID.
 $scopeRoot=Join-Path $fixture 'scoped-publisher';[void][IO.Directory]::CreateDirectory($scopeRoot)
 $fakePublisher=Join-Path $scopeRoot 'FakePublisher.exe'
-Add-Type -OutputAssembly $fakePublisher -OutputType ConsoleApplication -ReferencedAssemblies @('System.dll','System.Core.dll','System.Web.Extensions.dll') -TypeDefinition @'
+# Match the production publisher's Framework and Win32 long-path settings.
+$pathSettings=Join-Path $scopeRoot 'path-settings'
+& (Join-Path $PSScriptRoot '../Paths/Configure-Executable.ps1') -Output $pathSettings
+$publisherCompiler=New-Object System.CodeDom.Compiler.CompilerParameters
+$publisherCompiler.CompilerOptions='/win32manifest:"'+(Join-Path $pathSettings 'app.manifest')+'"'
+$publisherCompiler.ReferencedAssemblies.AddRange([string[]]@('System.dll','System.Core.dll','System.Web.Extensions.dll'))
+$publisherCompiler.OutputAssembly=$fakePublisher
+$publisherCompiler.GenerateExecutable=$true
+$publisherSource= @'
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -56,6 +64,12 @@ public static class FakePublisher {
  }
 }
 '@
+$provider=New-Object Microsoft.CSharp.CSharpCodeProvider
+try {
+    $compilation=$provider.CompileAssemblyFromSource($publisherCompiler,@($publisherSource))
+    if($compilation.Errors.HasErrors){throw ($compilation.Errors -join [Environment]::NewLine)}
+} finally {$provider.Dispose()}
+[IO.File]::Copy((Join-Path $pathSettings 'app.config'),($fakePublisher+'.config'))
 $publisherState=Join-Path $scopeRoot '.release-output/SteamWorkshop/publisher'
 $requestFile=Join-Path $scopeRoot 'request.json';$resultFile=Join-Path $scopeRoot 'result.json'
 $publisherRequest=[ordered]@{StateRoot=$publisherState;PackageId='SerpsMods_Serp'}
