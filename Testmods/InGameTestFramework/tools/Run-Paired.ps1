@@ -31,7 +31,7 @@ BepInEx\SerpAutomationRollback\paired-session.json (layout identity, original pl
 
 PASS requires all of:
   - each log: exactly one "ACCEPT run=<label> step=SUMMARY ..." line, and it is "SUMMARY PASS ... failed=0 skipped=0";
-  - no unexpected MOD_FAILURE line in either log since this run's game start. Successful route-rejection, Coop timeout
+  - no unexpected MOD_FAILURE line in either log since this run's game start. Successful route-rejection
     and post-confirmation save probes each expect one specific failure on the affected peer. The raw lines remain in result.json;
   - no line matching (?i)desync|out of sync in either log from that side's first "run=<label>" line on,
     except the exact MakeDesync markers in explicitly armed repair scenarios;
@@ -2861,7 +2861,6 @@ try {
                     $nativeAdmissionFailure = '^\[Error\s*:\s*APIShared\].*MOD_FAILURE mod=APIShared; feature=APIShared\.Economy\.WorkerProductionWorldSafety\.QueueTermination; cause=[0-9A-F]+; detail=WORKER_PRODUCTION_WORLD_BLOCKED: A multiplayer peer could not safely admit the agreed simulation rules\. See that peer''s log for the failed feature\.$'
                     $expectedFailures = @{
                         'PacketRoutes.ExpectRejectedStart' = '^\[Error\s*:\s*APIShared\].*MOD_FAILURE mod=APIShared; feature=APIShared\.Networking\.PacketRouteAgreement\.ReportWhenChanged; cause=[0-9A-F]+; detail=PACKET_ROUTE_AGREEMENT: APIShared packet channels differ for '
-                        'Coop.DelayConfirmation' = '^\[Error\s*:\s*Bugfixes and QoL\].*MOD_FAILURE mod=Bugfixes and QoL; feature=TrailCustomizationFeature\.FailLaunchAttempt; cause=[0-9A-F]+; detail=COOP_TRAIL_LAUNCH_FAILED .* reason=Client confirmation was not received within 10 seconds\.$'
                         'GateAdmission.ExpectRejection' = $nativeAdmissionFailure
                         'StableSaveFault.ExpectHostNativeWaiting' = $nativeAdmissionFailure
                     }

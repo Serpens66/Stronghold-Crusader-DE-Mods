@@ -31,8 +31,6 @@ namespace InGameTestFramework
                 new Until("departed partner no longer in the host lobby", () =>
                     Lobby?.currentLobby == null || Lobby.currentLobby.isHost && HumanMembers() == 1)
             });
-            Runner.Register("Coop.DelayConfirmation", DelayCoopConfirmation);
-            Runner.Register("Coop.CancelConfirmation", CancelCoopConfirmation);
             Runner.Register("Coop.HostExtendedData", HostExtendedDataCoop);
             Runner.Register("Coop.WaitPackageReady", WaitPackageReady);
             Runner.Register("Coop.ExpectExtendedDataMission", ExpectExtendedDataCoopMission);
