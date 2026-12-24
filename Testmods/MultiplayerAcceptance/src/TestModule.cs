@@ -9,6 +9,8 @@ namespace InGameTestFramework
     {
         public void Register(Scenario scenario, string directory)
         {
+            if (scenario.Steps.Exists(step => step.Do == "Paired.Effects"))
+                EffectRepairProbe.Install(scenario.Role == "client");
             LobbySteps.Register();
             LobbySteps.RegisterExtendedDataRepeatChecks();
             LobbySteps.RegisterPacketRouteChecks();

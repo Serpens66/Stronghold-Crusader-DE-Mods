@@ -1,0 +1,13 @@
+{
+  "suite": "EffectAcceptance",
+  "kind": "api",
+  "guid": "EffectAcceptance_Serp",
+  "tests": [
+    { "id": "EffectAcceptance.editor", "scenario": "editor", "role": "sp" },
+    {
+      "id": "EffectAcceptance.effects",
+      "scenario": "effects",
+      "role": "sp"
+    }
+  ]
+}

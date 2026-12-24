@@ -5,6 +5,7 @@
     "EconomyAcceptance"
   ],
   "actions": [
+    "Paired.Effects",
     "AiWallIsolated.Arm",
     "AiWallIsolated.Observe",
     "AiWallIsolated.Prepare",
@@ -228,6 +229,8 @@
     "WallRepro.Replay"
   ],
   "tests": [
+    { "id": "MP-effects-client", "role": "client" },
+    { "id": "MP-effects-host", "role": "host", "client": "MP-effects-client.json" },
     {
       "id": "manual-observe-client",
       "role": "client",
