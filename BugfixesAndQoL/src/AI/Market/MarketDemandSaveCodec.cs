@@ -115,8 +115,8 @@ namespace BugfixesAndQoL.AI.Market
                 if ((uint)t.Family > (uint)MarketDemandSourceFamily.Fixes) throw Invalid("(uint)t.Family > (uint)MarketDemandSourceFamily.Fixes");
                 if (t.Policy == MarketDemandPolicy.FixedBatch && (t.MaterialCost != 0 || t.MaterialPadding != 0 || t.ExpectedPending > t.OriginalPackage)) throw Invalid("fixed batch");
                 if (t.Policy == MarketDemandPolicy.MaterialStockGoal && (t.MaterialCost <= 0 || t.Credited != 0 || t.MaterialPadding != 0 && t.MaterialPadding != 2)) throw Invalid("material goal");
-                if (t.Policy == MarketDemandPolicy.AutoAmmo && (t.Family != MarketDemandSourceFamily.Ammo || t.MaterialCost != 10 || t.OriginalPackage != 10 || t.ExpectedPending > 10 ||
-                        t.MaterialPadding != 0 || t.Credited != 0 || t.Goal != 10 || r.Good != 4 || r.SourceStock >= 10 || r.GoalAmount != 10 || r.UnitId <= 0 || r.UnitOwner != r.Player)) throw Invalid("ammo origin or amounts");
+                if (t.Policy == MarketDemandPolicy.AutoAmmo && (t.Family != MarketDemandSourceFamily.Ammo || t.MaterialCost != t.OriginalPackage || t.ExpectedPending > t.MaterialCost ||
+                        t.MaterialPadding != 0 || t.Credited != 0 || t.Goal != t.MaterialCost || r.Good != 4 || r.SourceStock >= t.MaterialCost || r.GoalAmount != t.MaterialCost || r.UnitId <= 0 || r.UnitOwner != r.Player)) throw Invalid("ammo origin or amounts");
                 if (t.Policy != MarketDemandPolicy.AutoAmmo && (r.UnitId != 0 || r.UnitOwner != 0 || r.UnitGlobalId != 0 || r.UnitCreationTick != 0)) throw Invalid("unexpected ammo origin");
                 previous = key;
             }

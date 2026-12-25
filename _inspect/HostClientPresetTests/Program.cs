@@ -3710,6 +3710,33 @@ internal static class Program
 
     private static void TestSiegeAmmoRestockPolicyAndPacket()
     {
+        // The shared rational planner must preserve the uniform water-fill contract,
+        // including tie breaks and partial packages, independently of selection order.
+        var roster = new[] { new SiegeAmmoRestockTarget(4, 5), new SiegeAmmoRestockTarget(1, 2),
+            new SiegeAmmoRestockTarget(2, 1), new SiegeAmmoRestockTarget(3, 5) };
+        foreach (SiegeAmmoRestockModifier mode in Enum.GetValues(typeof(SiegeAmmoRestockModifier)))
+        foreach (int price in new[] { 1, 8, 10, 23 })
+        foreach (int yieldCount in new[] { 1, 7, 20, 33, 65535 })
+        foreach (int stock in new[] { 0, 1, 9, 10, 15, 200 })
+        {
+            bool uniform = SiegeAmmoRestockPolicy.TryCreatePlan(price, yieldCount, mode, stock, roster, out var baseline);
+            bool rational = SiegeAmmoRestockPolicy.TryPlanQuoted(roster, new[] { price, price, price, price },
+                new[] { yieldCount, yieldCount, yieldCount, yieldCount }, mode, stock, out var actual);
+            Check(uniform == rational && (!uniform || baseline.StoneCost == actual.StoneCost &&
+                baseline.AmmunitionAdded == actual.AmmunitionAdded && baseline.Targets.All(t =>
+                    actual.Targets.Single(r => r.GlobalUnitId == t.GlobalUnitId).Ammunition == t.Ammunition)),
+                "uniform and per-device plans disagree");
+        }
+        var mixed = new[] { new SiegeAmmoRestockTarget(2, 0), new SiegeAmmoRestockTarget(1, 0) };
+        Check(SiegeAmmoRestockPolicy.TryPlanQuoted(mixed, new[] { 8, 10 }, new[] { 40, 20 },
+            SiegeAmmoRestockModifier.Normal, 10, out var quoted) && quoted.StoneCost == 10 &&
+            quoted.Targets[0].Ammunition == 14 && quoted.Targets[1].Ammunition == 13,
+            "mixed rates spend one exact package with a single rounded debit");
+        Check(SiegeAmmoRestockPolicy.TryPlanQuoted(mixed, new[] { 0, 10 }, new[] { 40, 20 },
+            SiegeAmmoRestockModifier.Control, 0, out var free) && free.StoneCost == 0 &&
+            free.Targets[0].Ammunition == 8 && free.Targets[1].Ammunition == 0, "free mixed refill");
+        Check(!SiegeAmmoRestockPolicy.TryPlanQuoted(mixed, new[] { 0, 0 }, new[] { 0, 0 },
+            SiegeAmmoRestockModifier.Shift, 10, out _), "zero yield is never billed");
         AssertRestock(
             new[] { new SiegeAmmoRestockTarget(20, 20), new SiegeAmmoRestockTarget(10, 30) },
             10, 20, SiegeAmmoRestockModifier.Normal, 100, 10, 20,

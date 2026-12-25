@@ -74,7 +74,7 @@ namespace EffectAcceptance
             }
             finally { u->r_CurrentHealth = health; }
         }
-        private static IEnumerable<AutomationWait> Save(AutomationRun run, System.Guid id, bool aimed = false, bool fraction = false, bool values = false, bool foundations = false, bool market = false)
+        private static IEnumerable<AutomationWait> Save(AutomationRun run, System.Guid id, bool aimed = false, bool fraction = false, bool values = false, bool foundations = false, bool market = false, bool ammo = false)
         {
             Require(string.IsNullOrEmpty(failure), failure);
             var mission = run.CurrentMission;
@@ -96,6 +96,7 @@ namespace EffectAcceptance
                 previous = GameEffects.Current.For(A);
                 if (values) ApplyValues(previous, saved);
                 if (foundations) SeedGroup(previous);
+                if (ammo) SeedAmmo(previous, player);
                 if (market) SeedMarket(previous, saved.Owner);
                 lowHealth = fraction;
                 if (fraction) InjureArcher();

@@ -13,6 +13,8 @@ namespace InGameTestFramework
             ArcherStartSteps.Register();
             HorseLinkSteps.Register();
             SiegeAmmoMpSteps.Register();
+            if (scenario.Steps.Exists(step => step.Do == "SiegeAmmo.Arm"))
+                SHCDESE.API.LowLevel.CrusaderLibrary.Instance.LibraryLoaded += _ => SiegeAmmoMpSteps.EnableEffects();
             MissionReadinessSteps.Register();
             LocalAutosaveSteps.Register();
             LongMapSteps.Register();

@@ -29,6 +29,13 @@ internal static unsafe class AmmoDemandSourceTests
         check(MarketAmmoDemandSource.TryCreate(2,7,9,state,out var origin),"ammo: validated empty-origin with nine stone");
         check(MarketAmmoDemandSource.Desired(origin,2,9,state,out int wanted)==MarketAmmoDemandSource.Result.Live&&wanted==1,
             "ammo: atomic ten-stone reload missing exactly one");
+        check(MarketAmmoDemandSource.TryCreate(2,7,11,state,out var expensive,12) &&
+            !MarketAmmoDemandSource.TryCreate(2,7,8,state,out _,8),
+            "ammo: demand follows the actual package threshold above and below ten");
+        var adapted = new MarketPendingDemandFix.Request();
+        check(adapted.ObserveDemand(11,0,12,1,7,MarketDemandSourceFamily.Ammo,false,0,expensive,out _) &&
+            adapted.Target.MaterialCost==12 && adapted.Target.TryReconcileAutoAmmo(12,11,1,7,1,out int deficit) && deficit==1,
+            "ammo: adapted automatic request keeps its own package and stock credit");
         state.Ammo=18;
         check(MarketAmmoDemandSource.Desired(origin,2,0,state,out wanted)==MarketAmmoDemandSource.Result.Ended&&wanted==0,
             "ammo: manual partial nine-stone refill cancels empty trigger instead of buying unusable one stone");

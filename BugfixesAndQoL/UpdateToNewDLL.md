@@ -1513,3 +1513,14 @@ The map-ping feature reads radar state for SHA-256 `FBCB93195FC7EFCA9BDAC5204852
 The managed capture runs after `DLL_RunTick` before the engine monitor is released and joins the exact buffer projected by `GameMap.ApplyRadarMap`. The capture validates dimensions, packed tile ID decoding, and independent projection samples. The mod does not call RadarClicked or patch the native pass. Unsupported hashes, invalid samples and incompatible managed code leave the world marker available and omit the affected radar projection. There is no pattern fallback for the read-only structure.
 
 For a new DLL, re-audit the radar pass and lookup allocation, the packed tile ID contract, both colouring branches, texture orientation, camera rotation, zoom and the managed buffer handoff. Compare world and radar points on a fixed map before accepting a new hash.
+
+## Adapted reload and pending AI stone
+
+APIShared 0.108.0 takes responsibility for the two admission sites and the
+single and group executors while ammunition effects are active. Keep the
+D5791 observer for original execution. Adapted requests use RequestingStone
+before the equivalent write. Only known automatic callers provide a unit
+origin. Recheck the caller whitelist in both mods. Save rows keep the same
+layout. Package, goal and material cost must agree, including non-ten prices.
+Fair recharge sends permanent settings and global IDs. Resolve live quotes
+on each peer after authenticating the operation and before spending stone.

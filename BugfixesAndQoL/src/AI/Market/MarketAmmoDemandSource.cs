@@ -41,7 +41,17 @@ namespace BugfixesAndQoL.AI.Market
                     return Result.Unknown;
                 if (!TryReadUnit(UnitId, out UnitState state)) return Result.Unknown;
                 ammo = state.Ammo;
-                return Desired(this, player, liveStone, state, out wanted);
+                var result = Desired(this, player, liveStone, state, out wanted);
+                if (result == Result.Live)
+                {
+                    var globals = SHCDESE.GameGlobals.GameGlobalsManager.Instance;
+                    if (!APIShared.Modifiers.SiegeAmmo.TryQuote(player, UnitId,
+                            globals.CatapultRestockStoneCost?.GetValue() ?? RequiredStone,
+                            globals.CatapultRestockStoneAmount?.GetValue() ?? 20, out int cost, out int shots))
+                        return Result.Unknown;
+                    wanted = shots == 0 ? 0 : Math.Max(0, cost - liveStone);
+                }
+                return result;
             }
         }
 
@@ -115,11 +125,18 @@ namespace BugfixesAndQoL.AI.Market
         internal static bool IsAutomaticReturn(ulong rva) => rva == 0x153057 || rva == 0x153156 ||
             rva == 0x1542C6 || rva == 0x1543C7 || rva == 0x18FD8A;
 
-        internal static bool TryCreate(int player, int unitId, int sourceStock, UnitState state, out Origin origin)
+        internal static bool TryAdapted(int player, int unitId, int stock, int amount, out Origin origin)
+        {
+            origin = default;
+            return unitId > 0 && TryReadUnit(unitId, out UnitState state) &&
+                TryCreate(player, unitId, stock, state, out origin, amount);
+        }
+
+        internal static bool TryCreate(int player, int unitId, int sourceStock, UnitState state, out Origin origin, int required = RequiredStone)
         {
             origin = default;
             if (player <= 0 || player > GamePlayerManagerAPI.MAX_PLAYERS || unitId <= 0 || sourceStock < 0 ||
-                sourceStock >= RequiredStone || state.Owner != player || state.Owner == 0 ||
+                sourceStock >= required || state.Owner != player || state.Owner == 0 ||
                 state.Alive != AliveState.IsAlive || state.DeathMarker != 0 || state.Ammo > 0) return false;
             origin = new Origin { UnitId = unitId, Owner = player, GlobalId = state.GlobalId, CreationTick = state.CreationTick };
             return true;

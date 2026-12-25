@@ -37,12 +37,17 @@ namespace InGameTestFramework
         private static readonly EffectContext BuyWood = new EffectContext(EffectAxis.Good,
             GameEffects.Good(eGoods.STORED_WOOD_PLANKS)).And(EffectAxis.Trade, EffectContext.Buy);
 
+        private static readonly EffectTarget Engines = new EffectTarget(domain: EffectDomain.Unit, owner: 1,
+            type: GameEffects.Unit(eChimps.CHIMP_TYPE_CATAPULT));
+
         private static bool SeedEffects()
         {
             var handle = GameEffects.Current.For(Training);
             var troops = new EffectTarget(domain: EffectDomain.Unit, type: Archer, owner: 1);
             return handle.TryBatch(draft =>
                 draft.TryApply("price", EffectCatalog.RecruitmentGold, troops, client ? 0.75m : 0.5m) &&
+                draft.TryApply("ammo-price", EffectCatalog.SiegeAmmoCost, Engines, client ? 1.2m : .8m) &&
+                draft.TryApply("ammo-yield", EffectCatalog.SiegeAmmoAmount, Engines, client ? .5m : 2m) &&
                 draft.TryApply("trade", EffectCatalog.MarketPrice,
                     new EffectTarget(EffectSubject.Player(1)).WithContext(BuyWood), client ? .75m : .5m) &&
                 draft.TryApply("march", EffectCatalog.MovementSpeed, troops, 1.5m) &&
@@ -59,6 +64,14 @@ namespace InGameTestFramework
             var current = GameEffects.Current;
             if (current == null) return;
             var archer = new EffectSubject(EffectDomain.Unit, 1, 1, 1, Archer, 1);
+            var catapult = GameEffects.Unit(eChimps.CHIMP_TYPE_CATAPULT);
+            var engine = new EffectSubject(EffectDomain.Unit, 2, 2, 2, catapult, 1);
+            var other = new EffectSubject(EffectDomain.Unit, 3, 3, 3, catapult, 2);
+            if (current.Evaluate(engine, EffectCatalog.SiegeAmmoCost, 10) != 8 ||
+                current.Evaluate(engine, EffectCatalog.SiegeAmmoAmount, 20) != 40 ||
+                current.Evaluate(other, EffectCatalog.SiegeAmmoCost, 10) != 10 ||
+                current.Evaluate(other, EffectCatalog.SiegeAmmoAmount, 20) != 20)
+                throw new InvalidOperationException("Repaired siege packages differ.");
             var mill = new EffectSubject(EffectDomain.Building, 1, 1, 1, Mill, 1);
             if (GameEffects.Current.RecruitmentPrice(1, Archer, 40) != 20 || GameEffects.Current.RecruitmentPrice(2, Archer, 44) != 44 ||
                 current.Evaluate(EffectSubject.Player(1), EffectCatalog.MarketPrice, 76, BuyWood) != 38 ||
@@ -70,7 +83,7 @@ namespace InGameTestFramework
                 current.Evaluate(EffectSubject.Player(1), EffectCatalog.TaxIncome, 4) != 5)
             { failure = "Gameplay effects differ after repair " + completions; return; }
             checkedRepairs = completions;
-            AcceptLog.Info($"EFFECT_REPAIR confirmed={checkedRepairs} price=20 other=44 speed=6 flour=5 unspecified=4 tax=5 wood=38 otherWood=76");
+            AcceptLog.Info($"EFFECT_REPAIR confirmed={checkedRepairs} ammo=40/8 otherAmmo=20/10 price=20 other=44 speed=6 flour=5 unspecified=4 tax=5 wood=38 otherWood=76");
         }
 
         private static void Register()
@@ -78,6 +91,7 @@ namespace InGameTestFramework
             if (!mixed)
             {
                 foreach (var key in new[] { EffectCatalog.Production, EffectCatalog.MarketPrice, EffectCatalog.RecruitmentGold,
+                    EffectCatalog.SiegeAmmoCost, EffectCatalog.SiegeAmmoAmount,
                     EffectCatalog.MovementSpeed, EffectCatalog.TaxIncome })
                     if (!GameplayEffects.TryEnable(key, out string error)) { failure = error; return; }
                 if (!GameEffects.Catalog.TryRegisterEffect(Training)) { failure = "Training registration failed."; return; }
@@ -158,7 +172,8 @@ namespace InGameTestFramework
             else if (stage == 2 && age >= 850) Change(3, 42, tick);
             else if (stage == 3 && age >= 1650)
             {
-                if (checkedRepairs != 1 || (client && !GameEffects.Current.For(Training).TryBatch(b => b.TryRemove("price") && b.TryRemove("trade"))))
+                if (checkedRepairs != 1 || (client && !GameEffects.Current.For(Training).TryBatch(b => b.TryRemove("price") && b.TryRemove("trade") &&
+                    b.TryRemove("ammo-price") && b.TryRemove("ammo-yield"))))
                 { failure = "First effect repair or second divergence failed."; return; }
                 Change(4, 45, tick);
             }

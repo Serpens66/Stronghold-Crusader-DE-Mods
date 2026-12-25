@@ -78,3 +78,24 @@ for players one and two. The restored group must quote 20 and
 44 for the two archer owners, scale speed to 6 and income to 5, and produce 5
 for flour against 4 with no output supplied. These are simulation queries.
 Check real multiplayer mode, both results and restoration on both computers.
+
+## Siege ammunition
+
+Build and run EffectAcceptance.ammo with the Extender and Fixes. This test
+enables both ammunition values, saves the owner's catapult group, loads
+the save and creates new engines. It executes native reload entries with
+zero, nine and ten stone, checks wood, partial mixed delivery, a manual AI
+request for twelve stone, free shots and original execution after removal.
+It selects one live catapult and sends both the HUD command and native
+key dispatcher with seven and eight stone. Check the localized rollover
+text via the actual hover method. No physical input or pixel assertion.
+The manual AI case does not wait for an AI actor to choose to fire.
+
+MP-mod-drift-host deliberately diverges both package values on the client
+and removes both on the next pass. After each transport repair, both peers
+must log ammo=40/8 otherAmmo=20/10. The repair fixture evaluates synchronized
+subjects. The fair command fixture below exercises physical debits.
+
+Use MP-siege-ammo-host with BugfixesAndQoL on both peers. Its paired fixture
+uses 40/8 for the host and 20/10 for the client. Verify synchronized debits,
+a three-shot remaining capacity and repeated orders on full devices.

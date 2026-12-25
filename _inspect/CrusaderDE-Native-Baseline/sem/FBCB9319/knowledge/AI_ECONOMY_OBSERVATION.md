@@ -324,3 +324,32 @@ one woodcutter, quarry and pitch digger. The tested start did not demonstrate ir
 mine creation. Setting all four ratios to zero suppressed these buildings in the
 follow-up. Improved Hunters was disabled in the follow-up because its automatic
 hunter's hut follows a separate mod path.
+
+### Siege refill cost and goods identity (2026-12-25, Vanilla)
+
+Static inspection of installed FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2.
+The two entry decisions at 820ED and 8C422 independently require ten stone
+for one engine after 191DC0. Chore 86 at 18AE0 tail-jumps to D5710 for
+a single ID and D55B0 for a group. At D572E the stock threshold is ten.
+D5739 loads R9D=10, then D5750 derives R8D with LEA [R9-6]. At D5754 the
+B7D80 arguments are good 4 (stone) and quantity 10. Changing the immediate
+alone to 8 would select good 2 (wood planks) while retaining the threshold
+and missing-stock request of ten at D5791. This counterexample follows from
+the registers, without modifying or executing the engine. D5760 adds the
+signed immediate 20 to a word. D55B0 instead fills toward 20, pays the
+rounded-up half deficit and supports partial allocation. No common scalar
+controls both decisions, the AI demand, item identity and quantity.
+
+### Reload selection and partial delivery (FBCB9319)
+
+191DC0 clears manager 67E8400+560, requires a positive player field at
+366C210+12EC54+583C*p, checks selected live units and records the last
+owned catapult or trebuchet. Return 1 reaches stock checks at 820ED and
+8C422, both signed JGE 10. Return 2 routes to the group operation. The
+third consumer at 1A021A controls visibility. 119F90 enumerates the 625
+membership words at 7CC6720+688*tribe+60 from low to high bits, bounded
+by the count at +5C and live state at +40. D55B0 checks +6E4 and +8F8
+relative to the unit manager plus slot stride before filling a positive
+deficit to 20 for ceil(deficit/2) stone or two shots per available stone.
+D5774 requires 8574B90 nonzero, 8574BCC+4*p equal -1 and 8574C44+4*p
+nonzero before the automatic or manual missing-stock store.
