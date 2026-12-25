@@ -32,6 +32,7 @@ namespace EffectAcceptance
             CrusaderLibrary.Instance.LibraryLoaded += context =>
             {
                 image = context.ModuleHandle;
+                if (scenario == "market" && !EnableMarket()) return;
                 if (scenario == "foundations" && !GameplayEffects.TryEnable(EffectCatalog.Production, out failure)) return;
                 if (scenario == "values")
                 {
@@ -76,7 +77,7 @@ namespace EffectAcceptance
 
         private static readonly HashSet<string> Scenarios = new HashSet<string>(StringComparer.Ordinal)
         {
-            Scenario,"foundations","values","editor","absent","return","area","blaze","flight","endurance","control","atomic","camp-only","providers","gate","tower","extreme","trap","cara","baseline","perf"
+            Scenario,"market","foundations","values","editor","absent","return","area","blaze","flight","endurance","control","atomic","camp-only","providers","gate","tower","extreme","trap","cara","baseline","perf"
         };
 
         private static bool TryReadRequest(string request, out System.Guid runId, out string scenario)
@@ -157,6 +158,11 @@ namespace EffectAcceptance
                     steps.Add(new AutomationStep("reject-oversize", timeout, run => Overflow(run, log), true));
                     steps.Add(new AutomationStep("reload-atomic", TimeSpan.FromSeconds(100), Reload));
                     steps.Add(new AutomationStep("reload-older-state", TimeSpan.FromSeconds(100), Reload));
+                    break;
+                case "market":
+                    steps.Add(new AutomationStep("save-market", timeout, run => Save(run, runId, market: true), true));
+                    steps.Add(new AutomationStep("load-market", TimeSpan.FromSeconds(110), Reload));
+                    steps.Add(new AutomationStep("market", timeout, run => TestMarket(run, log), true));
                     break;
                 case "foundations":
                     steps.Add(new AutomationStep("save-group", timeout, run => Save(run, runId, foundations: true), true));

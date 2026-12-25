@@ -34,12 +34,17 @@ namespace InGameTestFramework
         private static readonly EffectKey Mill = GameEffects.Building(eStructs.STRUCT_MILL);
         private static int checkedRepairs;
 
+        private static readonly EffectContext BuyWood = new EffectContext(EffectAxis.Good,
+            GameEffects.Good(eGoods.STORED_WOOD_PLANKS)).And(EffectAxis.Trade, EffectContext.Buy);
+
         private static bool SeedEffects()
         {
             var handle = GameEffects.Current.For(Training);
             var troops = new EffectTarget(domain: EffectDomain.Unit, type: Archer, owner: 1);
             return handle.TryBatch(draft =>
                 draft.TryApply("price", EffectCatalog.RecruitmentGold, troops, client ? 0.75m : 0.5m) &&
+                draft.TryApply("trade", EffectCatalog.MarketPrice,
+                    new EffectTarget(EffectSubject.Player(1)).WithContext(BuyWood), client ? .75m : .5m) &&
                 draft.TryApply("march", EffectCatalog.MovementSpeed, troops, 1.5m) &&
                 draft.TryApply("flour", EffectCatalog.Production,
                     new EffectTarget(domain: EffectDomain.Building, type: Mill, owner: 1)
@@ -56,6 +61,8 @@ namespace InGameTestFramework
             var archer = new EffectSubject(EffectDomain.Unit, 1, 1, 1, Archer, 1);
             var mill = new EffectSubject(EffectDomain.Building, 1, 1, 1, Mill, 1);
             if (GameEffects.Current.RecruitmentPrice(1, Archer, 40) != 20 || GameEffects.Current.RecruitmentPrice(2, Archer, 44) != 44 ||
+                current.Evaluate(EffectSubject.Player(1), EffectCatalog.MarketPrice, 76, BuyWood) != 38 ||
+                current.Evaluate(EffectSubject.Player(2), EffectCatalog.MarketPrice, 76, BuyWood) != 76 ||
                 current.Evaluate(archer, EffectCatalog.MovementSpeed, 4) != 6 ||
                 current.Evaluate(mill, EffectCatalog.Production, 4) != 4 ||
                 current.Evaluate(mill, EffectCatalog.Production, 4,
@@ -63,14 +70,14 @@ namespace InGameTestFramework
                 current.Evaluate(EffectSubject.Player(1), EffectCatalog.TaxIncome, 4) != 5)
             { failure = "Gameplay effects differ after repair " + completions; return; }
             checkedRepairs = completions;
-            AcceptLog.Info($"EFFECT_REPAIR confirmed={checkedRepairs} price=20 other=44 speed=6 flour=5 unspecified=4 tax=5");
+            AcceptLog.Info($"EFFECT_REPAIR confirmed={checkedRepairs} price=20 other=44 speed=6 flour=5 unspecified=4 tax=5 wood=38 otherWood=76");
         }
 
         private static void Register()
         {
             if (!mixed)
             {
-                foreach (var key in new[] { EffectCatalog.Production, EffectCatalog.RecruitmentGold,
+                foreach (var key in new[] { EffectCatalog.Production, EffectCatalog.MarketPrice, EffectCatalog.RecruitmentGold,
                     EffectCatalog.MovementSpeed, EffectCatalog.TaxIncome })
                     if (!GameplayEffects.TryEnable(key, out string error)) { failure = error; return; }
                 if (!GameEffects.Catalog.TryRegisterEffect(Training)) { failure = "Training registration failed."; return; }
@@ -151,7 +158,7 @@ namespace InGameTestFramework
             else if (stage == 2 && age >= 850) Change(3, 42, tick);
             else if (stage == 3 && age >= 1650)
             {
-                if (checkedRepairs != 1 || (client && !GameEffects.Current.For(Training).TryRemove("price")))
+                if (checkedRepairs != 1 || (client && !GameEffects.Current.For(Training).TryBatch(b => b.TryRemove("price") && b.TryRemove("trade"))))
                 { failure = "First effect repair or second divergence failed."; return; }
                 Change(4, 45, tick);
             }
