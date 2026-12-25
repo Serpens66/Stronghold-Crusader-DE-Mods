@@ -1,0 +1,262 @@
+{
+  "enabled": true,
+  "series": "SP-tower-weapons-play",
+  "role": "sp",
+  "quitWhenDone": true,
+  "steps": [
+    {
+      "id": "menu",
+      "do": "WaitMainMenu",
+      "args": [],
+      "timeoutMs": 180000,
+      "stopOnFail": true,
+      "allowErrors": true
+    },
+    {
+      "id": "defaults",
+      "do": "ModSettingsDefaults",
+      "args": [
+        "000shcdese",
+        "APIShared_Serp",
+        "InGameTestFramework_Serp",
+        "fixes",
+        "BugfixesAndQoL_Serp"
+      ],
+      "timeoutMs": 90000,
+      "stopOnFail": true
+    },
+    {
+      "id": "no-random",
+      "do": "RandomEvents",
+      "args": [
+        "off"
+      ],
+      "timeoutMs": 60000,
+      "stopOnFail": true
+    },
+    {
+      "id": "skirmish",
+      "do": "Skirmish.Open",
+      "args": [],
+      "timeoutMs": 60000,
+      "stopOnFail": true
+    },
+    {
+      "id": "map",
+      "do": "Lobby.SelectMap",
+      "args": [
+        "4spielerkarte.map"
+      ],
+      "timeoutMs": 60000,
+      "stopOnFail": true
+    },
+    {
+      "id": "ai",
+      "do": "Lobby.AddCustomAi",
+      "args": [
+        "DoNothing"
+      ],
+      "timeoutMs": 60000,
+      "stopOnFail": true
+    },
+    {
+      "id": "positions",
+      "do": "Lobby.StartPositions",
+      "args": [
+        "0",
+        "1"
+      ],
+      "timeoutMs": 60000,
+      "stopOnFail": true
+    },
+    {
+      "id": "no-peace",
+      "do": "Lobby.PeaceTime",
+      "args": [
+        "0"
+      ],
+      "timeoutMs": 60000,
+      "stopOnFail": true
+    },
+    {
+      "id": "play",
+      "do": "Lobby.Play",
+      "args": [],
+      "timeoutMs": 90000,
+      "stopOnFail": true
+    },
+    {
+      "id": "briefing",
+      "do": "AiMilitary.ResumeBriefing",
+      "args": [],
+      "timeoutMs": 60000,
+      "stopOnFail": true
+    },
+    {
+      "id": "unpause",
+      "do": "Pause",
+      "args": [
+        "off"
+      ],
+      "timeoutMs": 60000,
+      "stopOnFail": true
+    },
+    {
+      "id": "speed",
+      "do": "Speed",
+      "args": [
+        "250"
+      ],
+      "timeoutMs": 60000,
+      "stopOnFail": true
+    },
+    {
+      "id": "ticks",
+      "do": "WaitTicks",
+      "args": [
+        "60"
+      ],
+      "timeoutMs": 60000,
+      "stopOnFail": true
+    },
+    {
+      "id": "use",
+      "do": "TowerWeapons.Play",
+      "args": [],
+      "timeoutMs": 120000,
+      "stopOnFail": true
+    },
+    {
+      "id": "save-reload",
+      "do": "TowerWeapons.SaveReload",
+      "args": [],
+      "timeoutMs": 150000,
+      "stopOnFail": true
+    },
+    {
+      "id": "unpause-loaded",
+      "do": "Pause",
+      "args": [
+        "off"
+      ],
+      "timeoutMs": 60000,
+      "stopOnFail": true
+    },
+    {
+      "id": "speed-loaded",
+      "do": "Speed",
+      "args": [
+        "250"
+      ],
+      "timeoutMs": 60000,
+      "stopOnFail": true
+    },
+    {
+      "id": "after-load",
+      "do": "TowerWeapons.AfterLoad",
+      "args": [],
+      "timeoutMs": 90000,
+      "stopOnFail": true
+    },
+    {
+      "id": "leave",
+      "do": "QuitToMenu",
+      "args": [],
+      "timeoutMs": 60000,
+      "stopOnFail": true
+    },
+    {
+      "id": "editor-on",
+      "do": "Editor.Start",
+      "args": [],
+      "timeoutMs": 90000,
+      "stopOnFail": true
+    },
+    {
+      "id": "editor-unpause-on",
+      "do": "Pause",
+      "args": [
+        "off"
+      ],
+      "timeoutMs": 60000,
+      "stopOnFail": true
+    },
+    {
+      "id": "editor-speed-on",
+      "do": "Speed",
+      "args": [
+        "250"
+      ],
+      "timeoutMs": 60000,
+      "stopOnFail": true
+    },
+    {
+      "id": "editor-place-on",
+      "do": "TowerWeapons.Editor",
+      "args": [
+        "on"
+      ],
+      "timeoutMs": 120000,
+      "stopOnFail": true
+    },
+    {
+      "id": "editor-leave-on",
+      "do": "QuitToMenu",
+      "args": [],
+      "timeoutMs": 60000,
+      "stopOnFail": true
+    },
+    {
+      "id": "mod-off",
+      "do": "SetModSetting",
+      "args": [
+        "BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings",
+        "EnableMod",
+        "false"
+      ],
+      "timeoutMs": 60000,
+      "stopOnFail": true
+    },
+    {
+      "id": "editor-off",
+      "do": "Editor.Start",
+      "args": [],
+      "timeoutMs": 90000,
+      "stopOnFail": true
+    },
+    {
+      "id": "editor-unpause-off",
+      "do": "Pause",
+      "args": [
+        "off"
+      ],
+      "timeoutMs": 60000,
+      "stopOnFail": true
+    },
+    {
+      "id": "editor-speed-off",
+      "do": "Speed",
+      "args": [
+        "250"
+      ],
+      "timeoutMs": 60000,
+      "stopOnFail": true
+    },
+    {
+      "id": "editor-place-off",
+      "do": "TowerWeapons.Editor",
+      "args": [
+        "off"
+      ],
+      "timeoutMs": 120000,
+      "stopOnFail": true
+    },
+    {
+      "id": "editor-leave-off",
+      "do": "QuitToMenu",
+      "args": [],
+      "timeoutMs": 60000,
+      "stopOnFail": true
+    }
+  ]
+}

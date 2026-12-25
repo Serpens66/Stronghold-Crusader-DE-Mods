@@ -127,6 +127,7 @@ namespace EffectAcceptance
                     int tile = t.GetTileId(x, y);
                     if (!t.IsTileWalkableAndUnoccupied(tile) || t.GetTileBuildingId(tile) != 0 ||
                     !t.IsTileWalkableAndUnoccupied(t.GetTileId(x - 1, y)) || !t.IsTileWalkableAndUnoccupied(t.GetTileId(x + 1, y))) continue;
+                    // variation: a killing pit has no building picture; 0x0F was never tested for it.
                     m.CreatePrefab(player, x, y, type, BuildingScales.GetScale(type), 0, true, true);
                     int id = t.GetTileBuildingId(tile);
                     if (id > 0 && m.TryGetBuildingById(id, out var b) && b != null && b->r_PlayerIdOwner == player &&

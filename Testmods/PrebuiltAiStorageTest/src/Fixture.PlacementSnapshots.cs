@@ -154,7 +154,7 @@ namespace PrebuiltAiStorageTest
                 args.ForceBlockPlacementState = true;
             }) : null)
             {
-                GameBuildingManagerAPI.Instance.CreatePrefab(player, site.X, site.Y, mapper, scale, 0, true, false);
+                GameBuildingManagerAPI.Instance.CreatePrefab(player, site.X, site.Y, mapper, scale, 0x0F, true, false);
             }
 
             Require(preCount == 1 && postCount == 1 && lateCount == (veto ? 1 : 0) &&

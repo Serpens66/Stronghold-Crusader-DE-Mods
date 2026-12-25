@@ -49,8 +49,15 @@
     "SiegeAmmo.Arm",
     "SiegeAmmo.Expect",
     "SiegeAmmo.Refill",
+    "TowerWeapons.AfterLoad",
+    "TowerWeapons.Arm",
     "TowerWeapons.CheckSetting",
+    "TowerWeapons.Editor",
+    "TowerWeapons.Pictures",
     "TowerWeapons.Place",
+    "TowerWeapons.PlacePaired",
+    "TowerWeapons.Play",
+    "TowerWeapons.SaveReload",
     "Workload.Minute",
     "Events.Calendar"
   ],
@@ -142,6 +149,25 @@
     {
       "id": "SP-tick-lifecycle",
       "role": "sp"
+    },
+    {
+      "id": "MP-tower-weapons-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-tower-weapons-host",
+      "role": "host",
+      "client": "MP-tower-weapons-client.json",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "SP-tower-weapons-play",
+      "role": "sp",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
     },
     {
       "id": "SP-tower-weapons",

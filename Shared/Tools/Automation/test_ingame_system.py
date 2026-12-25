@@ -130,6 +130,25 @@ class SystemTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Cycle"):
             c.resolve(case)
 
+    def test_sprite_variation(self):
+        call = "class A { const int Automatic = 0x0F, Other = 1; const int Named = 0; void B() {\n%s\n} }"
+        cases = {
+            "x.CreatePrefab(1, F(2, 3), 4, mapper, 5, 0, true);": 1,
+            "x.CreatePrefab(1, 2, 3, mapper,\n 5, -1, bIsFree: true);": 1,
+            "x.CreatePrefab(1, 2, 3, mapper, 5, a7: 0, bIsFree: true);": 1,
+            "x.CreatePrefab(1, 2, 3, mapper, 5, Named, true);": 1,
+            "x.CreatePrefab(1, 2, 3, mapper, 5, 0x0F, true);": 0,
+            "x.CreatePrefab(1, 2, 3, mapper, 5, 15, true);": 0,
+            "x.CreatePrefab(1, 2, 3, mapper, 5, WorldActions.AutomaticSpriteVariation, true);": 0,
+            "// variation: direction of the gate\nx.CreatePrefab(1, 2, 3, mapper, 5, 2, true);": 0,
+        }
+        for text, expected in cases.items():
+            with self.subTest(text), tempfile.TemporaryDirectory() as folder:
+                source = Path(folder)/"Suite/src"
+                source.mkdir(parents=True)
+                (source/"A.cs").write_text(call % text, "utf-8")
+                self.assertEqual(expected, len(cli.sprite_variation_errors(source.parent)))
+
     def test_unknown_action(self):
         c = cli.Catalog()
         c.actions.pop("waitmainmenu")

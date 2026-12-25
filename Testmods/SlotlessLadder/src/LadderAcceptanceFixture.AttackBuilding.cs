@@ -58,7 +58,7 @@ namespace SlotlessLadder
             hovelX = wallX + 12;
             hovelY = wallY;
             const eMappers mapper = eMappers.MAPPER_HOVEL;
-            buildings.CreatePrefab(opponent, hovelX, hovelY, mapper, BuildingScales.GetScale(mapper), 0, true, true);
+            buildings.CreatePrefab(opponent, hovelX, hovelY, mapper, BuildingScales.GetScale(mapper), 0x0F, true, true);
         }
 
         private void PlaceRingTile(int x, int y)

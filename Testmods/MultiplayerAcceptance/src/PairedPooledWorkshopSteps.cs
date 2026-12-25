@@ -277,7 +277,7 @@ namespace InGameTestFramework
                 PairedResyncSteps.IsClearPad(tile, grass: false));
             Runner.Require(pad.HasValue, "no verified free placement pad for " + type);
             GameBuildingManagerAPI.Instance.CreatePrefab(Owner, pad.Value.X, pad.Value.Y, mapper,
-                BuildingScales.GetScale(mapper), 0, bIsFree: true);
+                BuildingScales.GetScale(mapper), WorldActions.AutomaticSpriteVariation, bIsFree: true);
             id = FindBuilding(type, out global);
             if (id <= 0 || global == 0 || !BuildingAccess.TryGetById(id, out GameBuilding* placed, out _) ||
                 placed->r_GlobalId != global || placed->r_PlayerIdOwner != Owner || placed->r_BuildingType != type)

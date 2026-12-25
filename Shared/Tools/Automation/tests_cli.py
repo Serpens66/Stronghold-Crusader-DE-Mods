@@ -38,6 +38,35 @@ def identifier(value):
     return value
 
 
+def sprite_variation_errors(folder):
+    """CreatePrefab calls whose sixth argument is a literal other than 0x0F without a "variation:" reason."""
+    errors = []
+    for path in sorted((folder/"src").rglob("*.cs")):
+        source = path.read_text("utf-8-sig")
+        for call in re.finditer(r"\.CreatePrefab\(", source):
+            depth, start, arguments, index = 1, call.end(), [], call.end()
+            while depth and index < len(source):
+                char = source[index]
+                depth += (char in "([{") - (char in ")]}")
+                if depth == 0 or (char == "," and depth == 1):
+                    arguments.append(source[start:index].strip())
+                    start = index+1
+                index += 1
+            value = re.sub(r"^\w+\s*:\s*", "", arguments[5]) if len(arguments) > 5 else ""
+            constant = re.search(rf"\bconst\s+int\s+{re.escape(value)}\s*=\s*([^;]+);", source) if value.isidentifier() else None
+            value = (constant.group(1) if constant else value).strip()
+            if not re.fullmatch(r"-?(0[xX][0-9a-fA-F]+|0|[1-9]\d*)", value) or int(value, 0) == 0x0F:
+                continue
+            line = source.count("\n", 0, call.start())
+            if "// variation:" in "\n".join(source.split("\n")[max(0, line-1):source.count("\n", 0, index)+1]):
+                continue
+            errors.append((f"{path.relative_to(folder.parent)}:{line+1}",
+                           f"CreatePrefab gets sprite variation {value}. Use 0x0F (WorldActions.AutomaticSpriteVariation), "
+                           "otherwise the building picture is wrong. If the type reads the value as direction or style, "
+                           "give the reason in a comment above the call: // variation: ..."))
+    return errors
+
+
 class Catalog:
     def __init__(self, root=TESTS, extra=None):
         self.suites, self.cases, self.actions, self.errors = {}, {}, {}, {}
@@ -164,6 +193,7 @@ class Catalog:
                 errors.append((case["id"], str(error)))
         for name in sorted(groups):
             group = self.suites[name]
+            errors.extend(sprite_variation_errors(group["directory"]))
             if group["kind"] != "framework":
                 continue
             folder = group["directory"]
@@ -446,6 +476,9 @@ def process(args):
         if args.role:
             selected = [c for c in selected if c["role"] == args.role]
     cases = [catalog.resolve(c) for c in selected if args.test or c["role"] != "client"]
+    folders = {catalog.suites[name]["directory"] for c in cases for name in [c["suite"], *c.get("modules", [])]}
+    variations = [error for folder in sorted(folders) for error in sprite_variation_errors(folder)]
+    require(not variations, json.dumps(variations, ensure_ascii=False))
     if args.command == "build" and args.suite and not cases:
         require(catalog.suites[args.suite]["kind"] == "framework", "No framework module")
         require(args.suite == CORE or catalog.suites[args.suite].get("actions"), "No framework module")

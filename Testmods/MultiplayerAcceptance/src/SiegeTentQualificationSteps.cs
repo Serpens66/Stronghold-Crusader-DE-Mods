@@ -381,6 +381,7 @@ namespace InGameTestFramework
                         postId = 0;
                         ++calls;
                         // This is the ordinary engineer guild placement used by AiSiegeCrewTest.
+                        // variation: value of the original guild placement in AiSiegeCrewTest; 0x0F was never tested here.
                         lastNativeReturn = buildings.CreatePrefab(attacker, x, y, mapper, scale, -1, bIsFree: true);
                         int registered = checked((int)resources->r_EngineersGuildId);
                         if (TryGetGuild(registered, out _)) guildId = registered;
@@ -455,6 +456,7 @@ namespace InGameTestFramework
                                 args.Building == eStructs.STRUCT_SIEGE_TENT_CATAPULT && args.TileX == originX && args.TileY == originY &&
                                 args.ReturnValue > 0 && args.ReturnValue <= int.MaxValue) reportedId = (int)args.ReturnValue;
                         }))
+                            // variation: value of the original guild placement in AiSiegeCrewTest; 0x0F was never tested here.
                             GameBuildingManagerAPI.Instance.CreatePrefab(attacker, originX, originY, mapper, scale, -1, bIsFree: true);
                     }
                     finally { placingReference = false; }

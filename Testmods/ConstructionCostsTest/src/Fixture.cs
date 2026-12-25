@@ -176,7 +176,7 @@ namespace ConstructionCostsTest
                 Require(gold - players.GetGoodAmount(owner, eGoods.STORED_GOLD) == 32, "Paid well must charge 20 base + 12 Human gold exactly once");
                 Require(ReceiptCount() == 1, "Paid well needs one persistent receipt");
                 gold = players.GetGoodAmount(owner, eGoods.STORED_GOLD);
-                GameBuildingManagerAPI.Instance.CreatePrefab(owner, wellX, wellY, eMappers.MAPPER_WELL, BuildingScales.GetScale(eMappers.MAPPER_WELL), 0, false);
+                GameBuildingManagerAPI.Instance.CreatePrefab(owner, wellX, wellY, eMappers.MAPPER_WELL, BuildingScales.GetScale(eMappers.MAPPER_WELL), 0x0F, false);
                 Require(players.GetGoodAmount(owner, eGoods.STORED_GOLD) == gold && ReceiptCount() == 1, "Failed occupied placement must refund its reservation and create no receipt");
                 Require(PlaceNear(owner, eMappers.MAPPER_WELL, true, keepX, keepY, out _, out _, out _, out _), "No legal free well placement");
                 Require(players.GetGoodAmount(owner, eGoods.STORED_GOLD) == gold && ReceiptCount() == 1, "Free placement must not charge or create a receipt");
@@ -509,7 +509,7 @@ namespace ConstructionCostsTest
                     if (args.Phase == EventHookPhase.Post && args.PlayerId == player && args.TileX == x + dx && args.TileY == y + dy && args.ReturnValue > 0 && args.ReturnValue <= int.MaxValue)
                     { captured = (int)args.ReturnValue; generation = Generation(captured); }
                 }))
-                    GameBuildingManagerAPI.Instance.CreatePrefab(player, x + dx, y + dy, mapper, BuildingScales.GetScale(mapper), 0, free);
+                    GameBuildingManagerAPI.Instance.CreatePrefab(player, x + dx, y + dy, mapper, BuildingScales.GetScale(mapper), 0x0F, free);
                 if (captured <= 0) continue;
                 id = captured; global = generation; bx = x + dx; by = y + dy; return true;
             }

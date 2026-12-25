@@ -15,7 +15,7 @@ namespace InGameTestFramework
     // Mangonel, Ballista and Brazier on towers whose roof has a unit on every tile. The scenario runs one mission
     // with the BugfixesAndQoL setting and one without it. Hover and click use the managed entry the game itself
     // calls in placement mode (EngineInterface.PlaceMapperItem). Native facts: TOWER_DEVICE_PLACEMENT.md.
-    internal static unsafe class TowerWeaponSteps
+    internal static unsafe partial class TowerWeaponSteps
     {
         private const int RoofFlag = 0x10000000;
         private const int BuildingWeapon = 0x64CCEA1, BuildingStride = 0x32C;
@@ -49,6 +49,13 @@ namespace InGameTestFramework
         {
             Runner.Register("TowerWeapons.Place", Place);
             Runner.Register("TowerWeapons.CheckSetting", CheckSetting);
+            Runner.Register("TowerWeapons.Arm", Arm);
+            Runner.Register("TowerWeapons.PlacePaired", PlacePaired);
+            Runner.Register("TowerWeapons.Play", Play);
+            Runner.Register("TowerWeapons.Pictures", Pictures);
+            Runner.Register("TowerWeapons.SaveReload", SaveReload);
+            Runner.Register("TowerWeapons.AfterLoad", AfterLoad);
+            Runner.Register("TowerWeapons.Editor", InEditor);
         }
 
         private static IEnumerable<Wait> Place(Step step)
@@ -69,14 +76,16 @@ namespace InGameTestFramework
                 emptyBallistaTower = Build(owner, eMappers.MAPPER_TOWER5, keep);
                 smallTower = Build(owner, eMappers.MAPPER_TOWER3, keep);
                 enemyTower = Build(enemy, eMappers.MAPPER_TOWER5, keep);
+                if (enabled)
+                    foreach (Tower tower in new[] { emptyBallistaTower, ballistaTower }) BuildStairs(tower, owner);
             }
             foreach (Wait wait in Ticks(20)) yield return wait;
             var all = new[] { mangonelTower, ballistaTower, emptyMangonelTower, emptyBallistaTower, smallTower, enemyTower };
             lock (WorldActions.Engine())
             {
                 foreach (Tower tower in all) FindRoof(tower);
-                Fill(mangonelTower, owner, 0);
-                Fill(ballistaTower, owner, 2);
+                Fill(mangonelTower, owner, 2);
+                Fill(ballistaTower, owner, 0);
             }
             var filled = new[] { mangonelTower, ballistaTower };
             yield return new Until("all roof units are initialized", () => filled.All(tower => tower.Units.All(Alive)));
@@ -125,7 +134,18 @@ namespace InGameTestFramework
             foreach (Wait wait in Hover(enemyTower, Ballista, owner, InvalidGhost)) yield return wait;
             foreach (Wait wait in ExpectRefused(enemyTower, Ballista, owner, 0, "enemy tower")) yield return wait;
             if (enabled)
-                foreach (Wait wait in ManBallista(ballistaTower, owner)) yield return wait;
+            {
+                foreach (Wait wait in Man(mangonelTower, Mangonel, owner, mangonelTower.Units.Take(2).ToArray(), "roof")) yield return wait;
+                // The empty tower shows that the route itself works; the full one adds only the units.
+                foreach (Tower tower in new[] { emptyBallistaTower, ballistaTower })
+                {
+                    (int Id, uint Global, (int X, int Y) Tile)[] crew;
+                    lock (WorldActions.Engine()) crew = GroundCrew(tower, owner);
+                    yield return new Until("Engineers are initialized on the ground", () => crew.All(Alive));
+                    Runner.Require(crew.All(unit => BuildingUnder(unit.Id) != tower.Id), "the Engineers must start on the ground");
+                    foreach (Wait wait in Man(tower, Ballista, owner, crew, "ground")) yield return wait;
+                }
+            }
             foreach (Tower tower in filled)
             {
                 RequireUnits(tower);
@@ -184,23 +204,67 @@ namespace InGameTestFramework
             return null;
         }
 
+        // Building tiles in and around a possible tower site.
+        private static Dictionary<(int X, int Y), int> Around(int x, int y) =>
+            (from atX in Enumerable.Range(x - 12, 30) from atY in Enumerable.Range(y - 12, 30)
+             where GameTileManagerAPI.Instance.IsTileInsideMapBounds(atX, atY) && BuildingAt((atX, atY)) != 0
+             select (atX, atY)).ToDictionary(at => at, at => BuildingAt(at));
+
         private static Tower Build(int player, eMappers mapper, (int X, int Y) keep)
         {
             var buildings = GameBuildingManagerAPI.Instance;
+            var own = new HashSet<int>();
+            var ids = new List<int>();
+            foreach (eStructs type in new[] { eStructs.STRUCT_TOWER3, eStructs.STRUCT_TOWER4, eStructs.STRUCT_TOWER5 })
+            {
+                ids.Clear();
+                buildings.GetAllBuildings(ids, buildingType: type);
+                own.UnionWith(ids);
+            }
             for (int radius = 10; radius <= 40; radius += 2)
                 for (int dx = -radius; dx <= radius; dx += 2)
                     for (int dy = -radius; dy <= radius; dy += Math.Abs(dx) == radius ? 2 : 2 * radius)
                     {
                         int x = keep.X + dx, y = keep.Y + dy;
                         if (!GameTileManagerAPI.Instance.IsTileInsideMapBounds(x, y) || BuildingAt((x, y)) != 0) continue;
+                        // Keep away from the buildings of the map, so that no tower stands against or in front of the Keep.
+                        var around = Around(x, y);
+                        if (around.Any(entry => !own.Contains(entry.Value) && entry.Key.X >= x - 4 && entry.Key.X < x + 10 && entry.Key.Y >= y - 4 && entry.Key.Y < y + 10)) continue;
                         // The return value is no proof of a building; the tile owner is.
-                        buildings.CreatePrefab(player, x, y, mapper, BuildingScales.GetScale(mapper), 0, true);
+                        buildings.CreatePrefab(player, x, y, mapper, BuildingScales.GetScale(mapper), WorldActions.AutomaticSpriteVariation, true);
                         int id = BuildingAt((x, y));
                         if (id == 0 || !BuildingAccess.TryGetById(id, out GameBuilding* building, out _) || building->r_PlayerIdOwner != player) continue;
+                        var after = Around(x, y);
+                        Runner.Require(around.All(entry => after.TryGetValue(entry.Key, out int now) && now == entry.Value), $"tower {id} took tiles of another building");
                         AcceptLog.Info($"TOWER_WEAPONS_TOWER {mapper} player={player} id={id} at={x},{y}");
                         return new Tower { Id = id, X = building->r_TilePositionXBegin, Y = building->r_TilePositionYBegin };
                     }
             throw new StepFailure($"no site for {mapper} of player {player}");
+        }
+
+        // The usual way up: one wall tile at the tower and a stair in front of it. Without it no unit gets in from the ground.
+        private static void BuildStairs(Tower tower, int owner)
+        {
+            const int length = 6;
+            var tiles = GameTileManagerAPI.Instance;
+            var buildings = GameBuildingManagerAPI.Instance;
+            for (int i = 0; i < 10; i++) GamePlayerManagerAPI.Instance.TryAddGood(owner, eGoods.STORED_STONE_BLOCKS, 25);
+            TilePropertyFlag Flags((int X, int Y) at) => tiles.GetTilePropertyFlag(tiles.GetTileId(at.X, at.Y));
+            for (int along = 1; along <= 4; along++)
+                foreach (var (x, y, dx, dy) in new[] { (tower.X + 6, tower.Y + along, 1, 0), (tower.X - 1, tower.Y + along, -1, 0),
+                    (tower.X + along, tower.Y + 6, 0, 1), (tower.X + along, tower.Y - 1, 0, -1) })
+                {
+                    (int X, int Y) At(int distance) => (x + distance * dx, y + distance * dy);
+                    if (BuildingAt((x - dx, y - dy)) != tower.Id || !Enumerable.Range(0, length + 2).Select(At).All(at =>
+                        tiles.IsTileInsideMapBounds(at.X, at.Y) && BuildingAt(at) == 0 && tiles.IsTileWalkableAndUnoccupied(tiles.GetTileId(at.X, at.Y)))) continue;
+                    buildings.CreateWall(owner, x, y, x, y, eMappers.MAPPER_WALL);
+                    if ((Flags(At(0)) & TilePropertyFlag.IsWall) == 0) continue;
+                    buildings.CreateWall(owner, At(1).X, At(1).Y, At(length).X, At(length).Y, eMappers.MAPPER_STAIR);
+                    Runner.Require((Flags(At(1)) & TilePropertyFlag.IsStairs) != 0, $"no stair at {At(1)} next to tower {tower.Id}");
+                    AcceptLog.Info($"TOWER_WEAPONS_STAIRS tower={tower.Id} wall={At(0)} end={At(length)}");
+                    return;
+                }
+            throw new StepFailure("no free side for stairs at tower " + tower.Id);
         }
 
         private static void FindRoof(Tower tower)
@@ -242,7 +306,7 @@ namespace InGameTestFramework
                     {
                         IntPtr image = Image();
                         int first = Marshal.ReadInt32(image, GhostCount), tileId = GameTileManagerAPI.Instance.GetTileId(tile.X, tile.Y);
-                        EngineInterface.PlaceMapperItem((int)weapon.Mapper, tile.X, tile.Y, 0, owner, true, true, 0);
+                        EngineInterface.PlaceMapperItem((int)weapon.Mapper, tile.X, tile.Y, 0, owner, InGame, true, 0);
                         int count = Marshal.ReadInt32(image, GhostCount);
                         for (int index = first; index < count; index++)
                         {
@@ -258,10 +322,12 @@ namespace InGameTestFramework
             }
         }
 
+        private static bool InGame => !MainViewModel.Instance.IsMapEditorMode;
+
         private static void Click(Weapon weapon, (int X, int Y) tile, int owner)
         {
             Runner.Require(EngineInterface.StartMapperItem((int)weapon.Mapper) >= 0, "mapper refused: " + weapon.Mapper);
-            EngineInterface.PlaceMapperItem((int)weapon.Mapper, tile.X, tile.Y, 0, owner, true, false, 1);
+            EngineInterface.PlaceMapperItem((int)weapon.Mapper, tile.X, tile.Y, 0, owner, InGame, false, 1);
         }
 
         private static IEnumerable<Wait> ExpectWeapon(Tower tower, Weapon weapon, int owner, HashSet<int> before)
@@ -305,19 +371,42 @@ namespace InGameTestFramework
             AcceptLog.Info($"TOWER_WEAPONS_BRAZIER tower={tower.Id} at={inner}");
         }
 
-        private static IEnumerable<Wait> ManBallista(Tower tower, int owner)
+        private static IEnumerable<Wait> Man(Tower tower, Weapon weapon, int owner, (int Id, uint Global, (int X, int Y) Tile)[] crew, string origin)
         {
-            var crew = tower.Units.Take(2).ToArray();
             lock (WorldActions.Engine())
-            {
-                int weapon = Weapons(owner, Ballista.Type).First(id => BuildingUnder(id) == tower.Id);
-                var tribes = GameTribeManagerAPI.Instance;
-                int tribe = checked((int)tribes.Create(owner));
-                foreach (var engineer in crew) Runner.Require(tribes.AssignUnit(tribe, engineer.Id), "engineer joined no tribe");
-                Runner.Require(tribes.ManSiegeEquipmentEx(tribe, weapon, unchecked((int)GlobalId(weapon))), "order to man the Ballista refused");
-            }
-            yield return new Until("two Engineers man the Ballista on the full tower", () => crew.All(Mounted));
-            AcceptLog.Info("TOWER_WEAPONS_CREW tower=" + tower.Id);
+                OrderCrew(Weapons(owner, weapon.Type).Single(id => BuildingUnder(id) == tower.Id), crew, owner);
+            yield return new Until($"two Engineers from the {origin} man the {weapon.Type} on tower {tower.Id}", () => crew.All(Mounted));
+            Runner.Require(crew.All(unit => BuildingUnder(unit.Id) == tower.Id), "the crew is not on the tower");
+            AcceptLog.Info($"TOWER_WEAPONS_CREW weapon={weapon.Type} tower={tower.Id} from={origin}");
+        }
+
+        private static void OrderCrew(int weapon, (int Id, uint Global, (int X, int Y) Tile)[] crew, int owner)
+        {
+            var tribes = GameTribeManagerAPI.Instance;
+            int tribe = checked((int)tribes.Create(owner));
+            foreach (var engineer in crew) Runner.Require(tribes.AssignUnit(tribe, engineer.Id), "engineer joined no tribe");
+            Runner.Require(tribes.ManSiegeEquipmentEx(tribe, weapon, unchecked((int)GlobalId(weapon))), "order to man the weapon refused");
+        }
+
+        // Two Engineers on the nearest free ground tiles around the tower.
+        private static (int Id, uint Global, (int X, int Y) Tile)[] GroundCrew(Tower tower, int owner)
+        {
+            var tiles = GameTileManagerAPI.Instance;
+            var crew = new List<(int, uint, (int, int))>();
+            for (int distance = 2; distance <= 10; distance++)
+                for (int y = tower.Y - distance; y <= tower.Y + 5 + distance; y++)
+                    for (int x = tower.X - distance; x <= tower.X + 5 + distance; x++)
+                    {
+                        bool edge = x == tower.X - distance || x == tower.X + 5 + distance || y == tower.Y - distance || y == tower.Y + 5 + distance;
+                        if (!edge || !tiles.IsTileInsideMapBounds(x, y) || BuildingAt((x, y)) != 0) continue;
+                        int tile = tiles.GetTileId(x, y);
+                        if (!tiles.IsTileWalkableAndUnoccupied(tile)) continue;
+                        int id = checked((int)GameUnitManagerAPI.Instance.CreateUnitLocal(owner, owner, x, y, tiles.GetTileHeight(tile), eChimps.CHIMP_TYPE_ENGINEER));
+                        Runner.Require(GlobalId(id) != 0, $"no Engineer at {x},{y}");
+                        crew.Add((id, GlobalId(id), (x, y)));
+                        if (crew.Count == 2) return crew.ToArray();
+                    }
+            throw new StepFailure("no free ground next to tower " + tower.Id);
         }
 
         private static IEnumerable<Wait> Ticks(int count)

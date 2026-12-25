@@ -1866,6 +1866,7 @@ namespace InGameTestFramework
         private static void PlaceRegressionBuilding((int X, int Y) tile, eMappers mapper)
         {
             lock (WorldActions.Engine())
+                // variation: also builds gates, which may read the value as their direction, so the tested 0 stays.
                 GameBuildingManagerAPI.Instance.CreatePrefab(enemy, tile.X, tile.Y, mapper, BuildingScales.GetScale(mapper), 0, true, true);
         }
 

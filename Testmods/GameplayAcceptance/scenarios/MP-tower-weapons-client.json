@@ -1,0 +1,266 @@
+{
+  "enabled": true,
+  "quitWhenDone": true,
+  "series": "MP-tower-weapons",
+  "role": "client",
+  "relay": [
+    {
+      "from": "host",
+      "step": "leave-off",
+      "checkpoint": "host-leave-off"
+    },
+    {
+      "from": "host",
+      "step": "leave-on",
+      "checkpoint": "host-leave-on"
+    },
+    {
+      "from": "host",
+      "step": "leave-loaded",
+      "checkpoint": "host-leave-loaded"
+    }
+  ],
+  "steps": [
+    {
+      "id": "menu",
+      "do": "WaitMainMenu",
+      "args": [],
+      "timeoutMs": 180000,
+      "stopOnFail": true,
+      "allowErrors": true
+    },
+    {
+      "id": "bugfixes",
+      "do": "ExpectPlugin",
+      "args": [
+        "BugfixesAndQoL_Serp",
+        "1.0.275"
+      ],
+      "timeoutMs": 60000,
+      "stopOnFail": true
+    },
+    {
+      "id": "join-off",
+      "do": "Mp.Follow",
+      "args": [
+        "lobby"
+      ],
+      "timeoutMs": 300000,
+      "stopOnFail": true
+    },
+    {
+      "id": "arm-off",
+      "do": "TowerWeapons.Arm",
+      "args": [
+        "off",
+        "300"
+      ],
+      "timeoutMs": 60000,
+      "stopOnFail": true
+    },
+    {
+      "id": "ready-off",
+      "do": "Mp.Ready",
+      "args": [],
+      "timeoutMs": 180000,
+      "stopOnFail": true,
+      "allowErrors": true
+    },
+    {
+      "id": "play-off",
+      "do": "Mp.Follow",
+      "args": [
+        "mission"
+      ],
+      "timeoutMs": 240000,
+      "stopOnFail": true
+    },
+    {
+      "id": "real-mp-off",
+      "do": "Mp.ExpectRealMultiplayer",
+      "args": [],
+      "timeoutMs": 60000,
+      "stopOnFail": true
+    },
+    {
+      "id": "place-off",
+      "do": "TowerWeapons.PlacePaired",
+      "args": [
+        "ballista"
+      ],
+      "timeoutMs": 240000,
+      "stopOnFail": true
+    },
+    {
+      "id": "host-leave-off",
+      "do": "Paired.WaitCheckpoint",
+      "args": [
+        "host-leave-off"
+      ],
+      "timeoutMs": 300000,
+      "stopOnFail": true
+    },
+    {
+      "id": "leave-off",
+      "do": "QuitToMenu",
+      "args": [],
+      "timeoutMs": 90000,
+      "stopOnFail": true
+    },
+    {
+      "id": "join-on",
+      "do": "Mp.Follow",
+      "args": [
+        "lobby",
+        "fresh"
+      ],
+      "timeoutMs": 300000,
+      "stopOnFail": true
+    },
+    {
+      "id": "arm-on",
+      "do": "TowerWeapons.Arm",
+      "args": [
+        "on",
+        "300"
+      ],
+      "timeoutMs": 60000,
+      "stopOnFail": true
+    },
+    {
+      "id": "ready-on",
+      "do": "Mp.Ready",
+      "args": [],
+      "timeoutMs": 180000,
+      "stopOnFail": true,
+      "allowErrors": true
+    },
+    {
+      "id": "play-on",
+      "do": "Mp.Follow",
+      "args": [
+        "mission",
+        "fresh"
+      ],
+      "timeoutMs": 240000,
+      "stopOnFail": true
+    },
+    {
+      "id": "real-mp-on",
+      "do": "Mp.ExpectRealMultiplayer",
+      "args": [],
+      "timeoutMs": 60000,
+      "stopOnFail": true
+    },
+    {
+      "id": "place-on",
+      "do": "TowerWeapons.PlacePaired",
+      "args": [
+        "ballista"
+      ],
+      "timeoutMs": 240000,
+      "stopOnFail": true
+    },
+    {
+      "id": "pictures-on",
+      "do": "TowerWeapons.Pictures",
+      "args": [
+        "on"
+      ],
+      "timeoutMs": 120000,
+      "stopOnFail": true
+    },
+    {
+      "id": "save-file",
+      "do": "Mp.AwaitSaveFile",
+      "args": [],
+      "timeoutMs": 240000,
+      "stopOnFail": true
+    },
+    {
+      "id": "host-leave-on",
+      "do": "Paired.WaitCheckpoint",
+      "args": [
+        "host-leave-on"
+      ],
+      "timeoutMs": 300000,
+      "stopOnFail": true
+    },
+    {
+      "id": "leave-on",
+      "do": "QuitToMenu",
+      "args": [],
+      "timeoutMs": 90000,
+      "stopOnFail": true
+    },
+    {
+      "id": "join-again",
+      "do": "Mp.Follow",
+      "args": [
+        "lobby",
+        "fresh"
+      ],
+      "timeoutMs": 300000,
+      "stopOnFail": true
+    },
+    {
+      "id": "ready-again",
+      "do": "Mp.Ready",
+      "args": [],
+      "timeoutMs": 180000,
+      "stopOnFail": true,
+      "allowErrors": true
+    },
+    {
+      "id": "load",
+      "do": "Mp.Follow",
+      "args": [
+        "mission",
+        "fresh"
+      ],
+      "timeoutMs": 240000,
+      "stopOnFail": true
+    },
+    {
+      "id": "real-mp-loaded",
+      "do": "Mp.ExpectRealMultiplayer",
+      "args": [],
+      "timeoutMs": 60000,
+      "stopOnFail": true
+    },
+    {
+      "id": "place-loaded",
+      "do": "TowerWeapons.PlacePaired",
+      "args": [
+        "mangonel"
+      ],
+      "timeoutMs": 240000,
+      "stopOnFail": true
+    },
+    {
+      "id": "pictures-loaded",
+      "do": "TowerWeapons.Pictures",
+      "args": [
+        "loaded"
+      ],
+      "timeoutMs": 120000,
+      "stopOnFail": true
+    },
+    {
+      "id": "host-leave-loaded",
+      "do": "Paired.WaitCheckpoint",
+      "args": [
+        "host-leave-loaded"
+      ],
+      "timeoutMs": 300000,
+      "stopOnFail": true
+    },
+    {
+      "id": "leave-loaded",
+      "do": "QuitToMenu",
+      "args": [],
+      "timeoutMs": 90000,
+      "stopOnFail": true
+    }
+  ]
+}

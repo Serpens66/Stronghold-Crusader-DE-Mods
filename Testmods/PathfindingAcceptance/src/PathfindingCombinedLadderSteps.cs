@@ -216,6 +216,7 @@ namespace InGameTestFramework
         {
             const eMappers mapper = eMappers.MAPPER_GATE_STONE1A;
             var buildings = GameBuildingManagerAPI.Instance;
+            // variation: this type may read the value as its direction, so the tested 0 stays.
             buildings.CreatePrefab(gateOwner, site.X, site.Y, mapper, BuildingScales.GetScale(mapper), 0, true, true);
             for (int dy = -2; dy <= 2; dy++)
             for (int dx = -2; dx <= 2; dx++)

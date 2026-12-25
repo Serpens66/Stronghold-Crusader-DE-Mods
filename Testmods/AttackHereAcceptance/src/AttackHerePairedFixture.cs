@@ -159,7 +159,7 @@ namespace InGameTestFramework
                     }
                     var buildings = GameBuildingManagerAPI.Instance;
                     buildings.CreatePrefab(defender, x + 6, y + 3, eMappers.MAPPER_HOVEL,
-                        BuildingScales.GetScale(eMappers.MAPPER_HOVEL), 0, true, true);
+                        BuildingScales.GetScale(eMappers.MAPPER_HOVEL), WorldActions.AutomaticSpriteVariation, true, true);
                     if (wallTile != 0)
                         buildings.CreateWall(defender, x + 7, y - 3, x + 7, y - 3, eMappers.MAPPER_WALL);
                     spawnedActor = checked((int)GameUnitManagerAPI.Instance.CreateUnitLocal(Attacker,

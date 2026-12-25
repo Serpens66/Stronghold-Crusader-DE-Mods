@@ -15,7 +15,9 @@ namespace InGameTestFramework
 {
     public static unsafe class WorldActions
     {
-        private const int AutomaticSpriteVariation = 0x0F;
+        // Sixth CreatePrefab argument: 0x0F lets the game pick the sprites, 0 tears the picture of the building apart.
+        // Tests.ps1 validate rejects other literals without a "variation:" comment that gives the reason.
+        public const int AutomaticSpriteVariation = 0x0F;
         private static object engine;
         public static object Engine()
         {

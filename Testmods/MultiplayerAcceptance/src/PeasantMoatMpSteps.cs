@@ -112,7 +112,7 @@ namespace InGameTestFramework
                 source = ground.GetValueOrDefault();
                 tile = tiles.GetTileId(source.X, source.Y);
                 var mapper = eMappers.MAPPER_HOVEL;
-                buildings.CreatePrefab(Owner, home.X, home.Y, mapper, BuildingScales.GetScale(mapper), 0, true);
+                buildings.CreatePrefab(Owner, home.X, home.Y, mapper, BuildingScales.GetScale(mapper), WorldActions.AutomaticSpriteVariation, true);
                 int homeId = tiles.GetTileBuildingId(tiles.GetTileId(home.X, home.Y));
                 Runner.Require(BuildingAccess.TryGetById(homeId, out GameBuilding* hovel, out _) &&
                     hovel->r_PlayerIdOwner == Owner && hovel->r_BuildingType == eStructs.STRUCT_HOVEL, "the natural population fixture hovel was not built");

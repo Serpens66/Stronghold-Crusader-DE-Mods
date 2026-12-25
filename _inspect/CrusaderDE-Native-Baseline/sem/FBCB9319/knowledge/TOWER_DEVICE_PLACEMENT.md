@@ -5,7 +5,7 @@ Static audit: 2026-12-25. Canonical installed native SHA-256:
 RVA coordinates below apply only to this binary (image base 0x180000000).
 Evidence: semantic decompiler export plus direct Capstone disassembly of the
 installed DLL. Conclusions are confirmed-static unless marked otherwise. The
-section "In-game confirmation" lists what was tested in single-player.
+section "In-game confirmation" lists what was tested in single-player and multiplayer.
 
 Question: which conditions let a player place a stationary Mangonel (mapper
 `0xD2`, unit type `0x29`), a stationary Ballista (mapper `0xD3`, unit type
@@ -131,9 +131,50 @@ in one game start. Each full tower had 32 units, one on every roof tile.
   +3/+3, on full and on empty towers alike. The Chore still carries begin tile
   plus 2; the step that causes the difference was not traced.
 - The Brazier is accepted on an inner tile of the full tower in both missions.
+- Two Engineers ordered from the ground reach a full `STRUCT_TOWER5` over one wall
+  tile and a stair and man its Ballista, as on an equally built empty tower. A
+  tower without a wall or stair is not reached from the ground, even when empty.
+
+Single-player use, 2026-12-25, `Tests.ps1 run -Test SP-tower-weapons-play`, also
+with all 18 installed mods together. Weapons on empty towers served as the
+Vanilla control:
+
+- Without gold the click creates nothing. With gold it takes exactly 50 once.
+- Ballista and Mangonel, each on a full and on an empty tower, are manned from the
+  roof and shoot. The Mangonel was given an attack order, because its handler has no
+  range check for automatic targets.
+- A lost weapon takes only its crew of two with it. Slot `+0x2F1` returns to 0 and
+  the still full tower accepts a replacement, here placed through the build menu and
+  the game's own cursor and click path.
+- After saving and loading, weapons, crews and roof units have the same IDs and
+  tiles, all weapons shoot again and another full tower accepts a weapon.
+- Units leave the tower over a stair while the weapon stays manned.
+- When the tower is destroyed, weapon and crew are gone and the other units survive,
+  as on the control towers.
+- Map editor: placement works on empty and full towers; with the mod switched off,
+  full towers refuse it again.
+- Vanilla behaviour: stones launched by a Mangonel can kill own units on its own roof
+  and on a directly adjacent tower. This happened just as well on the control tower,
+  where the weapon was placed first and the units came later. It is not an effect of
+  placing the weapon on a full roof.
+
+Multiplayer, 2026-12-25, `Tests.ps1 run -Test MP-tower-weapons-host`, two PCs, two
+missions in one game start plus a shared save and load, one full `STRUCT_TOWER5` and
+one full `STRUCT_TOWER4` per human player:
+
+- Host option on: each player placed a Ballista on their own tower with the normal
+  click. Both peers logged the same weapon IDs, tiles, ticks and unit tiles, and
+  ground Engineers manned both weapons on the same tick.
+- Host option off: hover and click are refused for both players.
+- Shared save and load: weapons, crews, roof units and occupancy slots were unchanged on
+  both peers. Afterwards each player placed a Mangonel on the full `STRUCT_TOWER4`.
+- All 15 state lines (ticks, unit IDs and tiles, slots, crews, gold) were identical in
+  the complete logs of both peers. No desync was reported.
+- Pictures from both peers, before and after loading, show the test towers like a
+  tower built by a normal click. That click stored sprite variation 15. An earlier test
+  version passed 0 as sixth `CreatePrefab` argument, and its towers were drawn wrongly;
+  that was a test error, not an effect of the placement.
 
 ## Open
 
-- Engineers that walk up from the ground onto a completely filled tower.
-- Multiplayer: the handler has no occupancy dependency, so no divergence is
-  expected from the accepted Chore itself; this was not tested on two machines.
+- The step that moves the finished weapon from begin tile +2 to +3 (see above).

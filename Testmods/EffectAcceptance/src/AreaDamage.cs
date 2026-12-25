@@ -195,7 +195,7 @@ namespace EffectAcceptance
                     var api = GameBuildingManagerAPI.Instance;
                     int center = GameTileManagerAPI.Instance.GetCurrentMapSize() / 2;
                     var mapper = eMappers.MAPPER_BARRACKS_STONE;
-                    api.CreatePrefab(player, center, center, mapper, BuildingScales.GetScale(mapper), 0, true, true);
+                    api.CreatePrefab(player, center, center, mapper, BuildingScales.GetScale(mapper), 0x0F, true, true);
                     var barracks = new List<int>();
                     api.GetAllBuildings(barracks, buildingType: eStructs.STRUCT_BARRACKS_STONE);
                     log.LogInfo("Barracks count " + barracks.Count);

@@ -133,6 +133,7 @@ namespace InGameTestFramework
                     if (args.Phase != EventHookPhase.Post || args.PlayerId != MountedKeepOwner || args.ReturnValue <= 0) return;
                     if (args.Building == mapper.ConvertToEStructs()) keep = checked((int)args.ReturnValue);
                     if (args.Building == eStructs.STRUCT_CAMPGROUND) camp = checked((int)args.ReturnValue);
+                // variation: this type may read the value as its direction, so the tested 0 stays.
                 })) GameBuildingManagerAPI.Instance.CreatePrefab(MountedKeepOwner, anchorX, anchorY, mapper, width, 0, true, true);
                 Runner.Require(keep > 0 && camp > 0 && owner->r_KeepDoorId == (uint)camp,
                     "normal Keep2 construction did not publish the expected camp reference");

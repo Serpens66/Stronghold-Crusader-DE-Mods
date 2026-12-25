@@ -64,7 +64,7 @@ namespace InGameTestFramework
                 (point.X != p.X || point.Y != p.Y) && IsFreeGround(point.X, point.Y), "pilot building position invalid");
             Runner.Require(api.GetTileId(point.X, point.Y) == tile, "unexpected map layout");
             GameBuildingManagerAPI.Instance.CreatePrefab(group.Owner, point.X, point.Y, eMappers.MAPPER_HOVEL,
-                BuildingScales.GetScale(eMappers.MAPPER_HOVEL), 0, true, true);
+                BuildingScales.GetScale(eMappers.MAPPER_HOVEL), WorldActions.AutomaticSpriteVariation, true, true);
             AcceptLog.Info($"RULE_BUILDING owner={group.Owner} tile={tile} previewed={owner && previewTiles.ContainsValue(tile)}");
             if (owner) Runner.Require(previewTiles.ContainsValue(tile), "building missed preview");
         }

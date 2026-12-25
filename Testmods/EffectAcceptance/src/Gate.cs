@@ -123,6 +123,7 @@ namespace EffectAcceptance
                         if (!tiles.IsTileInsideMapBounds(corner.Item1 + i, corner.Item2 + j) ||
                             !tiles.IsTileWalkableAndUnoccupied(tiles.GetTileId(corner.Item1 + i, corner.Item2 + j))) empty = false;
                 if (!empty) continue;
+                // variation: this type may read the value as its direction, so the tested 0 stays.
                 api.CreatePrefab(gate.Owner, corner.Item1, corner.Item2, mapper, size, 0, true, true);
                 ids.Clear();
                 api.GetAllBuildings(ids, buildingType: eStructs.STRUCT_DRAWBRIDGE);
