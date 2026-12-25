@@ -1,7 +1,8 @@
 """Draws the climbing pictures of LadderInfantry from the player's own copy of the game.
 
 The arms, legs and posture come from the game's four native climbers, which share one skeleton. The head, trunk and
-colours come from the walking pictures of the unit itself. Output: one atlas, team-colour mask and JSON per unit type,
+colours come from the walking pictures of the unit itself. What the unit carries goes into the hand in which the native
+climbers hold their weapon (WEAPONS); shields and packs hang on the back, as for the native skirmisher. Output: one atlas, team-colour mask and JSON per unit type,
 numbered as LadderClimbers.GetClimbPicture expects.
 
 Needs numpy, scipy, Pillow and UnityPy. Usage: python make_climbing_pictures.py [--game DIR] [--out DIR] [type ...]
@@ -9,7 +10,7 @@ Needs numpy, scipy, Pillow and UnityPy. Usage: python make_climbing_pictures.py 
 import argparse, json, math, os
 import numpy as np
 import UnityPy
-from PIL import Image
+from PIL import Image, ImageDraw
 from scipy import ndimage as N
 
 arguments = argparse.ArgumentParser()
@@ -22,7 +23,7 @@ G=dict(archer='body_archer',xbow='body_crossbowman',pike='body_pikeman',sword='b
 
 class C:
     """The game's unit sprites on a common canvas whose point PX, PY is the sprite pivot."""
-    W, H, PX, PY = 200, 260, 100, 200
+    W, H, PX, PY = 240, 400, 120, 320
     objects = UnityPy.load(arguments.game + '/Stronghold Crusader Definitive Edition_Data/resources.assets').objects
     sprites = {o.peek_name(): o for o in objects if o.type.name == 'Sprite'}
     textures = {o.peek_name(): o for o in objects if o.type.name == 'Texture2D'}
@@ -99,7 +100,7 @@ def anchors():
     HH=np.zeros((8,12,2)); off=np.zeros((8,12,2))
     for d in range(8):
         for k in range(12):
-            gx,gy=HEADS[d][k]; g=(gx-k*110+50,gy-d*110+85)
+            gx,gy=HEADS[d][k]; g=(gx-k*110+C.PX-50,gy-d*110+C.PY-115)
             o=donor(d,k); m=o['A']['mac']
             sk=(o['op']['mac']&(m[...,0]>70)&(m[...,0]>m[...,2]*1.35)&~o['R']['mac']).astype(float)
             s=N.correlate(sk,disc(6),mode='constant')-3*np.hypot(XX-g[0],YY-g[1]); s[np.hypot(XX-g[0],YY-g[1])>4]=-999
@@ -146,7 +147,7 @@ P=dict(
 )
 # picture sources per direction where a weapon hides the type: (direction, mirrored)
 HSRC={'xbow':{0:(7,0),6:(7,0)},'slave':{1:(5,1),2:(4,1),3:(4,0)},'demolisher':{0:(7,0),6:(7,0),1:(4,1),2:(4,1),5:(4,0)}}
-TSRC={'slave':{1:(5,1),2:(4,1)},'demolisher':{0:(6,1),1:(5,1),2:(4,1)}}
+TSRC={'sword':{1:(3,0),2:(3,0),5:(3,1)},'arabsword':{5:(3,1)},'slave':{1:(5,1),2:(4,1)},'demolisher':{0:(6,1),1:(5,1),2:(4,1)}}
 _mt={}
 def tsrc(n,d,tab):
     e,mi=tab.get(n,{}).get(d,(d,0)); t=target(n,e)
@@ -176,7 +177,7 @@ def paint(dst,dm,reg,l,part,ref=None):
     for ch in range(3): dst[...,ch][reg]=np.clip(col[ch]*s[reg],0,255)
     dst[...,3][reg]=255; dm[reg]=255 if team else 0
 HV=2*TV
-def compose(n,d,k):
+def body(n,d,k):
     p=P[n]; o=donor(d,k); HH,_=anchors(); h=HH[d,k]; A=o['A']; op=o['op']
     hv=HV[d]; L=np.hypot(*hv); u=hv/L; v=np.array([-u[1],u[0]])
     q=(XX-h[0])*u[0]+(YY-h[1])*u[1]; side=(XX-h[0])*v[0]+(YY-h[1])*v[1]
@@ -206,7 +207,9 @@ def compose(n,d,k):
     # arms: weapon-free hands of the skirmisher
     ski=A['ski']; arm=op['ski']&near&(q<L*.95)&~legs; hand=arm&(ski[...,0]>ski[...,2]*1.45)&(np.hypot(XX-h[0],YY-h[1])>10)
     armall=op['ski']&~N.binary_dilation(blue)&(np.hypot(XX-h[0],YY-h[1])>10.5)&(q<L*.95)&(N.binary_dilation(o['skin'],iterations=3)|near)
-    ex=np.abs(side)>8
+    # the outline of the native head stays behind as thin lines around the new one
+    r=np.hypot(XX-h[0],YY-h[1]); armall&=~((r<20)&~N.binary_dilation(N.binary_opening(armall,structure=np.ones((3,3)))))
+    lab,num=N.label(armall,structure=np.ones((3,3))); armall&=~np.isin(lab,[i for i in range(1,num+1) if (lab==i).sum()<9])
     paint(dst,dm,armall,lum(ski),p['sleeve'])
     dist=np.hypot(XX-h[0]-u[0]*9,YY-h[1]-u[1]*9)
     paint(dst,dm,armall&(dist>19)&~hand,lum(ski),p['fore'])
@@ -218,6 +221,8 @@ def compose(n,d,k):
     b=p.get('bulk',0); clip=N.binary_dilation(core&(q>1),iterations=3+b)&(q>2)
     ang=math.atan2(-u[0],u[1]); cs=np.array([t['cx'],t['top']+8.])
     paste(dst,dm,a,m,trunk,cs,h,ang,clip.astype(float))
+    back=on_back(n,d,t,p)
+    if back is not None: paste(dst,dm,a,m,back,cs,h,ang)
     t=tsrc(n,d,HSRC); a=t['a']; m=t['m']; y=YY-t['top']
     head=t['solid']&N.binary_dilation(t['body'],iterations=3)&(y>=-6)&(y<=p['hh'])&(np.abs(XX-t['hx'])<=p['hw'])
     head=biggest(head); up=max(0,p['hh']-13)*.35
@@ -233,6 +238,196 @@ def laddertop(dst,dm,o,h,q,L,legs):
     dst[...,:3][hd]=spe[...,:3][hd]; dst[...,3][hd]=255; dm[hd]=0
     return dst,dm
 
+# --- what the units carry -------------------------------------------------------------------------------------------
+# The spear of the native spearman per direction and picture, tip and butt relative to the pivot. The hand that does not
+# climb holds it in the middle. All one-handed weapons point the same way, at the length of the unit's own weapon.
+SPEAR=[((-10,-84),(44,-50)),((25,-81),(16,-39)),((48,-66),(-18,-39)),((42,-49),(-42,-53)),((14,-37),(-41,-70)),((-22,-40),(-14,-83)),((-44,-55),(22,-81)),((-39,-72),(45,-68))]
+LATE={10:[(0,-12),(-8,17),(-9,-14),(-5,-14),(-3,-10),(3,-3),(7,-15),(5,-12)],11:[(5,-34),(8,-31),(12,-34),(2,-26),(-4,-26),(-8,-30),(-7,-33),(-1,-34)]}
+SPEAR_TRUE=86.
+def spear(d,k):
+    tip,butt=(np.array(v,float) for v in SPEAR[d]); o=np.array([C.PX,C.PY],float)
+    # the last two pictures of the cycle lift the whole body
+    lift=np.array({10:(0,-13),11:(LATE[11][d][0]*.6,-31)}.get(k,(0,0)),float)
+    return tip+o+lift,butt+o+lift
+_hand=None
+def hand(d,k):
+    """The hand in which archer and maceman hold their weapon: the archer's pale glove."""
+    global _hand
+    if _hand is None:
+        _hand=np.full((8,12,2),np.nan)
+        for e in range(8):
+            for i in range(12):
+                q=donor(e,i); a=q['A']['arc']; w=a[...,0]-a[...,2]
+                g=q['op']['arc']&(a[...,0]>195)&(a[...,1]>190)&(w>14)&(w<75)&~q['R']['arc']&~N.binary_erosion(q['core'],iterations=4)
+                if g.any(): g&=biggest(N.binary_dilation(g))
+                if g.sum()>4: _hand[e,i]=cen(g)
+            known=[i for i in range(12) if not np.isnan(_hand[e,i,0])]
+            for i in range(12):
+                for c in range(2): _hand[e,i,c]=np.interp(i,known,_hand[e,known,c],period=12)
+        # the glove is hidden in the first picture of these directions, which the neighbours do not predict
+        _hand[1,0]=(C.PX+23,C.PY-56); _hand[3,0]=(C.PX+11,C.PY-46)
+    return _hand[d,k]
+WOOD=((190,146,98),(148,106,68),(92,64,40)); STEEL=((176,178,186),(126,129,138),(74,76,86)); IRON=((98,102,110),(66,70,77),(38,41,47))
+BLADE=((240,240,244),(196,198,206),(110,112,122)); GREY=((160,157,168),(126,123,134),(74,72,82))
+class Shape:
+    """Polygons in weapon coordinates (along the shaft, across it), drawn four times finer than the picture."""
+    Z=4
+    def __init__(s,at,along,across): s.at,s.x,s.y=np.array(at,float),np.array(along,float),np.array(across,float); s.im=Image.new('RGBA',(C.W*s.Z,C.H*s.Z)); s.d=ImageDraw.Draw(s.im)
+    def p(s,t,a): return tuple(((s.at+s.x*t+s.y*a)+.5)*s.Z)
+    def poly(s,pts,c): s.d.polygon([s.p(*q) for q in pts],fill=tuple(int(q) for q in c)+(255,))
+    def bar(s,a,b,w,tone):
+        """a shaft with a lit and a shaded side; its width does not shorten"""
+        A,B=np.array(s.p(*a)),np.array(s.p(*b)); v=B-A; l=max(np.hypot(*v),1e-3); n=np.array([-v[1],v[0]])/l
+        if n[1]>0: n=-n
+        for lo,hi,c in((-.5,-.12,tone[2]),(-.12,.2,tone[1]),(.2,.5,tone[0])):
+            s.d.polygon([tuple(A+n*w*s.Z*lo),tuple(B+n*w*s.Z*lo),tuple(B+n*w*s.Z*hi),tuple(A+n*w*s.Z*hi)],fill=tuple(int(q) for q in c)+(255,))
+    def curve(s,pts,w,tone):
+        for a,b in zip(pts,pts[1:]): s.bar(a,b,w,tone)
+    def ball(s,at,r,tone):
+        x,y=s.p(*at); r*=s.Z
+        for f,ox,c in((1,0,tone[2]),(.82,-.08,tone[1]),(.42,-.28,tone[0])):
+            s.d.ellipse((x+ox*r-r*f,y+ox*r-r*f,x+ox*r+r*f,y+ox*r+r*f),fill=tuple(int(q) for q in c)+(255,))
+    def done(s):
+        a=np.asarray(s.im).astype(float); a=a.reshape(C.H,s.Z,C.W,s.Z,4); w=a[...,3:]/255; al=w.mean((1,3))
+        rgb=(a[...,:3]*w).sum((1,3))/np.maximum(w.sum((1,3)),1e-6); grain=np.random.default_rng(7).normal(1,.06,(C.H,C.W,1))
+        return np.dstack([np.clip(rgb*grain,0,255),np.where(al[...,0]>.42,255,0)])
+def halberd(s):
+    s.bar((-48,0),(32,0),2.6,WOOD); s.poly([(29,1),(27,11),(33,14),(43,12),(39,1)],GREY[1]); s.poly([(27,11),(33,14),(43,12),(35,11)],GREY[0])
+    s.poly([(31,-1),(29,-9),(37,-1)],GREY[2]); s.poly([(30,-1.6),(54,0),(30,1.6)],GREY[0]); s.bar((28,0),(32,0),3.6,STEEL)
+def poleaxe(s):
+    s.bar((-36,0),(32,0),2.8,WOOD); s.poly([(25,1),(21,11),(37,10),(33,1)],STEEL[1]); s.poly([(21,11),(29,13),(37,10),(29,9)],STEEL[0])
+    s.poly([(26,-1),(24,-7),(32,-7),(31,-1)],STEEL[2]); s.bar((24,0),(35,0),3.4,STEEL)
+def sword(s):
+    s.bar((4,0),(40,0),3.2,BLADE); s.poly([(39,-1.5),(46,0),(39,1.5)],BLADE[1]); s.bar((-7,0),(4,0),2.6,IRON); s.bar((3.5,-6),(3.5,6),2.4,((120,92,60),(84,62,40),(50,38,28)))
+def scimitar(s):
+    s.bar((-6,0),(4,0),2.8,((110,78,56),(78,54,40),(46,34,28))); s.curve([(t,-10*(t/38)**2) for t in(3,10,17,24,31,38)],4.4,GREY); s.poly([(37,-13),(43,-15),(39,-7)],GREY[1]); s.bar((3,-4),(3,4),2,IRON)
+def torch(s):
+    s.bar((-9,0),(18,0),3,((150,132,112),(116,98,82),(74,60,50))); s.poly([(17,-4.5),(24,-5.5),(31,0),(24,5.5),(17,4.5)],(250,150,10)); s.poly([(18,-3),(24,-3.5),(28,0),(24,3.5),(18,3)],(255,214,60))
+def pickaxe(s):
+    s.bar((-14,0),(18,0),2.8,((140,98,58),(104,70,42),(62,42,28))); s.curve([(17-7*(a/14)**2,a) for a in(-14,-10,-5,0,5,10,14)],3.2,IRON)
+def hammer(s):
+    s.bar((-24,0),(26,0),3.4,((150,118,68),(112,86,48),(68,52,32))); s.poly([(23,-9),(23,9),(33,9),(33,-9)],IRON[0]); s.poly([(23,-9),(23,9),(26,9),(26,-9)],IRON[1]); s.poly([(23,5),(23,9),(33,9),(33,5)],IRON[2])
+def crossbow(s):
+    s.bar((-17,0),(17,0),4,((214,170,104),(172,126,72),(96,66,40))); s.bar((-14,-1),(4,0),2,((120,78,46),(92,58,36),(60,40,28)))
+    s.curve([(15-8*(a/17)**2,a) for a in(-17,-12,-6,0,6,12,17)],2.8,((204,140,80),(160,102,54),(94,60,36)))
+    s.bar((7,-17),(-1,0),1,((205,200,188),)*3); s.bar((7,17),(-1,0),1,((205,200,188),)*3); s.bar((15,0),(20,0),4,((240,240,238),(200,200,200),(120,120,124)))
+def sling(s):
+    s.bar((0,-1),(13,-2),1.2,((196,190,172),(170,164,148),(110,104,92))); s.bar((0,1),(13,2),1.2,((170,164,148),)*3); s.ball((15,0),4,((92,84,80),(58,52,50),(30,27,27)))
+def pot(tone): return lambda s: s.ball((1,3),4.8,tone)
+# kind of grip: 'spear' in the middle of the native spear, 'hand' in the climbing hand; raise tilts the weapon upwards
+WEAPONS=dict(pike=('spear',halberd,0),monk=('spear',poleaxe,0),sword=('hand',sword,.35),arabsword=('hand',scimitar,.4),slave=('hand',torch,.9),sapper=('hand',pickaxe,.3),
+ demolisher=('hand',hammer,.25),xbow=('hand',crossbow,.2),slinger=('hang',sling,0),grenadier=('hang',pot(((225,226,232),(158,160,168),(82,84,92))),0),ambusher=('hang',pot(((226,160,136),(176,112,90),(98,62,52))),0))
+FRONT=(2,3,4,5)   # directions that show the unit from the front: the weapon passes before the body
+def weapon(n,d,k):
+    kind,draw,rise=WEAPONS[n]; tip,butt=spear(d,k)
+    if kind=='hang': at=hand(d,k); along,across=np.array([0,1.]),np.array([1.,0])
+    else:
+        along=(tip-butt)/SPEAR_TRUE; at=(tip+butt)/2 if kind=='spear' else hand(d,k);
+        if d==4: along,rise=(along,0) if n!='slave' else (np.array([-.15,-.3]),rise)   # not across the face
+        along=along*(1-.3*rise)+np.array([0,-.85])*rise
+        l=np.hypot(*along); along*=max(l,.45)/l; across=np.array([-along[1],along[0]])/np.hypot(*along)
+        if across[1]<0 or (abs(across[1])<.3 and across[0]*(1 if d in(0,1,2) else -1)<0): across=-across
+    s=Shape(at,along,across); draw(s); return s.done(),at
+def bow(d,k):
+    """The native archer's bow."""
+    q=donor(d,k); a=q['A']['arc']; g=hand(d,k); h=anchors()[0][d,k]
+    b=q['op']['arc']&(a[...,0]>a[...,2]*1.75)&(a[...,0]>105)&(a[...,0]>a[...,1]*1.22)&(np.hypot(XX-h[0],YY-h[1])>8)
+    l,c=N.label(N.binary_dilation(b,iterations=2)); keep=np.zeros_like(b)
+    for i in range(1,c+1):
+        r=b&(l==i); y,x=np.nonzero(r)
+        if len(x)>12 and np.hypot(np.ptp(x),np.ptp(y))>13: keep|=r
+    keep|=q['op']['arc']&(lum(a)<70)&N.binary_dilation(keep,iterations=2)&~N.binary_dilation(q['core'],iterations=2)
+    return np.dstack([a[...,:3],np.where(keep,255,0)]),g
+# offset from the head, half width and half height of a shield on the back
+SHIELDS=[((-5,24),10,14),((-11,20),4,12),((-10,17),4,12),None,((10,17),6,12),((10,19),5,12),((8,23),9,14),((0,23),12,14)]
+def shield(n,d,k):
+    if SHIELDS[d] is None: return None
+    (ox,oy),w,h=SHIELDS[d]; c=anchors()[0][d,k]+np.array([ox,oy]); u=HV[d]/np.hypot(*HV[d]); s=Shape(c,u*h,np.array([u[1],-u[0]])*w)
+    if n=='sword':
+        out=[(-1,-.92),(-1.06,0),(-1,.92),(.1,1),(.6,.62),(1.05,0),(.6,-.62),(.1,-1)]; s.poly(out,(70,66,60)); s.poly([(t*.9,a*.88) for t,a in out],(140,142,146))
+        s.poly([(t*.9,a*.88) for t,a in((-1,0),(-1,.92),(.1,1),(.6,.62),(1.05,0))],(124,126,131)); s.poly([(-.62,-.1),(-.62,.1),(.6,.1),(.6,-.1)],(196,197,198)); s.poly([(-.28,-.6),(-.1,-.6),(-.1,.6),(-.28,.6)],(196,197,198))
+    else:
+        for f,c in((1,(58,54,54)),(.88,(150,146,146)),(.8,(196,196,194)),(.62,(112,108,106)),(.54,(178,176,172)),(.34,(84,78,76)),(.2,(150,140,138))):
+            s.poly([(math.cos(i*math.pi/12)*f,math.sin(i*math.pi/12)*f) for i in range(24)],c)
+    return s.done()
+# the grenadier's sabre at the hip
+SABRE=[(-.7,.75),(-1,.3),(-.8,.6),(.5,.75),(1,.45),(.75,.7),(.3,.95),(-.25,.95)]
+def sabre(d,k):
+    h=anchors()[0][d,k]; v=np.array(SABRE[d])/np.hypot(*SABRE[d]); s=Shape(h+HV[d]*.92,v,np.array([-v[1],v[0]])); s.bar((-3,0),(3,0),2.6,IRON)
+    s.curve([(t,(-6 if d in(3,4,5,6) else 6)*(t/27)**2) for t in(2,8,14,20,27)],4.2,GREY); return s.done()
+def on_back(n,d,t,p):
+    """Swords, pack and tools that the walking picture shows behind the trunk."""
+    a=t['a']; y=YY-t['top']; x=XX-t['cx']; r,g,b=a[...,0],a[...,1],a[...,2]; solid=t['solid']
+    if n=='eunuch':
+        beside=np.abs(XX-t['hx'])
+        m=solid&(y>=8)&(y<p['hip']+12)&(g>r*.62)&(r>b*1.35)&(lum(a)<150)&(d!=3)&((x<4)|(d not in(1,2)))&((x>-4)|(d not in(4,5)))
+        # blades are broad; seams and the edges of the bracers are not
+        m&=N.binary_dilation(N.binary_opening(m,structure=np.ones((3,3))),iterations=2)
+        l,c=N.label(m,structure=np.ones((3,3))); m=np.isin(l,[i for i in range(1,c+1) if (l==i).sum()>=30])
+        # only the hilts reach as high as the head
+        return m&(beside>(7 if d in(2,3,4) else 0))|solid&(y>-26)&(y<14)&(beside>8)&((x<0)|(d!=1))&((x>0)|(d!=4))
+    if n=='ambusher':
+        lo,hi,top=[(-24,6,2),(-24,-3,2),(-22,-5,0),(-15,15,0),(5,22,0),(3,24,2),(-6,24,2),(-16,16,2)][d]
+        return solid&(x>=lo)&(x<=hi)&(y>=top)&(y<=(14 if d==3 else 33))&~((r>b*1.7)&(lum(a)<110))&((np.abs(XX-t['hx'])>8)|(y>13))
+    if n=='sapper':
+        m=solid&(y>-8)&(y<36)&(lum(a)<80)&(np.abs(r-b)<22); m=biggest(N.binary_closing(m,iterations=1)&solid)
+        return m&((np.abs(XX-t['hx'])>8)|(y>13)) if d not in(2,3) else None
+    return None
+_ladder={}
+def ladder_picture(d):
+    """The ladder alone, from the walking picture: the part above the man, continued downwards by its own rung distance."""
+    if d in _ladder: return _ladder[d]
+    a,_=C.load(G['ladder'],32+d); a=a.astype(float); solid=a[...,3]>200; cut=C.PY-82; ys=np.nonzero(solid.any(1))[0]; top=ys[0]
+    mid=np.array([(np.nonzero(solid[y])[0].min()+np.nonzero(solid[y])[0].max())/2 for y in range(top+14,cut)]); slope=np.polyfit(np.arange(top+14,cut),mid,1)
+    lit=np.where(solid,lum(a),-60.); best=None
+    for dy in range(9,24):
+        for ex in(-1,0,1):
+            dx=int(round(slope[0]*dy))+ex; A=lit[top+16:cut-dy]; B=np.roll(lit,-dx,1)[top+16+dy:cut]; e=np.abs(A-B).mean()
+            if best is None or e<best[0]: best=(e,dx,dy)
+    _,dx,dy=best; n=max(1,28//dy); dx*=n; dy*=n; out=a.copy(); out[cut:]=0; out[~solid]=0
+    for y in range(cut,C.PY-2): out[y]=np.roll(out[y-dy],dx,0)
+    grip=C.PY-44; _ladder[d]=(out,np.array([np.polyval(slope,grip),grip])); return _ladder[d]
+def carried_ladder(d,k):
+    pic,grip=ladder_picture(d); tip,butt=spear(d,k); at=(tip+butt)/2; o=np.round(at-grip).astype(int)
+    return np.roll(np.roll(pic,o[1],0),o[0],1),at
+def join(n,d,k,dst,dm):
+    """Closes the gap to a raised forearm whose upper arm the native climbers hide behind the head."""
+    solid=dst[...,3]>127; l,c=N.label(solid,structure=np.ones((3,3)))
+    if c<2: return
+    size=N.sum(solid,l,range(1,c+1)); main=1+int(np.argmax(size)); my,mx=np.nonzero(l==main)
+    for i in range(1,c+1):
+        if i==main or size[i-1]<12: continue
+        y,x=np.nonzero(l==i)
+        if size[i-1]<50 and np.hypot(x-hand(d,k)[0],y-hand(d,k)[1]).min()>7: continue
+        q=(y[:,None]-my)**2+(x[:,None]-mx)**2; a,b=np.unravel_index(np.argmin(q),q.shape)
+        if q[a,b]>22**2: continue
+        A,B=np.array([x[a],y[a]],float),np.array([mx[b],my[b]],float); low=y>=y.max()-3; A[0]=x[low].mean() if A[1]<B[1] else A[0]
+        s=Shape((0,0),(1,0),(0,1)); col,team=P[n]['sleeve']; s.bar(tuple(A-(B-A)*.25),tuple(B+(B-A)*.35),5.2,tuple(tuple(v*f for v in col) for f in(.95,.75,.45)))
+        pic=np.dstack([np.asarray(s.done())]); new=(pic[...,3]>0)&~solid; dst[new]=pic[new]; dm[new]=255 if team else 0
+def tidy(d,k,dst,dm):
+    """Removes loose bits; only a raised hand may stand apart from the body."""
+    l,c=N.label(dst[...,3]>127,structure=np.ones((3,3))); size=N.sum(l>0,l,range(1,c+1)); y,x=np.mgrid[:C.H,:C.W]; near=np.hypot(x-hand(d,k)[0],y-hand(d,k)[1])<=7
+    for i in range(1,c+1):
+        if size[i-1]<50 and (size[i-1]<9 or not near[l==i].any()): dst[l==i]=0; dm[l==i]=0
+def compose(n,d,k):
+    dst,dm=body(n,d,k); join(n,d,k,dst,dm); tidy(d,k,dst,dm); under=[]; over=[]; grips=[]; front=d in FRONT
+    if n in('sword','arabsword'):
+        s=shield(n,d,k)
+        if s is not None: (over if d in(0,6,7) else under).append(s)
+    if n=='grenadier': (over if d in(3,4,5,6) else under).append(sabre(d,k))
+    if n in WEAPONS:
+        w,at=weapon(n,d,k); (over if front or WEAPONS[n][0]!='spear' else under).append(w)
+        if WEAPONS[n][0]!='spear' or d<6: grips.append(at)
+    if n=='arabbow': w,at=bow(d,k); over.append(w); grips.append(at)
+    if n=='ladder': w,at=carried_ladder(d,k); (over if front else under).append(w); grips+=[at] if d<6 else []
+    out=np.zeros_like(dst); mask=np.zeros_like(dm)
+    for layer in under+[None]+over:
+        l,m=(dst,dm) if layer is None else (layer,0); v=l[...,3]>127; out[v]=l[v]; mask[v]=m[v] if layer is None else 0
+    skin=np.array(DK if n in('slinger','ambusher','sapper') else P[n]['fore'][0] if n=='sword' else SK,float)
+    for g in grips:
+        q=np.hypot((XX-g[0])/1.15,YY-g[1]); f=q<2.9; out[f,:3]=skin*np.where((q+(YY-g[1])*.35)[f]<1.9,1.02,.62)[:,None]; out[f,3]=255; mask[f]=0
+    return out,mask
+
 def make(n):
     g=G[n] if n in G else n; fr=[]
     for k in range(12):
@@ -245,7 +440,7 @@ def make(n):
             c=a[y0:y1,x0:x1].copy(); m=np.zeros(c.shape[:2]+(4,),'uint8'); h,w=c.shape[:2]
             vis=c[...,3]>0; m[...,0]=np.where(vis&(dm[y0:y1,x0:x1]>127),255,0); m[...,1]=np.round(255*np.arange(h)/(h-1))[:,None]; m[...,2]=128; m[...,3]=255
             c[~vis,:3]=0
-            fr.append((k*8+d+1,c,m,(100-x0)/w,1-(200-y0)/h))
+            fr.append((k*8+d+1,c,m,(C.PX-x0)/w,1-(C.PY-y0)/h))
     W=1024; x=y=row=0; pos=[]
     for f in sorted(range(len(fr)),key=lambda i:-fr[i][1].shape[0]):
         h,w=fr[f][1].shape[:2]
