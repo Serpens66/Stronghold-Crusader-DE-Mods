@@ -18,6 +18,7 @@ namespace InGameTestFramework
             LongMapSteps.Register();
             MarketSelectionSteps.Register();
             TowerWeaponSteps.Register();
+            AreaQuarrySteps.Register();
         }
     }
 }

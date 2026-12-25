@@ -9,6 +9,8 @@
     "ArcherStart.RabbitAttack",
     "ArcherStart.RabbitCheck",
     "ArcherStart.RabbitFixture",
+    "AreaQuarry.Pictures",
+    "AreaQuarry.Signpost",
     "AssassinClimb.Arm",
     "AssassinClimb.EnemyTeams",
     "AssassinClimb.ExpectArrival",
@@ -174,6 +176,14 @@
       "role": "sp",
       "mods": [
         "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "SP-area-quarry",
+      "role": "sp",
+      "mods": [
+        "BugfixesAndQoL",
+        "RandomEvents"
       ]
     }
   ]
