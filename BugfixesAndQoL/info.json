@@ -3,19 +3,25 @@
   "Author": "Serpens66",
   "Name": "Bugfixes and QoL",
   "Description": "Bug fixes and quality-of-life improvements for Stronghold Crusader Definitive Edition.",
-  "Version": "1.0.273",
+  "Version": "1.0.274",
   "Website": "https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/tree/main",
   "MinimumScriptExtenderVersion": "2.14.4",
   "MaximumScriptExtenderVersion": "",
   "Dependencies": [
     {
       "GUID": "APIShared_Serp",
-      "MinimumVersion": "0.101.0"
+      "MinimumVersion": "0.105.0"
     }
   ],
   "Manifest": 1,
   "NetworkMode": 1,
   "SerpChangelog": [
+    {
+      "Version": "1.0.274",
+      "Changes": [
+        "In the foreign troop HUD, right-click to remove a group or left-click to keep only that group. Troops of the same type from different players stay separate. Requires APIShared 0.105.0."
+      ]
+    },
     {
       "Version": "1.0.273",
       "Changes": [

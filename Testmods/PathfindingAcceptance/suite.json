@@ -42,6 +42,8 @@
     "GateCapture.ExpectReload",
     "LadderInfantry.Climb",
     "LadderInfantry.Fall",
+    "LadderInfantry.ChangedOrders",
+    "LadderInfantry.PairedClicks",
     "LadderInfantry.LaddermanClick",
     "LadderInfantry.Refused",
     "LadderInfantry.RegisterVariants",
@@ -299,6 +301,21 @@
       "id": "MP-gatehouse-automation-host",
       "role": "host",
       "client": "MP-gatehouse-automation-client.json"
+    },
+    {
+      "id": "MP-ladder-clicks-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-ladder-clicks-host",
+      "role": "host",
+      "client": "MP-ladder-clicks-client.json",
+      "mods": [
+        "Pathfinding"
+      ],
+      "testPlugins": [
+        "LadderInfantry"
+      ]
     },
     {
       "id": "MP-ladder-infantry-client",

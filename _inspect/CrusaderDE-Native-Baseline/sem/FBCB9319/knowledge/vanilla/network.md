@@ -433,7 +433,7 @@ Later linked audits qualify or update this published snapshot. For opcode 125 on
 | 37 | DrawBridgeState (12 bytes) | probable | - |
 | 38 | Buy/Sell good (12 bytes) | probable | - |
 | 39 / 40 | SaveGame / LoadGame (MP) | confirmed-static | - |
-| 42 | PlaceSiegeTent | candidate (no current match) | old 0x138D0 |
+| 42 | Stationary tower weapon placement (7 bytes: Int16 fine X, fine Y, height; byte unit type); structured record still says "PlaceSiegeTent" ([TOWER_DEVICE_PLACEMENT.md](../TOWER_DEVICE_PLACEMENT.md)) | confirmed-static | 0x138D0 |
 | 43 | SetToggleSleep (2 bytes) | confirmed-static | 0x13C10 (producer 0xD6F00) |
 | 44 | CreateAnimal (5 bytes) | probable | 0x13CA0 |
 | 45 | GatehouseState (12 bytes) | confirmed-static | - |

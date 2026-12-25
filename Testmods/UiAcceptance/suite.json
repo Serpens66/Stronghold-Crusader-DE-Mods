@@ -3,6 +3,7 @@
   "kind": "framework",
   "modules": [],
   "actions": [
+    "Hud.FilterForeign",
     "BuildPreview.VerifyGround",
     "Editor.VerifyHeightBrush",
     "Editor.VerifyHeightMirror",
@@ -11,6 +12,9 @@
     "ModSettings.CheckTableReplacement"
   ],
   "tests": [
+    { "id": "MP-foreign-hud-client", "role": "client" },
+    { "id": "MP-foreign-hud-host", "role": "host", "client": "MP-foreign-hud-client.json", "mods": ["BugfixesAndQoL"] },
+    { "id": "SP-foreign-hud", "role": "sp", "mods": ["BugfixesAndQoL"] },
     {
       "id": "MP-mounted-keep-settings-client",
       "role": "client"

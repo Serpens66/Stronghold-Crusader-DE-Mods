@@ -374,7 +374,9 @@ Both displays hide with the HUD and start off each time you launch the game. To 
 The troop HUD displays current and maximum health for the selected units. Health is combined separately for each visible troop type and the current value is colored green, yellow, or red according to the remaining proportion.
 
 ### Show marked foreign troops in the troop HUD
-The enabled-by-default per-player option shows the counts and player colours of marked troops belonging to other players. Their health is shown when **Show selected unit health** is enabled. This display does not give you control over those troops.
+This per-player option is on by default. It groups marked troops by player and troop type, showing their numbers, player colours and, if **Show selected unit health** is enabled, their health.
+
+**Right-click** a group to remove it from your selection. **Left-click** to keep only that group. Both work while the game is paused. With **Jump to selected troops from the troop HUD** enabled, **middle-click** to centre the camera on the group. Selecting another player's troops gives you no control over them.
 
 ### Show health bars for damaged units and buildings
 Press Alt+H to show health bars for visible damaged units and buildings without selecting them. Press it again to turn the display off. The display starts off each time you launch the game, and you can change the shortcut in the local mod settings. Fully healed objects and decorative units do not gain a bar from this option.
@@ -410,7 +412,7 @@ Adds "Customize" Button to custom and coop trails. Allows to use custom AI as Al
 
 ## Compatibility
 
-This mod requires **Script Extender 2.14.4 or newer** and **APIShared 0.101.0 or newer**. Subscribe to APIShared separately when using the Steam modpack.
+This mod requires **Script Extender 2.14.4 or newer** and **APIShared 0.105.0 or newer**. Subscribe to APIShared separately when using the Steam modpack.
 
 All multiplayer participants need matching modpack and APIShared versions. Gameplay timing follows the match's simulation time, keeping movement and other timed features consistent between players with different frame rates.
 

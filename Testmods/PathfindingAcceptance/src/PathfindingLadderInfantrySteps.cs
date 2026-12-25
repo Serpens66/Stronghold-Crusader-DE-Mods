@@ -31,6 +31,8 @@ namespace InGameTestFramework
             Runner.Register("LadderInfantry.Refused", LadderInfantryRefused);
             Runner.Register("LadderInfantry.Fall", LadderInfantryFall);
             Runner.Register("LadderInfantry.LaddermanClick", LadderInfantryLaddermanClick);
+            Runner.Register("LadderInfantry.ChangedOrders", LadderInfantryChangedOrders);
+            Runner.Register("LadderInfantry.PairedClicks", LadderInfantryPairedClicks);
             Runner.Register("LadderInfantry.SecondWall", LadderInfantrySecondWall);
             Runner.Register("LadderInfantry.SaveClimb", LadderInfantrySaveClimb);
             Runner.Register("LadderInfantry.ReloadClimb", LadderInfantryReloadClimb);
@@ -324,6 +326,118 @@ namespace InGameTestFramework
         }
 
         // One order places a ladder at a wall that only the first ladder makes reachable; a soldier then uses both.
+        // Ladder orders that meet a climb, an earlier attack on the same wall, or ladders that already stand.
+        // Needs one own ladder at the hostile wall.
+        private static IEnumerable<Wait> LadderInfantryChangedOrders(Step step)
+        {
+            var crest = ResolveGroupTarget("crest");
+            (int X, int Y) far = (wallCenter.X, north);
+            List<(int X, int Y)> pool;
+            lock (WorldActions.Engine()) pool = GroupStartPool("dry");
+            void Order(string what, params (int Id, uint Global)[] laddermen)
+            {
+                lock (WorldActions.Engine())
+                {
+                    bool accepted = UnitOrders.TryAttachLadders(owner, laddermen.Select(actor => actor.Id).ToArray(), far.X, far.Y, out var receipt, out string why);
+                    AcceptLog.Info($"LADDER_CHANGED {what} wall={far} targets={receipt.LadderTargets} {receipt.Disposition} {why} " +
+                        string.Join("; ", laddermen.Select(actor => actor.Id + " " + DescribeLadderPlace(actor.Id))));
+                    Runner.Require(accepted, $"{what}: the ladder order was refused: {receipt.Disposition} {why}");
+                }
+            }
+            bool Standing((int Id, uint Global) actor, out SlotlessLadderState.Ladder ladder) =>
+                SlotlessLadderState.TryGet(actor.Id, actor.Global, out ladder, out bool accepting) && accepting && ladder.Installed;
+            void CheckPlaces(string what, params (int Id, uint Global)[] laddermen)
+            {
+                lock (WorldActions.Engine())
+                {
+                    var feet = new HashSet<(int X, int Y)>();
+                    foreach (var actor in laddermen)
+                    {
+                        Runner.Require(Standing(actor, out var ladder), $"{what}: {actor.Id} placed no ladder: {DescribeLadderPlace(actor.Id)} {DescribeRegressionActor(actor.Id)}");
+                        AcceptLog.Info($"LADDER_CHANGED {what} unit={actor.Id} ladder=[{ladder}]");
+                        Runner.Require(feet.Add(ladder.FootTile), $"{what}: two ladders share {ladder.FootTile}");
+                        Runner.Require(ladder.FootTile.Y < north, $"{what}: {ladder.FootTile} is behind the wall");
+                        Runner.Require(ladder.CrestTile.Y == north && Math.Abs(ladder.CrestTile.X - far.X) <= 4, $"{what}: {ladder.CrestTile} is not near {far}");
+                    }
+                }
+            }
+            IEnumerable<Wait> Climb((int Id, uint Global) actor, ClimbWatch watch)
+            {
+                LadderMove(new[] { actor.Id }, crest.Tile);
+                foreach (Wait wait in ReqWaitTicks("the ladderman is on the ladder", 3000, () => watch.Climbing && watch.Progress > 10 && watch.Progress < 60)) yield return wait;
+                Runner.Require(watch.Climbing, "the ladderman never climbed");
+            }
+
+            var climber = ReqSpawn(owner, pool[0], eChimps.CHIMP_TYPE_LADDERMAN);
+            var other = ReqSpawn(owner, pool[1], eChimps.CHIMP_TYPE_LADDERMAN);
+            var redirected = ReqSpawn(owner, pool[2], eChimps.CHIMP_TYPE_LADDERMAN);
+            var third = ReqSpawn(owner, pool[3], eChimps.CHIMP_TYPE_LADDERMAN);
+            var laddermen = new[] { climber, other, redirected, third };
+            try
+            {
+                yield return new Until("the laddermen are active", () => laddermen.All(actor => IsRegressionActorAlive(actor.Id, actor.Global)));
+                using (var watch = new ClimbWatch(redirected.Id, redirected.Global))
+                {
+                    // A ladder order in the climb, then a move that replaces it.
+                    foreach (Wait wait in Climb(redirected, watch)) yield return wait;
+                    Order("replaced", redirected);
+                    LadderMove(new[] { redirected.Id }, pool[2]);
+                    bool Back() => PathfindingShiftOrders.Tile(redirected.Id) == pool[2] && !IsOnWall(redirected.Id);
+                    foreach (Wait wait in ReqWaitTicks("the redirected ladderman is back", 4000, Back)) yield return wait;
+                    foreach (Wait wait in ReqWaitTicks("he stays without a ladder", 200)) yield return wait;
+                    lock (WorldActions.Engine())
+                        Runner.Require(Back() && !Standing(redirected, out _), "The move did not replace the ladder order: " +
+                            DescribeLadderPlace(redirected.Id) + " " + DescribeRegressionActor(redirected.Id));
+                }
+                using (var watch = new ClimbWatch(climber.Id, climber.Global))
+                {
+                    // A ladder order in the climb, and a second one to the same tile before he lands.
+                    foreach (Wait wait in Climb(climber, watch)) yield return wait;
+                    Order("climbing", climber);
+                    Runner.Require(watch.State == ClimbState, "the order interrupted the climb");
+                    Order("beside a climber", other);
+                    foreach (Wait wait in ReqWaitTicks("both ladders stand", 6000, () => Standing(climber, out _) && Standing(other, out _))) yield return wait;
+                    CheckPlaces("climbing", climber, other);
+                }
+                using (var watch = new ClimbWatch(third.Id, third.Global))
+                {
+                    // The same in the climb down, when only the ladder leads to the places.
+                    LadderMove(new[] { third.Id }, crest.Tile);
+                    foreach (Wait wait in ReqWaitTicks("the third ladderman is up", 3000, () => crest.Arrived(third.Id))) yield return wait;
+                    LadderMove(new[] { third.Id }, pool[3]);
+                    foreach (Wait wait in ReqWaitTicks("he climbs down", 3000, () => watch.Climbing && watch.Progress > 10 && watch.Progress < 90)) yield return wait;
+                    Runner.Require(watch.Climbing, "the ladderman never climbed down");
+                    Order("climbing down", third);
+                    foreach (Wait wait in ReqWaitTicks("his ladder stands", 6000, () => Standing(third, out _))) yield return wait;
+                    CheckPlaces("climbing down", climber, other, third);
+                }
+                // An attack by many fills the list that the ladder order uses, too.
+                (int Id, uint Global)[] attackers;
+                lock (WorldActions.Engine())
+                {
+                    attackers = pool.Skip(4).Take(40).Select(tile => ReqSpawn(owner, tile, eChimps.CHIMP_TYPE_SWORDSMAN)).ToArray();
+                }
+                yield return new Until("the attackers are active", () => attackers.All(actor => IsRegressionActorAlive(actor.Id, actor.Global)));
+                try
+                {
+                    lock (WorldActions.Engine())
+                    {
+                        int tribe = AssignTargetLadderFixtureTribe(owner, attackers.Select(actor => actor.Id).ToArray());
+                        int tile = GameTileManagerAPI.Instance.GetTileId(far.X, far.Y);
+                        bool attack = GameTribeManagerAPI.Instance.IssueTargettedCommand(tribe, TribeAICommand.AttackWallTileId, tile, 0);
+                        AcceptLog.Info($"LADDER_CHANGED wall attack accepted={attack} attackers={attackers.Length}");
+                    }
+                    // The two standing ladders move, too: every ordered ladderman gets a place anew.
+                    var all = new[] { climber, other, redirected, third };
+                    Order("after attack", all);
+                    foreach (Wait wait in ReqWaitTicks("four ladders stand", 6000, () => all.All(actor => Standing(actor, out _)))) yield return wait;
+                    CheckPlaces("after attack", all);
+                }
+                finally { ReleaseRegressionActors(attackers); }
+            }
+            finally { ReleaseRegressionActors(laddermen); }
+        }
+
         private static IEnumerable<Wait> LadderInfantrySecondWall(Step step)
         {
             var crest = ResolveGroupTarget("crest");
@@ -417,6 +531,26 @@ namespace InGameTestFramework
                 foreach (Wait wait in ReqWaitTicks("the soldier stands on the second wall", 4000, Arrived)) yield return wait;
                 AcceptLog.Info($"LADDER_SECOND_WALL soldier=[{soldierWatch}] {DescribeRegressionActor(soldier.Id)}");
                 lock (WorldActions.Engine()) Runner.Require(Arrived(), "The soldier did not cross both ladders.");
+
+                // Ordered to the second wall while he still climbs the first one.
+                var late = ReqSpawn(owner, pool[3], eChimps.CHIMP_TYPE_LADDERMAN);
+                using var lateWatch = new ClimbWatch(late.Id, late.Global);
+                try
+                {
+                    yield return new Until("the late ladderman is active", () => IsRegressionActorAlive(late.Id, late.Global));
+                    LadderMove(new[] { late.Id }, crest.Tile);
+                    foreach (Wait wait in ReqWaitTicks("the late ladderman climbs", 3000, () => lateWatch.Climbing && lateWatch.Progress > 10 && lateWatch.Progress < 60)) yield return wait;
+                    Runner.Require(lateWatch.Climbing, "the late ladderman never climbed");
+                    lock (WorldActions.Engine())
+                    {
+                        bool accepted = UnitOrders.TryAttachLadders(owner, new[] { late.Id }, wall.X, wall.Y, out var receipt, out string why);
+                        AcceptLog.Info($"LADDER_SECOND_WALL late order targets={receipt.LadderTargets} {receipt.Disposition} {why} {DescribeLadderPlace(late.Id)}");
+                    }
+                    foreach (Wait wait in ReqWaitTicks("the late ladder stands", 4000, () => Placed(late, yard, top))) yield return wait;
+                    Runner.Require(Placed(late, yard, top), "The ladder ordered in the climb does not stand at the second wall: " +
+                        DescribeLadderPlace(late.Id) + " " + DescribeRegressionActor(late.Id));
+                }
+                finally { ReleaseRegressionActors(late); }
             }
             finally { ReleaseRegressionActors(actors); }
         }

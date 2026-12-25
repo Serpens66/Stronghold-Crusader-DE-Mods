@@ -50,6 +50,10 @@ namespace BugfixesAndQoL
         private static string lastSpectatorSelectionKey;
         private static string lastCameraErrorKey;
         private static string lastHealthErrorKey;
+        private static readonly List<MarkedUnitReference> displayed = new List<MarkedUnitReference>();
+        private static MarkedUnitSelectionSnapshot renderedSelection;
+        private static int renderedPlayer;
+        private static int renderedSpectatorMode;
         private static MarkedUnitSelectionSnapshot markedSnapshot;
         private static BugfixesAndQoLViewModel settings;
         private static SelectedUnitHealthFeature health;
@@ -65,6 +69,7 @@ namespace BugfixesAndQoL
             camera = cameraFeature;
             view = new ForeignTroopHudView();
             view.CenterOnGroup = CenterOnGroup;
+            view.FilterGroup = FilterGroup;
             if (!ApiShared.ForMod(BugfixesAndQoLPlugin.PluginGuid).Ui.TryRegisterBeforeRender(
                 "foreign-troop-hud", OnBeforeRender, out frameWork, out string reason, 100))
                 throw new InvalidOperationException("Foreign troop HUD scheduling unavailable: " + reason);
@@ -257,6 +262,8 @@ namespace BugfixesAndQoL
                 }
                 Volatile.Write(ref markedSnapshot, selection);
             }
+            renderedSelection = null;
+            displayed.Clear();
             grouped.Clear();
             entries.Clear();
             playerColors.Reset();
@@ -303,6 +310,7 @@ namespace BugfixesAndQoL
                 if (owner == ownPlayerId && ownPlayerId != 0 || owner > 8) continue;
                 int type = (int)unit.r_UnitChimp;
                 if (type <= 0 || type >= 89) continue;
+                displayed.Add(new MarkedUnitReference(selection[index], in unit));
                 int key = (owner << 8) | type;
                 ForeignTroopEntry entry;
                 if (!grouped.TryGetValue(key, out entry))
@@ -360,6 +368,9 @@ namespace BugfixesAndQoL
                 HideForeignHud();
                 return;
             }
+            renderedPlayer = ownPlayerId;
+            renderedSpectatorMode = state.spectatorMode;
+            renderedSelection = selection;
             if (view.LordIconMissing && !lordIconWarningLogged)
             {
                 lordIconWarningLogged = true;
@@ -400,6 +411,38 @@ namespace BugfixesAndQoL
                 ? EditorDirector.instance?.ActivePlayerID ?? 0
                 : PlayerPerspectiveAPI.GetControlledPlayerId();
             return SpectatorInputControlPolicy.ResolveOwnPlayerId(spectatorMode, inputControlledPlayerId, ordinaryPlayerId);
+        }
+
+        private static void FilterGroup(int owner, int type, bool keepGroup)
+        {
+            try
+            {
+                var session = activeSession;
+                var selection = renderedSelection;
+                var main = MainViewModel.Instance;
+                var state = GameData.Instance?.lastGameState;
+                if (session == null || selection == null || selection.SessionId != session.SessionId ||
+                    main == null || !ReferenceEquals(main, ownedTroopHud) || !main.Show_HUD_Troops ||
+                    !main.Show_InGameUI || main.Show_HUD_MissionOver || main.Show_HUD_Briefing ||
+                    !settings.EnableClientFeatures || !settings.ShowForeignTroopHud ||
+                    Director.instance == null || Director.instance.Paused ||
+                    state == null || state.spectatorMode != renderedSpectatorMode) return;
+                int control = state.spectatorMode != 0 ? PlayerPerspectiveAPI.GetInputControlledPlayerId() : 0;
+                if (ResolveOwnPlayerId(session, state.spectatorMode, control) != renderedPlayer ||
+                    (owner == renderedPlayer && renderedPlayer != 0) ||
+                    (!SpectatorInputControlPolicy.IsObservingSpectator(state.spectatorMode, control) &&
+                     state.app_mode == 14 && (state.app_sub_mode == 61 || state.app_sub_mode == 62))) return;
+
+                if (MarkedUnitSelectionAPI.TryFilterMarkedGroup(selection, displayed.ToArray(), owner, (eChimps)type, keepGroup))
+                    renderedSelection = null;
+                else
+                    Volatile.Write(ref markedSnapshot, null);
+                frameWork.Request();
+            }
+            catch (Exception error)
+            {
+                Shared.DebugLogHelper.LogError(log, "FOREIGN_TROOP_HUD_FILTER_ERROR: " + error);
+            }
         }
 
         private static void CenterOnGroup(int owner, int type)
@@ -444,6 +487,7 @@ namespace BugfixesAndQoL
 
         private static void HideForeignHud(bool vanillaTroopTakeover = false)
         {
+            renderedSelection = null;
             view?.Hide();
             MainViewModel main = ownedTroopHud;
             ownedTroopHud = null;

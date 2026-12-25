@@ -1,0 +1,38 @@
+{
+  "enabled": true,
+  "quitWhenDone": true,
+  "series": "MP-foreign-hud",
+  "role": "host",
+  "relay": [
+    {
+      "from": "client",
+      "step": "seed",
+      "checkpoint": "marked"
+    },
+    {
+      "from": "client",
+      "step": "verify",
+      "checkpoint": "verified"
+    }
+  ],
+  "steps": [
+    {"id":"menu","do":"WaitMainMenu","timeoutMs":180000,"stopOnFail":true},
+    {"id":"defaults","do":"ModSettingsDefaults","args":[],"stopOnFail":true,"timeoutMs":90000},
+    {"id":"host","do":"Mp.Host","args":["DoHostDefault","private"],"timeoutMs":70000,"stopOnFail":true},
+    {"id":"map","do":"Lobby.SelectMap","args":["Piggy in the Middle.map"],"stopOnFail":true},
+    {"id":"members","do":"Mp.WaitMembers","args":["2"],"timeoutMs":300000,"stopOnFail":true},
+    {"id":"ai","do":"Lobby.AddAI","args":["1","1"],"stopOnFail":true},
+    {"id":"places","do":"Lobby.StartPositions","args":["1","2","0"],"stopOnFail":true},
+    {"id":"peace","do":"Lobby.PeaceTime","args":["60"],"stopOnFail":true},
+    {"id":"speed","do":"Lobby.GameSpeed","args":["80"],"stopOnFail":true},
+    {"id":"ready","do":"Mp.Ready","args":["after-peers"],"timeoutMs":180000,"allowErrors":true,"stopOnFail":true},
+    {"id":"play","do":"Lobby.Play","timeoutMs":240000,"stopOnFail":true},
+    {"id":"real-mp","do":"Mp.ExpectRealMultiplayer","stopOnFail":true},
+    {"id":"ticks","do":"WaitTicks","args":["50"],"stopOnFail":true,"timeoutMs":90000},
+    {"id":"before","do":"Paired.WaitCheckpoint","args":["marked"],"stopOnFail":true,"timeoutMs":90000},
+    {"id":"click","do":"Hud.FilterForeign","args":["running"],"stopOnFail":true,"timeoutMs":90000},
+    {"id":"after","do":"WaitTicks","args":["120"],"stopOnFail":true,"timeoutMs":90000},
+    {"id":"client","do":"Paired.WaitCheckpoint","args":["verified"],"stopOnFail":true,"timeoutMs":90000},
+    {"id":"leave","do":"QuitToMenu","args":[],"stopOnFail":true,"timeoutMs":90000}
+  ]
+}

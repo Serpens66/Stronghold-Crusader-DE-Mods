@@ -310,6 +310,9 @@ namespace Pathfinding.UnitCommands
             args.TileY = order.Y;
             unit->r_AttackMoveToTargetTileX = (ushort)order.X;
             unit->r_AttackMoveToTargetTileY = (ushort)order.Y;
+            // The landing brought back the ladder order from before the climb. The move replaces it.
+            const ushort placingLadder = 0x67, walking = 0x65;
+            if (unit->r_UnitChimp == eChimps.CHIMP_TYPE_LADDERMAN && unit->r_AIState == placingLadder) unit->r_AIState = walking;
         }
 
         private void ExecuteClimbingMoveOrders(int mapTick)

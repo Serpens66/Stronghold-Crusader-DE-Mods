@@ -614,9 +614,11 @@ Order `AttachLadderToWall` (24), `0x11E960` case `0x18` [confirmed]:
 - `0xDC900` floods from the wall tile up to depth 10. A tile joins if its PCL is the leader's or
   `0xE2610(player, leader PCL, tile PCL, mode 0)` at `0xDCABB` (return `0xDCAC0`) is not 0. The result is tested
   for zero only. Mode 0 leaves ladders out, so no place behind a ladder is found.
-- Results are triples (place, wall, unused) from path manager `+0x1B344`: first the flooded ground tiles with a
+- Results are triples (place, wall, score) from path manager `+0x1B344`: first the flooded ground tiles with a
   foreign wall beside them, nearest first, then the other flooded ground tiles with wall 0. The limit is twice the
-  number of laddermen, at least 50 and at most 500. A shorter list ends with place 0 and wall 0.
+  number of laddermen, at least 50 and at most 500. A shorter list ends with place 0 and wall 0. A list that
+  reached its limit gets no end mark, so `0x123090` reads on into entries of earlier attack orders
+  ([APPROACH_LIST_BOUNDS.md](APPROACH_LIST_BOUNDS.md)). Pathfinding clears the list before every ladder search.
 - The flood is not stopped by walls. For a wall close behind another one it also lists places at the front wall.
 - `0x123090(tribe manager, tribe, 0)` then replaces the third value by the walking distance from the group, sorts the
   places with a wall by it and removes every place that its ground search did not reach. The laddermen therefore take
@@ -626,5 +628,10 @@ Order `AttachLadderToWall` (24), `0x11E960` case `0x18` [confirmed]:
 - The list is dealt out in member order. Each ladderman gets the place at unit `+0x934`/`+0x936` and state `0x67` with
   a wall or `0x65` without, then his own route through `0x196280`. The wall tile follows at `+0xA00` and
   `+0xA40`/`+0xA42`. These offsets count from the unit manager, like all unit offsets of the pseudocode.
+- Case `0x18` does not test for a climb. It overwrites state `0x68` and routes the climber from the middle of the
+  ladder. The landing in `0x19AB10` then restores the state from before the climb (`+0x9CE`) and routes to
+  `+0x744`/`+0x746`, so the order is lost. The other way round, a move given during the climb keeps an old `0x67` at
+  `+0x9CE`. Pathfinding writes the ordered state to `+0x9CE` and the place to `+0x744`/`+0x746` instead, and turns
+  `0x67` into `0x65` when a move replaces it [game test: `LadderInfantry.ChangedOrders`].
 - The function writes only search state: the stamp `+4` with its two grids, the queue `+0x155F38` to
   `+0x155F6C`, both coordinate rows and the result list. The next call builds it anew.

@@ -1638,7 +1638,9 @@ namespace InGameTestFramework
                         return false;
                     }
                 });
-                var cursor = ReadCursorFeedback();
+                // The native cursor function clears the command before it decides, so a read beside the engine can be torn.
+                (int File, int Image, int Command, int Detail) cursor;
+                lock (WorldActions.Engine()) cursor = ReadCursorFeedback();
                 recordCursor(cursor);
                 AcceptLog.Info($"PATHFINDING_REGRESSION_CURSOR target={target} feedback={cursor}" + (overTopHalf.HasValue ? $" overTopHalf={overTopHalf}" : ""));
                 // hoverOnly: the caller only needs the settled cursor for this feedback (no click).
@@ -1688,7 +1690,7 @@ namespace InGameTestFramework
                 }
                 return false;
             });
-            if (actors.Length > 1 && LocalSelectionAPI.TryCapture(owner, out var roster))
+            if (actors.Length > 1 && LocalSelectionAPI.TryCapture(WorldActions.Local(), out var roster))
             {
                 int tribe = RegressionTribe(actors[0]);
                 int leader = GameTribeManagerAPI.Instance.GetLeaderUnitId(tribe);
@@ -1726,8 +1728,10 @@ namespace InGameTestFramework
         // Returns the first unmet part of the selection contract, or null when the roster matches.
         private static string RegressionSelectionUnmet(int[] actors)
         {
-            if (!LocalSelectionAPI.TryCapture(owner, out var selection))
-                return $"local roster of player {owner} is not available";
+            // The selection is the local player's, who owns no wall fixture on the second peer of a paired test.
+            int local = WorldActions.Local();
+            if (!LocalSelectionAPI.TryCapture(local, out var selection))
+                return $"local roster of player {local} is not available";
             int[] roster = Enumerable.Range(0, selection.Count).Select(i => selection[i].UnitId).ToArray();
             int[] extra = roster.Where(id => !actors.Contains(id)).ToArray();
             if (roster.Length != actors.Length || extra.Length > 0)
@@ -1744,7 +1748,7 @@ namespace InGameTestFramework
         private static string CaptureRegressionRoster(out int[] roster)
         {
             roster = Array.Empty<int>();
-            if (!LocalSelectionAPI.TryCapture(owner, out var selection)) return "unavailable";
+            if (!LocalSelectionAPI.TryCapture(WorldActions.Local(), out var selection)) return "unavailable";
             roster = Enumerable.Range(0, selection.Count).Select(i => selection[i].UnitId).ToArray();
             return $"[{string.Join(",", roster)}] count={selection.Count}";
         }

@@ -618,8 +618,27 @@ namespace Pathfinding.UnitCommands
             y = ladderman->r_CurrentTilePositionY;
             return ladderman->r_AIState == StandingWithLadder;
         }
+        // The place of a ladderman who climbs on his way there, too: 0x1988F0 keeps the state from before the climb.
+        internal static bool TryGetOrderedLadderPlace(GameUnit* ladderman, out int x, out int y) =>
+            TryGetLadderPlace(ladderman, out x, out y) || (ladderman->r_AIState == ClimbingState &&
+                (&ladderman->r_AIState)[StateAfterClimbFromState] == WalkingToLadderPlace);
+        // 0x19AB10 restores this state at the landing.
+        internal static void SetStateAfterClimb(GameUnit* actor, ushort state) => (&actor->r_AIState)[StateAfterClimbFromState] = state;
+
+        // A new order during a private climb: the landing replan continues to the new target.
+        internal void RetargetClimb(int unitId, GameUnit* actor, int x, int y)
+        {
+            var session = Volatile.Read(ref current);
+            if (session == null || session.Ended || !session.Actors.TryGetValue(unitId, out var approach) || !approach.Climbing ||
+                approach.ActorGlobalId != actor->r_GlobalId) return;
+            approach.GroupSlots = null;
+            approach.TargetX = x;
+            approach.TargetY = y;
+        }
         // The record offsets count from the unit manager, so the place is addressed from the state at +0x918.
-        private const int StandingWithLadder = 3, WalkingToLadderPlace = 0x67, LadderPlaceFromState = (0x934 - 0x918) / sizeof(ushort);
+        internal const int ClimbingState = 0x68, TopplingState = 0x6C, WalkingToLadderPlace = 0x67;
+        private const int StandingWithLadder = 3, LadderPlaceFromState = (0x934 - 0x918) / sizeof(ushort),
+            StateAfterClimbFromState = (0x9CE - 0x918) / sizeof(ushort);
         private static bool HasMatchingFinalMoveMarker(GameUnit* actor, SlotlessLadderApproach approach) =>
             approach.HasFinalMoveMarker && HasFinalMoveMarker(actor, approach);
         private static bool StillFollowsApproach(GameUnit* actor, SlotlessLadderApproach approach) =>

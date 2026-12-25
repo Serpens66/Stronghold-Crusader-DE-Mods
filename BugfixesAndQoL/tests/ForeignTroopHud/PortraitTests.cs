@@ -14,7 +14,7 @@ namespace SHCDESE.Interop
 namespace Noesis
 {
     public enum Visibility { Visible, Collapsed }
-    public enum MouseButton { Left, Middle }
+    public enum MouseButton { Left, Middle, Right }
     public class RoutedEventArgs : EventArgs { public bool Handled; }
     public class MouseButtonEventArgs : RoutedEventArgs { public MouseButton ChangedButton; public int ClickCount; }
     public class Geometry { }
@@ -53,7 +53,12 @@ namespace Noesis
         public Visibility Visibility;
         public event EventHandler<MouseButtonEventArgs> PreviewMouseDown;
         public object FindName(string name) { object value; return Names.TryGetValue(name, out value) ? value : null; }
-        public void PressMiddle() { PreviewMouseDown?.Invoke(this, new MouseButtonEventArgs { ChangedButton = MouseButton.Middle, ClickCount = 1 }); }
+        public bool MouseDown(MouseButton button, int clicks = 1)
+        {
+            var args = new MouseButtonEventArgs { ChangedButton = button, ClickCount = clicks };
+            PreviewMouseDown?.Invoke(this, args);
+            return args.Handled;
+        }
     }
     public class Grid : FrameworkElement { }
     public class Canvas : FrameworkElement { public static void SetTop(FrameworkElement element, float value) { } }
@@ -215,6 +220,13 @@ public static class ForeignTroopPortraitTests
         ExpectArrows(main, false, true, "First of three pages");
         ((Button)main.IngameUI.Names["ForeignTroopNext"]).Press();
         ExpectArrows(main, true, true, "Middle page");
+        int calls = 0, target = -1, kind = -1;
+        bool keep = false;
+        view.FilterGroup = (owner, type, retain) => { calls++; target = owner; kind = type; keep = retain; };
+        var slot = (Canvas)main.IngameUI.Names["ForeignTroopSlot1"];
+        Check(slot.MouseDown(MouseButton.Left) && keep && target == 8 && kind == Groups(17)[8].Type, "Keep correct group on page two");
+        Check(slot.MouseDown(MouseButton.Right) && !keep && target == 8 && calls == 2, "Remove only page two group");
+        Check(slot.MouseDown(MouseButton.Right, 2) && calls == 2, "Double click cannot remove the next group");
         ((Button)main.IngameUI.Names["ForeignTroopNext"]).Press();
         ExpectArrows(main, true, false, "Last page");
         ((Button)main.IngameUI.Names["ForeignTroopPrevious"]).Press();
@@ -302,7 +314,7 @@ public static class ForeignTroopPortraitTests
         Show(changingView, changingMain, selection); ExpectPortrait(changingMain, guard);
         int centeredOwner = 0, centeredType = 0;
         changingView.CenterOnGroup = (owner, type) => { centeredOwner = owner; centeredType = type; };
-        Portrait(changingMain).PressMiddle();
+        ((Canvas)changingMain.IngameUI.Names["ForeignTroopSlot1"]).MouseDown(MouseButton.Middle);
         Check(centeredOwner == entry.Owner && centeredType == entry.Type, "Middle-click keeps owner/type target");
 
         // A skin-only update must not reset the page or retain a pooled entry's old skin.

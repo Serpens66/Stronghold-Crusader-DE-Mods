@@ -50,7 +50,7 @@ admissionNames.Add("IsNativePatrolLeg");
 admissionNames.Add("FormationSlotSearchLimit");
 admissionNames.Add("ladderLoad"); admissionNames.Add("ladderLoadGeneration");
 names.Add("moveAdmissionParents");
-names.Add("LadderPlacementScope"); names.Add("ladderPlacement"); names.Add("SelectLadderPlaces"); names.Add("NearestLadderPlaces");
+names.Add("LadderPlacementScope"); names.Add("ladderPlacement"); names.Add("SelectLadderPlaces"); names.Add("NearestLadderPlaces"); names.Add("StepsBetweenPlaces");
 var ladderPlacement=CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/src/UnitCommands/Ladders/SlotlessLadderPlacement.cs")), options);
 names.Add("queueDefersMove");
 names.Add("CheckGroupFloodAgreement");

@@ -502,9 +502,22 @@ namespace CommandFixture
             var order = new LadderPlacementScope { WallTile = 350, WallRegion = 3 };
             Func<int, (int X, int Y)> position = tile => (tile % 100, tile / 100);
             var walk = new List<(int Place, int Wall)> { (240, 340), (252, 452), (247, 347), (251, 351), (250, 350), (249, 349), (235, 0), (248, 0) };
-            var nearest = NearestLadderPlaces(walk, order, region, position, tile => tile == 250);
+            var nearest = NearestLadderPlaces(walk, order, region, position, tile => tile == 250, tile => 0, (x, y) => y == 3 ? 3 : 1);
             Check(nearest.SequenceEqual(new[] { (251, 351), (249, 349), (247, 347), (240, 340), (252, 452), (250, 350), (248, 0), (235, 0) }),
                 "ladders go to the ordered wall tile: nearest first, the walk at equal distance, other walls and taken places last");
+
+            // Wall 350 seen from the front (row 2) and from behind (row 4). The wall ends right behind column 51.
+            var sides = new List<(int Place, int Wall)> { (245, 345), (250, 350), (251, 351), (450, 350), (447, 347), (248, 0) };
+            int Ground(int x, int y) => y == 3 && x >= 40 && x <= 51 ? 3 : 1;
+            var expected = new[] { (250, 350), (251, 351), (245, 345), (450, 350), (447, 347), (248, 0) };
+            var front = NearestLadderPlaces(sides, order, region, position, tile => false, tile => tile / 100 == 4 ? 90 : 10, Ground);
+            Check(front.SequenceEqual(expected), "places behind the wall follow every place in front of it, even near its end");
+            var full = NearestLadderPlaces(sides, order, region, position, tile => tile / 100 == 2 && tile != 248,
+                tile => tile / 100 == 4 ? 90 : 10, Ground);
+            Check(full[0] == (450, 350), "a free place behind the wall precedes a taken one in front");
+            var behind = NearestLadderPlaces(sides, order, region, position, tile => false, tile => tile / 100 == 4 ? 10 : 90, Ground);
+            Check(behind[0] == (450, 350) && behind.IndexOf((447, 347)) < behind.IndexOf((250, 350)),
+                "a group behind the wall turns the sides around");
         }
         private void WetWallAttackDispatchCompletionTests()
         {

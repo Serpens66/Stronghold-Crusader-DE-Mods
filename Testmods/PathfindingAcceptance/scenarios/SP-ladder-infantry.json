@@ -362,6 +362,11 @@
       "timeoutMs": 150000
     },
     {
+      "id": "changed-orders",
+      "do": "LadderInfantry.ChangedOrders",
+      "timeoutMs": 240000
+    },
+    {
       "id": "fall-speed",
       "do": "Speed",
       "args": [

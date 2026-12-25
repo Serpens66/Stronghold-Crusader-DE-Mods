@@ -20,6 +20,8 @@ namespace Pathfinding.UnitCommands
         {
             if (args.Phase == EventHookPhase.Pre)
             {
+                // A skipped original has no Post, so nothing below may open a frame.
+                if (HoldClimbingLadderman(args)) return;
                 try { RedirectClimbingLanding(args); }
                 catch (Exception exception) { TryLogDiagnosticFailure("climbing-landing", exception); }
                 ApplyDefaultGroupDestination(args);
