@@ -10,3 +10,21 @@ Native build: `CrusaderDE.dll` SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F
 - The Script Extender 2.12.0 `OnUnitHealByBedouinHealer` hook changes the later heal amount; it does not change target selection. Fixes has separate Bedouin-healer creation patches, not a detour at the list-builder entry.
 
 Machine entry contract: RVA `0x181340` begins `48 89 5C 24 10 48 89 6C 24 20`; the installed RedBird NativeX64 backend 1.5.0 copied-entry probe selected `Indirect`, displaced exactly 10 bytes, installed `FF 25` with a valid pointer slot and hook entry, then restored all copied bytes.
+
+## Healing effect boundary (FBCB9319)
+
+The 174100 updater loads the current context slot at 17411C and the unit
+manager at 174123. In state 7, 174769 reads target slot +AAC. Validate
++AB0 against +6F0 of the target, injury at +A20/+A24 and death flag +8F8.
+1748AE checks target contact byte +AB4. An invalid target leads to 18DE10
+and 1748E0 updates the slot on success. Both routes meet at 174912 with
+R9 = target slot * 490. 17491A adds ten, 17491D marks the contact, 174928
+stores HP and 174932 compares signed against maximum. A full heal restores
+the maximum at 174938 and invokes selection again. 1749C7 computes the
+percentage and blocks on partial heal. All offsets are hex relative to the
+indexed unit manager, not to the start of GameUnit.
+
+The installed Extender replaces the ADD via BulkUnitDetours, reading the
+configured patient-type value and raising OnUnitHealByBedouinHealer Pre.
+The mutable Heal value enters the original sum. No additional event should
+write HP or alter the contact byte. The amount is not a target selector.

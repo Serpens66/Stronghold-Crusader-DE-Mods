@@ -99,3 +99,18 @@ subjects. The fair command fixture below exercises physical debits.
 Use MP-siege-ammo-host with BugfixesAndQoL on both peers. Its paired fixture
 uses 40/8 for the host and 20/10 for the client. Verify synchronized debits,
 a three-shot remaining capacity and repeated orders on full devices.
+
+## Bedouin healing
+
+Run EffectAcceptance.healing with Script Extender. Save a half-strength
+healer group before creating the units. Load, spawn the swordsman and
+healer beside one another and verify the restored group. Track the first
+Pre event with both live IDs and compare the resulting body HP. The four
+cases require 7 (9 x 0.5 x 1.5, rounded once), 0 (blocked), 3 (only three
+points missing) and 5 (new table value after removal). The fixture restores
+the original type table even on failure. No manual pulse or synthetic event.
+
+MP-mod-drift-host adds owner 2 healer and owner 1 patient rules. The client
+starts with different multipliers and later removes both. Check healGiven=5
+and healReceived=20 after each repair on both peers. This verifies the effect
+session with simulated subjects, not the timing of two actual MP healers.

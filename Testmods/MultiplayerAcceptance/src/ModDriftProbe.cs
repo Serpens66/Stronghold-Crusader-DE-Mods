@@ -46,6 +46,10 @@ namespace InGameTestFramework
             var troops = new EffectTarget(domain: EffectDomain.Unit, type: Archer, owner: 1);
             return handle.TryBatch(draft =>
                 draft.TryApply("price", EffectCatalog.RecruitmentGold, troops, client ? 0.75m : 0.5m) &&
+                draft.TryApply("healer", EffectCatalog.HealingGiven,
+                    new EffectTarget(domain: EffectDomain.Unit, type: GameEffects.Unit(eChimps.CHIMP_TYPE_BEDOUIN_HEALER),
+                        owner: 2), client ? 1m : .5m) &&
+                draft.TryApply("recovery", EffectCatalog.HealingReceived, troops, client ? 0m : 2m) &&
                 draft.TryApply("ammo-price", EffectCatalog.SiegeAmmoCost, Engines, client ? 1.2m : .8m) &&
                 draft.TryApply("ammo-yield", EffectCatalog.SiegeAmmoAmount, Engines, client ? .5m : 2m) &&
                 draft.TryApply("trade", EffectCatalog.MarketPrice,
@@ -64,6 +68,10 @@ namespace InGameTestFramework
             var current = GameEffects.Current;
             if (current == null) return;
             var archer = new EffectSubject(EffectDomain.Unit, 1, 1, 1, Archer, 1);
+            var healer = new EffectSubject(EffectDomain.Unit, 4, 4, 4, GameEffects.Unit(eChimps.CHIMP_TYPE_BEDOUIN_HEALER), 2);
+            if (current.Evaluate(healer, EffectCatalog.HealingGiven, 10) != 5 ||
+                current.Evaluate(archer, EffectCatalog.HealingReceived, 10) != 20)
+                throw new InvalidOperationException("Healing effects were not repaired.");
             var catapult = GameEffects.Unit(eChimps.CHIMP_TYPE_CATAPULT);
             var engine = new EffectSubject(EffectDomain.Unit, 2, 2, 2, catapult, 1);
             var other = new EffectSubject(EffectDomain.Unit, 3, 3, 3, catapult, 2);
@@ -83,7 +91,7 @@ namespace InGameTestFramework
                 current.Evaluate(EffectSubject.Player(1), EffectCatalog.TaxIncome, 4) != 5)
             { failure = "Gameplay effects differ after repair " + completions; return; }
             checkedRepairs = completions;
-            AcceptLog.Info($"EFFECT_REPAIR confirmed={checkedRepairs} ammo=40/8 otherAmmo=20/10 price=20 other=44 speed=6 flour=5 unspecified=4 tax=5 wood=38 otherWood=76");
+            AcceptLog.Info($"EFFECT_REPAIR confirmed={checkedRepairs} ammo=40/8 otherAmmo=20/10 healGiven=5 healReceived=20 price=20 other=44 speed=6 flour=5 unspecified=4 tax=5 wood=38 otherWood=76");
         }
 
         private static void Register()
@@ -91,6 +99,7 @@ namespace InGameTestFramework
             if (!mixed)
             {
                 foreach (var key in new[] { EffectCatalog.Production, EffectCatalog.MarketPrice, EffectCatalog.RecruitmentGold,
+                    EffectCatalog.HealingGiven, EffectCatalog.HealingReceived,
                     EffectCatalog.SiegeAmmoCost, EffectCatalog.SiegeAmmoAmount,
                     EffectCatalog.MovementSpeed, EffectCatalog.TaxIncome })
                     if (!GameplayEffects.TryEnable(key, out string error)) { failure = error; return; }
@@ -173,6 +182,7 @@ namespace InGameTestFramework
             else if (stage == 3 && age >= 1650)
             {
                 if (checkedRepairs != 1 || (client && !GameEffects.Current.For(Training).TryBatch(b => b.TryRemove("price") && b.TryRemove("trade") &&
+                    b.TryRemove("healer") && b.TryRemove("recovery") &&
                     b.TryRemove("ammo-price") && b.TryRemove("ammo-yield"))))
                 { failure = "First effect repair or second divergence failed."; return; }
                 Change(4, 45, tick);

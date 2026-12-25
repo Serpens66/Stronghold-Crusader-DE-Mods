@@ -3,6 +3,7 @@
   "kind": "api",
   "guid": "EffectAcceptance_Serp",
   "tests": [
+    { "id": "EffectAcceptance.healing", "scenario": "healing", "role": "sp" },
     { "id": "EffectAcceptance.ammo", "scenario": "ammo", "role": "sp" },
     { "id": "EffectAcceptance.market", "scenario": "market", "role": "sp" },
     { "id": "EffectAcceptance.foundations", "scenario": "foundations", "role": "sp" },

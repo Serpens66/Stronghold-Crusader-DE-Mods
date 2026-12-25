@@ -74,7 +74,7 @@ namespace EffectAcceptance
             }
             finally { u->r_CurrentHealth = health; }
         }
-        private static IEnumerable<AutomationWait> Save(AutomationRun run, System.Guid id, bool aimed = false, bool fraction = false, bool values = false, bool foundations = false, bool market = false, bool ammo = false)
+        private static IEnumerable<AutomationWait> Save(AutomationRun run, System.Guid id, bool aimed = false, bool fraction = false, bool values = false, bool foundations = false, bool market = false, bool ammo = false, bool healing = false)
         {
             Require(string.IsNullOrEmpty(failure), failure);
             var mission = run.CurrentMission;
@@ -97,6 +97,9 @@ namespace EffectAcceptance
                 if (values) ApplyValues(previous, saved);
                 if (foundations) SeedGroup(previous);
                 if (ammo) SeedAmmo(previous, player);
+                if (healing) Require(previous.TryApply("giver", EffectCatalog.HealingGiven,
+                    new EffectTarget(domain: EffectDomain.Unit, type: GameEffects.Unit(eChimps.CHIMP_TYPE_BEDOUIN_HEALER),
+                        owner: player), .5m), "Save healer rule.");
                 if (market) SeedMarket(previous, saved.Owner);
                 lowHealth = fraction;
                 if (fraction) InjureArcher();
