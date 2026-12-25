@@ -74,7 +74,7 @@ namespace EffectAcceptance
             }
             finally { u->r_CurrentHealth = health; }
         }
-        private static IEnumerable<AutomationWait> Save(AutomationRun run, System.Guid id, bool aimed = false, bool fraction = false, bool values = false, bool foundations = false, bool market = false, bool ammo = false, bool healing = false)
+        private static IEnumerable<AutomationWait> Save(AutomationRun run, System.Guid id, bool aimed = false, bool fraction = false, bool values = false, bool foundations = false, bool market = false, bool ammo = false, bool healing = false, bool shield = false)
         {
             Require(string.IsNullOrEmpty(failure), failure);
             var mission = run.CurrentMission;
@@ -86,6 +86,7 @@ namespace EffectAcceptance
                         return Spawn(p, aimed ? -15 : 26, eChimps.CHIMP_TYPE_ARCHER);
                 throw new InvalidOperationException("Missing AI.");
             });
+            if (shield) carrier = run.InSimulation(mission, () => Spawn(player, -19, eChimps.CHIMP_TYPE_BEDOUIN_DEMOLISHER));
             int fixture = run.InSimulation(mission, () => Spawn(player, -30, eChimps.CHIMP_TYPE_SWORDSMAN));
             yield return run.WaitForTicks(mission, 4);
             run.InSimulation(mission, () =>
@@ -96,6 +97,7 @@ namespace EffectAcceptance
                 previous = GameEffects.Current.For(A);
                 if (values) ApplyValues(previous, saved);
                 if (foundations) SeedGroup(previous);
+                if (shield) SeedShield();
                 if (ammo) SeedAmmo(previous, player);
                 if (healing) Require(previous.TryApply("giver", EffectCatalog.HealingGiven,
                     new EffectTarget(domain: EffectDomain.Unit, type: GameEffects.Unit(eChimps.CHIMP_TYPE_BEDOUIN_HEALER),
@@ -112,6 +114,7 @@ namespace EffectAcceptance
             Require(run.InSimulation(mission, () => Maximum(saved.Id, saved)) == original * 2, "Wrong maximum before save.");
             serial = run.InSimulation(mission, () =>
             {
+                if (shield) CheckShield(20000, 15001);
                 if (fraction) CheckArcher(originalArcher / 2);
                 arrow = LaunchArrow(GameEffects.Current, archer, 1024, aimed ? saved.Id : 0);
                 return ArrowSerial();

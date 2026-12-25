@@ -9,7 +9,8 @@ using SHCDESE.API.LowLevel;
 
 namespace InGameTestFramework
 {
-    // Both peers apply identical HP. Only a byte of provider-owned state differs.
+    // Native HP agrees at the first checksum. The provider byte and exact shield
+    // fraction differ, so undoing the projection proves host data was restored.
     internal static class EffectRepairProbe
     {
         private static readonly EffectKey Key = new EffectKey(FrameworkPlugin.Guid, "effect-repair");
@@ -18,7 +19,8 @@ namespace InGameTestFramework
         private static EffectSession initial, repaired;
         private static EffectSubject subject;
         private static int baseline, repairedAt, removedAt, id;
-        private static int shooter, arrow, archerMax;
+        private static int shooter, arrow, archerMax, demolisher;
+        private static EffectSubject carrier;
         private static uint serial;
         private static HitDecision hit;
 
@@ -30,6 +32,8 @@ namespace InGameTestFramework
                 try
                 {
                     if (!DamageModifiers.TryEnable(out var error)) throw new InvalidOperationException(error);
+                    if (!GameplayEffects.TryEnable(EffectCatalog.MaximumShieldHealth, out error))
+                        throw new InvalidOperationException(error);
                     DamageModifiers.Applied += result => hit = result;
                     if (!GameEffects.Catalog.TryRegisterEffect(Key)) throw new InvalidOperationException("Duplicate effect");
                     if (!SimulationTickEvents.TryRegister(FrameworkPlugin.Guid, "check-effect-repair",
@@ -61,20 +65,40 @@ namespace InGameTestFramework
                             id = checked((int)GameUnitManagerAPI.Instance.CreateUnitLocal(1, 1, x, y, tiles.GetTileHeight(tile), eChimps.CHIMP_TYPE_SWORDSMAN));
                         }
                     if (id <= 0) throw new InvalidOperationException("Missing spawn.");
+                    for (int y = center - 20; y <= center + 20 && demolisher == 0; y++)
+                        for (int x = center - 20; x <= center + 20 && demolisher == 0; x++)
+                        {
+                            if (!tiles.IsTileInsideMapBounds(x, y)) continue;
+                            int tile = tiles.GetTileId(x, y);
+                            if (!tiles.IsTileWalkableAndUnoccupied(tile)) continue;
+                            demolisher = checked((int)GameUnitManagerAPI.Instance.CreateUnitLocal(1, 1, x, y,
+                                tiles.GetTileHeight(tile), eChimps.CHIMP_TYPE_BEDOUIN_DEMOLISHER));
+                        }
+                    if (demolisher <= 0) throw new InvalidOperationException("Missing shield carrier.");
                     return;
                 }
                 if (tick < 205) return;
                 if (!GameUnitManagerAPI.Instance.TryGetUnitById(id, out var unit) || unit == null)
                     throw new InvalidOperationException("Missing test unit.");
+                if (!GameUnitManagerAPI.Instance.TryGetUnitById(demolisher, out var shield) || shield == null)
+                    throw new InvalidOperationException("Lost shield carrier.");
                 if (initial == null)
                 {
                     initial = current;
+                    if (shield->r_DemolisherShieldHealth != 40000 ||
+                        !GameEffects.TryGet(EffectDomain.Unit, demolisher, out carrier) ||
+                        !handle.TryApply("shield", EffectCatalog.MaximumShieldHealth, new EffectTarget(carrier), .5m))
+                        throw new InvalidOperationException("Initial shield failed.");
+                    shield->r_DemolisherShieldHealth = (ushort)(client ? 30002 : 30001);
                     baseline = (int)unit->r_MaxHealth;
                     if (baseline <= 0 || !GameEffects.TryGet(EffectDomain.Unit, id, out subject) ||
                         !handle.TryApply("shared", EffectCatalog.MaximumHealth, new EffectTarget(subject), 2,
                             state: new[] { (byte)(client ? 53 : 52) })) throw new InvalidOperationException("Initial effect failed.");
                     return;
                 }
+                if (carrier.GlobalId != shield->r_GlobalId ||
+                    shield->r_DemolisherShieldHealth != (repaired == null ? 15001 : 30001))
+                    throw new InvalidOperationException("Shield at " + tick + " = " + shield->r_DemolisherShieldHealth);
                 if (subject.GlobalId != unit->r_GlobalId || unit->r_MaxHealth != baseline * (removedAt == 0 ? 2 : 1))
                     throw new InvalidOperationException("Unexpected HP or generation at tick " + tick);
                 if (current == initial)
@@ -118,6 +142,7 @@ namespace InGameTestFramework
                 if (repaired == null)
                 {
                     repaired = current; repairedAt = tick;
+                    if (!handle.TryRemove("shield")) throw new InvalidOperationException("Missing shield effect.");
                     if (!GameUnitManagerAPI.Instance.TryGetUnitById(shooter, out var savedArcher) || savedArcher == null ||
                         savedArcher->r_CurrentHealth != 1 || savedArcher->r_MaxHealth != archerMax / 2 || !handle.TryRemove("fraction"))
                         throw new InvalidOperationException("Archer lost the fractional HP state.");
@@ -142,6 +167,7 @@ namespace InGameTestFramework
                     if (!GameUnitManagerAPI.Instance.TryGetUnitById(shooter, out var restoredArcher) || restoredArcher == null ||
                         restoredArcher->r_CurrentHealth != 1 || restoredArcher->r_MaxHealth != archerMax)
                         throw new InvalidOperationException("Restoring the original maximum rounded 1 HP upwards.");
+                    AcceptLog.Info("EFFECT_SHIELD restored=" + shield->r_DemolisherShieldHealth);
                     AcceptLog.Info("EFFECT_FRACTION tick=" + tick + " restored=1/" + archerMax);
                 }
                 if (repaired != current) throw new InvalidOperationException("Repeated repair.");

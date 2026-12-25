@@ -114,3 +114,23 @@ MP-mod-drift-host adds owner 2 healer and owner 1 patient rules. The client
 starts with different multipliers and later removes both. Check healGiven=5
 and healReceived=20 after each repair on both peers. This verifies the effect
 session with simulated subjects, not the timing of two actual MP healers.
+
+## Demolisher shields
+
+Run EffectAcceptance.shield with the Extender and default 40000 shield.
+Start with 30001 points, save under a half-capacity owner rule and load.
+The displayed pool is 15001. A native fire contact removes 100 shield
+and 5 body points. An individual double-capacity effect should recover
+29801 shield points. Remove the owner effect first and verify 48825 of
+65535. Break the shield with fire and remove the last effect. Expect zero.
+Inspect the three SHIELD_IMAGE files. The upper bar should show seven
+tenths at 15001/20000 and 48825/65535, then disappear at zero. The lower
+body bar must remain visible. The test uses the local player camera and
+selection without global input.
+
+MP-effects-host creates a second live unit. Host and client start with
+30001 and 30002 shield points before projection. Both show 15001 at half
+capacity. After the automatic resync and removal both must report
+EFFECT_SHIELD restored=30001. Preserve the existing projectile and body
+health assertions. The native conversion and HUD arithmetic are covered
+by ShieldEffectTests in the SDK.
