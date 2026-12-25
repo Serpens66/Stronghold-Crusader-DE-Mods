@@ -3,6 +3,7 @@
   "kind": "api",
   "guid": "EffectAcceptance_Serp",
   "tests": [
+    { "id": "EffectAcceptance.interval", "scenario": "interval", "role": "sp" },
     { "id": "EffectAcceptance.shield", "scenario": "shield", "role": "sp" },
     { "id": "EffectAcceptance.healing", "scenario": "healing", "role": "sp" },
     { "id": "EffectAcceptance.ammo", "scenario": "ammo", "role": "sp" },

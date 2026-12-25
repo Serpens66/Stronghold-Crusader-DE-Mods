@@ -134,3 +134,17 @@ capacity. After the automatic resync and removal both must report
 EFFECT_SHIELD restored=30001. Preserve the existing projectile and body
 health assertions. The native conversion and HUD arithmetic are covered
 by ShieldEffectTests in the SDK.
+
+## Ranged attack frame interval
+
+EffectAcceptance.interval saves a player and variant rule before spawning
+the archers. After load, the ordinary archer should advance every three
+ticks, the marked archer every six. During the draw add an individual
+factor to reach one tick. On release remove the group and individual
+effects and check the same projectile's serial, initial speed and angle.
+Require real launch events on both archers and normal steps after removal.
+Other firing carriers have static dispatch coverage in HealthNativeTests.
+
+MP-effects-host seeds two different intervals on the real archer before
+the repair. Both sides must report EFFECT_INTERVAL restored=6, remove the
+rule and complete the existing hit, fractional HP and shield checks.

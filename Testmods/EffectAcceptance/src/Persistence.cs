@@ -74,7 +74,7 @@ namespace EffectAcceptance
             }
             finally { u->r_CurrentHealth = health; }
         }
-        private static IEnumerable<AutomationWait> Save(AutomationRun run, System.Guid id, bool aimed = false, bool fraction = false, bool values = false, bool foundations = false, bool market = false, bool ammo = false, bool healing = false, bool shield = false)
+        private static IEnumerable<AutomationWait> Save(AutomationRun run, System.Guid id, bool aimed = false, bool fraction = false, bool values = false, bool foundations = false, bool market = false, bool ammo = false, bool healing = false, bool shield = false, bool interval = false)
         {
             Require(string.IsNullOrEmpty(failure), failure);
             var mission = run.CurrentMission;
@@ -97,6 +97,9 @@ namespace EffectAcceptance
                 previous = GameEffects.Current.For(A);
                 if (values) ApplyValues(previous, saved);
                 if (foundations) SeedGroup(previous);
+                if (interval) Require(previous.TryApply("draw", EffectCatalog.RangedAttackFrameInterval,
+                    new EffectTarget(domain: EffectDomain.Unit, type: GameEffects.UnitVariant(Guid, "timed-archer"),
+                        owner: player), 2m), "Save variant interval.");
                 if (shield) SeedShield();
                 if (ammo) SeedAmmo(previous, player);
                 if (healing) Require(previous.TryApply("giver", EffectCatalog.HealingGiven,
