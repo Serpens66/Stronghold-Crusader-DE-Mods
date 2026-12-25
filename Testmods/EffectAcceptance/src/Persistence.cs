@@ -74,7 +74,7 @@ namespace EffectAcceptance
             }
             finally { u->r_CurrentHealth = health; }
         }
-        private static IEnumerable<AutomationWait> Save(AutomationRun run, System.Guid id, bool aimed = false, bool fraction = false)
+        private static IEnumerable<AutomationWait> Save(AutomationRun run, System.Guid id, bool aimed = false, bool fraction = false, bool values = false)
         {
             Require(string.IsNullOrEmpty(failure), failure);
             var mission = run.CurrentMission;
@@ -94,6 +94,7 @@ namespace EffectAcceptance
                 Require(GameEffects.TryGet(EffectDomain.Unit, swordsman, out saved), "Missing swordsman " + swordsman + " for player " + player);
                 original = Maximum(swordsman, saved);
                 previous = GameEffects.Current.For(A);
+                if (values) ApplyValues(previous, saved);
                 lowHealth = fraction;
                 if (fraction) InjureArcher();
                 Require(previous.TryApply("save", EffectCatalog.MaximumHealth, new EffectTarget(saved), 2,

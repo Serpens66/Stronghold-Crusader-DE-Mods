@@ -20,6 +20,7 @@ calls are bound to the exact game hash in Combat.cs.
 
 | Suffix | Checks |
 | --- | --- |
+| values | Saves and reloads the four live scalars and fire resistance. Checks a unit delay, recruitment quote, building selector, fire calculation, actual calendar income from seeded history and removal. Calls the installed worker yield wrapper with a temporary home link. Calls the installed native mercenary executor with the keep as alternate destination. Checks insufficient funds, a dry run and one Slinger admission with exactly the discounted amount available. Does not test HUD or command dispatch. Natural cargo delivery remains separate. |
 | effects | Saves an active effect and reloads in a new session. Exercises buildings, group membership after spawn, ownership, stacking, projectile launch factors, shield loss, fire and two lethal rescues. The temporary owner and fear writes are restored under the same simulation lock. |
 | absent | Starts a new game process without registering the effects. Loads the previous save and writes a new one. |
 | return | Re-registers the effects. Checks notification, opaque state, elapsed time, exactly one confirmation and final removal. |

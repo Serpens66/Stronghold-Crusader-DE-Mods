@@ -32,6 +32,13 @@ namespace EffectAcceptance
             CrusaderLibrary.Instance.LibraryLoaded += context =>
             {
                 image = context.ModuleHandle;
+                if (scenario == "values")
+                {
+                    foreach (var value in new[] { EffectCatalog.TaxIncome, EffectCatalog.MovementSpeed,
+                        EffectCatalog.RecruitmentGold, EffectCatalog.Production, EffectCatalog.DamageFor(HitKind.Fire, false) })
+                        if (!GameplayEffects.TryEnable(value, out failure))
+                        { failure = value + " unavailable: " + failure; return; }
+                }
                 if (scenario == "trap" && !APIShared.Simulation.SimulationTickEvents.TryRegister(Guid, "occupied-pit",
                     tick => checkOccupant?.Invoke(), out failure, 900)) return;
                 if ((scenario == "control" || scenario == "endurance") && !InstallTimer()) return;
@@ -68,7 +75,7 @@ namespace EffectAcceptance
 
         private static readonly HashSet<string> Scenarios = new HashSet<string>(StringComparer.Ordinal)
         {
-            Scenario,"editor","absent","return","area","blaze","flight","endurance","control","atomic","camp-only","providers","gate","tower","extreme","trap","cara","baseline","perf"
+            Scenario,"values","editor","absent","return","area","blaze","flight","endurance","control","atomic","camp-only","providers","gate","tower","extreme","trap","cara","baseline","perf"
         };
 
         private static bool TryReadRequest(string request, out System.Guid runId, out string scenario)
@@ -149,6 +156,12 @@ namespace EffectAcceptance
                     steps.Add(new AutomationStep("reject-oversize", timeout, run => Overflow(run, log), true));
                     steps.Add(new AutomationStep("reload-atomic", TimeSpan.FromSeconds(100), Reload));
                     steps.Add(new AutomationStep("reload-older-state", TimeSpan.FromSeconds(100), Reload));
+                    break;
+                case "values":
+                    steps.Add(new AutomationStep("save-values", timeout, run => Save(run, runId, values: true), true));
+                    steps.Add(new AutomationStep("load-values", TimeSpan.FromSeconds(110), Reload));
+                    steps.Add(new AutomationStep("settle-values", TimeSpan.FromSeconds(150), run => Values(run, log), true));
+                    steps.Add(new AutomationStep("recruit-discount", timeout, run => Buy(run, log), true));
                     break;
                 case Scenario:
                     steps.Add(new AutomationStep("save-active-effect", timeout, run => Save(run, runId), true));
