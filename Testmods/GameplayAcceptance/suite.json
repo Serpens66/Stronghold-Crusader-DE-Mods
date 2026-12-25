@@ -49,6 +49,8 @@
     "SiegeAmmo.Arm",
     "SiegeAmmo.Expect",
     "SiegeAmmo.Refill",
+    "TowerWeapons.CheckSetting",
+    "TowerWeapons.Place",
     "Workload.Minute",
     "Events.Calendar"
   ],
@@ -140,6 +142,13 @@
     {
       "id": "SP-tick-lifecycle",
       "role": "sp"
+    },
+    {
+      "id": "SP-tower-weapons",
+      "role": "sp",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
     }
   ]
 }

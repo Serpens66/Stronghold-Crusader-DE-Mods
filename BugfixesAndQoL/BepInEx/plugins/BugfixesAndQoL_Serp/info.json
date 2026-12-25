@@ -3,7 +3,7 @@
   "Author": "Serpens66",
   "Name": "Bugfixes and QoL",
   "Description": "Bug fixes and quality-of-life improvements for Stronghold Crusader Definitive Edition.",
-  "Version": "1.0.274",
+  "Version": "1.0.275",
   "Website": "https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/tree/main",
   "MinimumScriptExtenderVersion": "2.14.4",
   "MaximumScriptExtenderVersion": "",
@@ -16,6 +16,12 @@
   "Manifest": 1,
   "NetworkMode": 1,
   "SerpChangelog": [
+    {
+      "Version": "1.0.275",
+      "Changes": [
+        "You can now place mangonels and ballistas on towers full of units. The units stay where they are. The host option is on by default under Host → Gates and siege rules → Fixes."
+      ]
+    },
     {
       "Version": "1.0.274",
       "Changes": [

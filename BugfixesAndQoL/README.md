@@ -78,6 +78,12 @@ Under **Host → Gates and siege rules → Fixes**, the host can switch these tw
 - **Prevent duplicate engineers** keeps engineers assigned when they finish building a catapult, trebuchet or fire ballista, and prevents all eight siege engine types from taking engineers who already operate another engine or man a tent. AI harassment groups wait until their engineers have finished recruitment before building, helping the AI keep sending siege engines instead of accumulating unused engineers near the guild. Engineers become available again after dismounting. This enabled-by-default host fix also protects new assignments after loading a save; it does not repair crews already duplicated in that save.
 - **Crew loss in fires** makes engineers die with their siege engine when it burns down while they are operating it. It covers catapults, trebuchets, mangonels, siege towers, battering rams, portable shields, ballistas and fire ballistas.
 
+### Place tower weapons on occupied towers
+
+In Vanilla, you cannot place a mangonel or ballista on a tower when units stand on every tile of its roof. With this fix, you can place it without moving the units away first. The units stay on the tower. All other rules remain: the weapon still needs a large tower of your own without another weapon, and it costs the same.
+
+The host option **Tower weapons on occupied towers** is enabled by default under **Host → Gates and siege rules → Fixes**.
+
 ### Restore stone and iron after wall removal
 
 When a wall or stair is removed or destroyed, this fix reveals the stone or iron deposit it covered. It works for player and AI walls, in multiplayer, and in the map editor. The host option is enabled by default under **Host → Gates and siege rules → Fixes**, directly below **Restore terrain after moat removal**.

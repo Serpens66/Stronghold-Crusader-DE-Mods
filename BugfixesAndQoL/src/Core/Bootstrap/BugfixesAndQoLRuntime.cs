@@ -59,6 +59,7 @@ namespace BugfixesAndQoL
         private AiStoneReserveFix aiStoneReserveFix;
         private AiDefensePatrolFix aiDefensePatrolFix;
         private AiWallTargetingFix aiWallTargetingFix;
+        private TowerWeaponPlacementPatch towerWeaponPlacementPatch;
         private AivDefenderPositionFix aivDefenderPositionFix;
         private AITowerRuinRepairFix aiTowerRuinRepairFix;
         private BetterAIOverbuildRulesFix betterAIOverbuildRulesFix;
@@ -148,6 +149,7 @@ namespace BugfixesAndQoL
         private bool aiStoneReserveFixUnavailable;
         private bool aiDefensePatrolFixUnavailable;
         private bool aiWallTargetingFixUnavailable;
+        private bool towerWeaponPlacementPatchUnavailable;
         private bool workerBreakPauseHookUnavailable;
         private bool workshopIdleDelayHookUnavailable;
         private bool aivDefenderPositionFixUnavailable;
@@ -546,6 +548,7 @@ namespace BugfixesAndQoL
             });
             TryInitializeFeature("AI defense patrol fix", EnsureAiDefensePatrolFix);
             TryInitializeFeature("AI wall-targeting fix", EnsureAiWallTargetingFix);
+            TryInitializeFeature("tower weapons on occupied towers", EnsureTowerWeaponPlacementPatch);
             TryInitializeFeature("baker/miller breaks", EnsureWorkerBreakPauseHook);
             TryInitializeFeature("workshop idle delay", EnsureWorkshopIdleDelayHook);
             TryInitializeFeature("AIV defender-position fix", EnsureAivDefenderPositionFix);
@@ -611,6 +614,7 @@ namespace BugfixesAndQoL
             TryInitializeFeature("better AI overbuild rules", EnsureBetterAIOverbuildRulesFix);
             TryInitializeFeature("AI defense patrol fix", EnsureAiDefensePatrolFix);
             TryInitializeFeature("AI wall-targeting fix", EnsureAiWallTargetingFix);
+            TryInitializeFeature("tower weapons on occupied towers", EnsureTowerWeaponPlacementPatch);
             TryInitializeFeature("baker/miller breaks", EnsureWorkerBreakPauseHook);
             TryInitializeFeature("workshop idle delay", EnsureWorkshopIdleDelayHook);
             TryInitializeFeature("AIV defender-position fix", EnsureAivDefenderPositionFix);
@@ -1215,6 +1219,48 @@ namespace BugfixesAndQoL
             workerBreakTickLogged = true;
             GameTimeManagerAPI.Instance.OnTick -= OnWorkerBreakTick;
             workerBreakTickSubscribed = false;
+        }
+
+        private void EnsureTowerWeaponPlacementPatch()
+        {
+            bool enabled = settings.EnableMod && settings.EnableTowerWeaponsOnOccupiedTowers;
+            if (towerWeaponPlacementPatch != null)
+            {
+                towerWeaponPlacementPatch.SetEnabled(enabled);
+                return;
+            }
+            if (!nativeLibraryAvailable || towerWeaponPlacementPatchUnavailable)
+                return;
+
+            try
+            {
+                // Installed once; setting changes only switch the logical decision of the four hooks.
+                towerWeaponPlacementPatch = new TowerWeaponPlacementPatch(
+                    nativeRegion,
+                    nativeRegion.Span,
+                    LibraryBase,
+                    fixedLayoutHashValidated);
+                towerWeaponPlacementPatch.SetEnabled(enabled);
+            }
+            catch (Exception ex)
+            {
+                try
+                {
+                    towerWeaponPlacementPatch?.Dispose();
+                }
+                catch (Exception rollbackEx)
+                {
+                    ex = new AggregateException(
+                        "Tower weapon placement failed and cleanup also failed.",
+                        ex,
+                        rollbackEx);
+                }
+
+                towerWeaponPlacementPatch = null;
+                towerWeaponPlacementPatchUnavailable = true;
+                Shared.DebugLogHelper.LogErrorLimited(log, "BugfixesAndQoL/BugfixesAndQoLRuntime/EnsureTowerWeaponPlacementPatch", $"Bugfixes and QoL tower weapon placement could not be installed; " +
+                    $"Vanilla behavior remains active: {ex}");
+            }
         }
 
         private void EnsureAiWallTargetingFix()

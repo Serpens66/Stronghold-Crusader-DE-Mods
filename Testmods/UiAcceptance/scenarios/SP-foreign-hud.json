@@ -5,7 +5,7 @@
   "quitWhenDone": true,
   "steps": [
     { "id": "menu", "do": "WaitMainMenu", "timeoutMs": 90000, "stopOnFail": true, "allowErrors": true },
-    { "id": "bugfixes", "do": "ExpectPlugin", "args": ["BugfixesAndQoL_Serp", "1.0.274"], "stopOnFail": true },
+    { "id": "bugfixes", "do": "ExpectPlugin", "args": ["BugfixesAndQoL_Serp", "1.0.275"], "stopOnFail": true },
     { "id": "defaults", "do": "ModSettingsDefaults", "stopOnFail": true },
     { "id": "skirmish", "do": "Skirmish.Open", "timeoutMs": 15000, "stopOnFail": true },
     { "id": "map", "do": "Lobby.SelectMap", "args": ["4spielerkarte.map"], "timeoutMs": 15000, "stopOnFail": true },

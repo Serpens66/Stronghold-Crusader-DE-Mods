@@ -1,0 +1,287 @@
+{
+  "enabled": true,
+  "series": "SP-tower-weapons",
+  "role": "sp",
+  "quitWhenDone": true,
+  "steps": [
+    {
+      "id": "menu",
+      "do": "WaitMainMenu",
+      "timeoutMs": 180000,
+      "stopOnFail": true,
+      "allowErrors": true
+    },
+    {
+      "id": "defaults",
+      "do": "ModSettingsDefaults",
+      "args": [
+        "000shcdese",
+        "APIShared_Serp",
+        "InGameTestFramework_Serp",
+        "fixes",
+        "BugfixesAndQoL_Serp"
+      ],
+      "timeoutMs": 90000,
+      "stopOnFail": true
+    },
+    {
+      "id": "no-random",
+      "do": "RandomEvents",
+      "args": [
+        "off"
+      ],
+      "timeoutMs": 30000,
+      "stopOnFail": true
+    },
+    {
+      "id": "default-on",
+      "do": "ExpectModSetting",
+      "args": [
+        "BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings",
+        "EnableTowerWeaponsOnOccupiedTowers",
+        "true"
+      ],
+      "timeoutMs": 30000,
+      "stopOnFail": true
+    },
+    {
+      "id": "skirmish-on",
+      "do": "Skirmish.Open",
+      "timeoutMs": 30000,
+      "stopOnFail": true
+    },
+    {
+      "id": "settings-open",
+      "do": "InvokeCommand",
+      "args": [
+        "SHCDESE.BepInEx.Bootstrap.Plugin::ModSettingsHubViewModel.ToggleWindowCommand"
+      ],
+      "timeoutMs": 30000,
+      "stopOnFail": true
+    },
+    {
+      "id": "settings-tab",
+      "do": "ModSettings.SelectTab",
+      "args": [
+        "BugfixesAndQoL_Serp"
+      ],
+      "timeoutMs": 30000,
+      "stopOnFail": true
+    },
+    {
+      "id": "settings-check",
+      "do": "TowerWeapons.CheckSetting",
+      "args": [],
+      "timeoutMs": 30000,
+      "stopOnFail": true
+    },
+    {
+      "id": "settings-close",
+      "do": "InvokeCommand",
+      "args": [
+        "SHCDESE.BepInEx.Bootstrap.Plugin::ModSettingsHubViewModel.ToggleWindowCommand"
+      ],
+      "timeoutMs": 30000,
+      "stopOnFail": true
+    },
+    {
+      "id": "map-on",
+      "do": "Lobby.SelectMap",
+      "args": [
+        "4spielerkarte.map"
+      ],
+      "timeoutMs": 30000,
+      "stopOnFail": true
+    },
+    {
+      "id": "ai-on",
+      "do": "Lobby.AddCustomAi",
+      "args": [
+        "DoNothing"
+      ],
+      "timeoutMs": 30000,
+      "stopOnFail": true
+    },
+    {
+      "id": "positions-on",
+      "do": "Lobby.StartPositions",
+      "args": [
+        "0",
+        "1"
+      ],
+      "timeoutMs": 30000,
+      "stopOnFail": true
+    },
+    {
+      "id": "peace-on",
+      "do": "Lobby.PeaceTime",
+      "args": [
+        "60"
+      ],
+      "timeoutMs": 30000,
+      "stopOnFail": true
+    },
+    {
+      "id": "play-on",
+      "do": "Lobby.Play",
+      "timeoutMs": 90000,
+      "stopOnFail": true
+    },
+    {
+      "id": "briefing-on",
+      "do": "AiMilitary.ResumeBriefing",
+      "timeoutMs": 30000,
+      "stopOnFail": true
+    },
+    {
+      "id": "unpause-on",
+      "do": "Pause",
+      "args": [
+        "off"
+      ],
+      "timeoutMs": 30000,
+      "stopOnFail": true
+    },
+    {
+      "id": "speed-on",
+      "do": "Speed",
+      "args": [
+        "250"
+      ],
+      "timeoutMs": 30000,
+      "stopOnFail": true
+    },
+    {
+      "id": "ticks-on",
+      "do": "WaitTicks",
+      "args": [
+        "60"
+      ],
+      "timeoutMs": 30000,
+      "stopOnFail": true
+    },
+    {
+      "id": "place-on",
+      "do": "TowerWeapons.Place",
+      "args": [
+        "on"
+      ],
+      "timeoutMs": 120000,
+      "stopOnFail": true
+    },
+    {
+      "id": "leave-on",
+      "do": "QuitToMenu",
+      "timeoutMs": 50000,
+      "stopOnFail": true
+    },
+    {
+      "id": "setting-off",
+      "do": "SetModSetting",
+      "args": [
+        "BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings",
+        "EnableTowerWeaponsOnOccupiedTowers",
+        "false"
+      ],
+      "timeoutMs": 30000,
+      "stopOnFail": true
+    },
+    {
+      "id": "skirmish-off",
+      "do": "Skirmish.Open",
+      "timeoutMs": 30000,
+      "stopOnFail": true
+    },
+    {
+      "id": "map-off",
+      "do": "Lobby.SelectMap",
+      "args": [
+        "4spielerkarte.map"
+      ],
+      "timeoutMs": 30000,
+      "stopOnFail": true
+    },
+    {
+      "id": "ai-off",
+      "do": "Lobby.AddCustomAi",
+      "args": [
+        "DoNothing"
+      ],
+      "timeoutMs": 30000,
+      "stopOnFail": true
+    },
+    {
+      "id": "positions-off",
+      "do": "Lobby.StartPositions",
+      "args": [
+        "0",
+        "1"
+      ],
+      "timeoutMs": 30000,
+      "stopOnFail": true
+    },
+    {
+      "id": "peace-off",
+      "do": "Lobby.PeaceTime",
+      "args": [
+        "60"
+      ],
+      "timeoutMs": 30000,
+      "stopOnFail": true
+    },
+    {
+      "id": "play-off",
+      "do": "Lobby.Play",
+      "timeoutMs": 90000,
+      "stopOnFail": true
+    },
+    {
+      "id": "briefing-off",
+      "do": "AiMilitary.ResumeBriefing",
+      "timeoutMs": 30000,
+      "stopOnFail": true
+    },
+    {
+      "id": "unpause-off",
+      "do": "Pause",
+      "args": [
+        "off"
+      ],
+      "timeoutMs": 30000,
+      "stopOnFail": true
+    },
+    {
+      "id": "speed-off",
+      "do": "Speed",
+      "args": [
+        "250"
+      ],
+      "timeoutMs": 30000,
+      "stopOnFail": true
+    },
+    {
+      "id": "ticks-off",
+      "do": "WaitTicks",
+      "args": [
+        "60"
+      ],
+      "timeoutMs": 30000,
+      "stopOnFail": true
+    },
+    {
+      "id": "place-off",
+      "do": "TowerWeapons.Place",
+      "args": [
+        "off"
+      ],
+      "timeoutMs": 120000,
+      "stopOnFail": true
+    },
+    {
+      "id": "leave-off",
+      "do": "QuitToMenu",
+      "timeoutMs": 50000,
+      "stopOnFail": true
+    }
+  ]
+}

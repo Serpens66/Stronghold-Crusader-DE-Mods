@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('NativeKnowledge', 'Analysis', 'Validate', 'ValidateFast', 'UpdateForScriptExtender', 'Knowledge', 'Curated', 'Resources', 'GhidraCurrent', 'GhidraHistorical', 'GhidraExports', 'Index', 'RestoreDatabase', 'All')]
+    [ValidateSet('NativeKnowledge', 'Analysis', 'Validate', 'ValidateFast', 'UpdateForScriptExtender', 'KnowledgeIndex', 'Knowledge', 'Curated', 'Resources', 'GhidraCurrent', 'GhidraHistorical', 'GhidraExports', 'Index', 'RestoreDatabase', 'All')]
     [string]$Stage = 'Validate',
     [string]$ScriptExtenderCommit,
     [string]$PreviousScriptExtenderCommit,
@@ -194,7 +194,8 @@ function Invoke-DatabaseManifest([string]$Command) {
 }
 
 Set-Location -LiteralPath $workspace
-if ($Stage -eq 'NativeKnowledge') {
+# KnowledgeIndex publishes edited curated records (claims, hook spans, Chore records) without a Ghidra import.
+if ($Stage -in @('NativeKnowledge', 'KnowledgeIndex')) {
     Assert-Hash $native $currentHash
     $knowledgeManifestBefore = Get-SteamPackFileSha256 -Path $databaseManifest
     $knowledgePointerBefore = Get-SteamPackFileSha256 -Path $currentIndex
@@ -202,11 +203,13 @@ if ($Stage -eq 'NativeKnowledge') {
     # Maintained semantic type enrichment uses its own reproducible database.
     $database = Join-Path $semantic 'CrusaderDE-knowledge.sqlite'
     Invoke-CuratedKnowledgeValidation
-    if (-not $NativeKnowledgeRunDirectory) {
-        . (Join-Path $workspace 'Shared\Tools\Paths\WorkPaths.ps1')
-        $NativeKnowledgeRunDirectory = New-ShortWorkDirectory -Root $workspace -Kind a -Name 'native-knowledge' -Identity $currentHash
+    if ($Stage -eq 'NativeKnowledge') {
+        if (-not $NativeKnowledgeRunDirectory) {
+            . (Join-Path $workspace 'Shared\Tools\Paths\WorkPaths.ps1')
+            $NativeKnowledgeRunDirectory = New-ShortWorkDirectory -Root $workspace -Kind a -Name 'native-knowledge' -Identity $currentHash
+        }
+        & (Join-Path $toolDirectory 'Run-NativeKnowledge.ps1') -SourceDirectory $NativeKnowledgeSourceDirectory -RunDirectory $NativeKnowledgeRunDirectory
     }
-    & (Join-Path $toolDirectory 'Run-NativeKnowledge.ps1') -SourceDirectory $NativeKnowledgeSourceDirectory -RunDirectory $NativeKnowledgeRunDirectory
     if ((Get-SteamPackFileSha256 -Path $databaseManifest) -ne $knowledgeManifestBefore -or (Get-SteamPackFileSha256 -Path $currentIndex) -ne $knowledgePointerBefore) { throw 'Baseline selection changed during NativeKnowledge import; publication refused.' }
     # A type-only enrichment retains the captured Extender provenance, function exports,
     # historical comparisons and immutable machine-analysis generations.

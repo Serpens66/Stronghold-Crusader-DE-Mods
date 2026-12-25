@@ -4,8 +4,8 @@ Static audit: 2026-12-25. Canonical installed native SHA-256:
 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`.
 RVA coordinates below apply only to this binary (image base 0x180000000).
 Evidence: semantic decompiler export plus direct Capstone disassembly of the
-installed DLL. Conclusions are confirmed-static unless marked otherwise. No
-in-game run was made for this audit.
+installed DLL. Conclusions are confirmed-static unless marked otherwise. The
+section "In-game confirmation" lists what was tested in single-player.
 
 Question: which conditions let a player place a stationary Mangonel (mapper
 `0xD2`, unit type `0x29`), a stationary Ballista (mapper `0xD3`, unit type
@@ -52,10 +52,11 @@ A linear decode of `0x90CD0..0x92F00` found no direct jump into the four spans
 
 ## Chore 42 execution
 
-Dispatch table cell `0x2C7B80` (`0x2C7A30 + 42*8`) holds `0x138D0`. The name
-"PlaceSiegeTent" recorded for the historical build is misleading for this
-binary: the handler creates a unit of the transmitted type, bills cost rows 86
-and 87 for `0x29` and `0x3D`, and contains no tent path.
+Dispatch table cell `0x2C7B80` (`0x2C7A30 + 42*8`) holds `0x138D0`. The handler
+creates a unit of the transmitted type and bills cost rows 86 and 87 for `0x29`
+and `0x3D`. The structured record names it `PlaceTowerWeapon`. The upstream issue
+snapshot called it "PlaceSiegeTent"; the handler contains no tent path. The
+historical build uses the same address and the same logic.
 
 Payload: Int16 fine X, Int16 fine Y, Int16 height, byte unit type. In mode 0:
 
@@ -87,8 +88,9 @@ difference below 17.
 
 Group order case `0x10` in `0x11E960` gives each Engineer a tile from a ring of
 16 offsets (`0x31FBD0`) around the weapon. A candidate must be on the map, within
-16 height units and reachable by region. Tile occupancy is not tested. Whether
-Engineers actually get through a completely filled roof is open.
+16 height units and reachable by region. Tile occupancy is not tested. Two
+Engineers already standing on a completely filled roof reached and manned the
+Ballista in game.
 
 ## Brazier
 
@@ -113,9 +115,25 @@ and the `0x0E` branch of `0x9C730` does not use unit occupancy. Units on the
 tower are therefore not a Vanilla rejection reason for a Brazier. An observed
 rejection on an inner, undecorated roof tile would need a runtime diagnosis.
 
+## In-game confirmation
+
+Single-player, 2026-12-25, `Tests.ps1 run -Test SP-tower-weapons`, two missions
+in one game start. Each full tower had 32 units, one on every roof tile.
+
+- Vanilla: hover is invalid (`0x100005`) on every roof tile and the click creates
+  no weapon. An empty tower of the same type accepts the same weapon.
+- With the four occupancy JNEs skipped (BugfixesAndQoL,
+  `EnableTowerWeaponsOnOccupiedTowers`): hover is valid on every roof tile, the
+  click creates one weapon, slot `+0x2F1` is 1 or 2, and all 32 units stay alive
+  on the tower.
+- A second weapon, a `STRUCT_TOWER3` and an enemy tower stay refused.
+- The unit field `r_CurrentTilePosition` of the finished weapon is begin tile
+  +3/+3, on full and on empty towers alike. The Chore still carries begin tile
+  plus 2; the step that causes the difference was not traced.
+- The Brazier is accepted on an inner tile of the full tower in both missions.
+
 ## Open
 
-- In-game confirmation of weapon placement on an occupied tile, of crew arrival
-  on a completely filled tower, and of the Brazier result.
+- Engineers that walk up from the ground onto a completely filled tower.
 - Multiplayer: the handler has no occupancy dependency, so no divergence is
   expected from the accepted Chore itself; this was not tested on two machines.

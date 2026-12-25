@@ -56,6 +56,9 @@ To capture the actual current C# catalog and source documentation again, append:
 
     -NativeKnowledgeSourceDirectory APIShared/src/NativeKnowledge
 
+After editing only curated records (claims, hook spans, Chore records), use the stage
+`KnowledgeIndex`. It rebuilds SQLite and the manifest without a Ghidra import.
+
 The offline exporter compiles the actual catalog sources without loading the game
 or APIShared runtime. `native-field-ghidra.json` is its deterministic Ghidra view
 plan, not an independently audited native layout. Both files are manifest inputs.

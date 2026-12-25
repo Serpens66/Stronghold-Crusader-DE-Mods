@@ -1,10 +1,10 @@
 {
   "manifestSchemaVersion": 3,
   "database": {
-    "path": "sem/FBCB9319/analysis/gA47C2D5DE1CB/index-563b6e4d30d2.sqlite",
+    "path": "sem/FBCB9319/CrusaderDE-knowledge.sqlite",
     "schemaVersion": 6,
-    "referenceSize": 1981612032,
-    "referenceSha256": "57909EA09BDF314C68BA71E4C9A9CB682DE099062B89892F6686DD330C3B0E50",
+    "referenceSize": 1912471552,
+    "referenceSha256": "D174E747F3EDFC226C14FA2B92A9BD29CCA8BB27082064AF57D26649CA80AC8A",
     "referenceSqliteVersion": "3.45.3"
   },
   "identities": {
@@ -135,8 +135,8 @@
     },
     {
       "path": "sem/FBCB9319/knowledge/chore-opcodes.jsonl",
-      "sha256": "E647AAF9F4CB520340344683619F9EC4A1886DE6B02418CD9D56BB1358681BFD",
-      "bytes": 28505
+      "sha256": "FE80F675B1F2B2EC2628340C5D990D3F3BCF3E74A1B3E3A09D91275FB0E9CAA0",
+      "bytes": 28852
     },
     {
       "path": "sem/FBCB9319/knowledge/chore-contracts.jsonl",
@@ -499,6 +499,21 @@
       "bytes": 1349267
     },
     {
+      "path": "sem/FBCB9319/analysis/gA47C2D5DE1CB/memory-000.jsonl",
+      "sha256": "0626E345AE66325054B3718DA246B18E0E01F47B84E464BC86CD7B7E1E157B4A",
+      "bytes": 33553747
+    },
+    {
+      "path": "sem/FBCB9319/analysis/gA47C2D5DE1CB/memory-001.jsonl",
+      "sha256": "EADFB353E2EBA801333829CD46307ECFC2174A92BEBFAD6054266FEEE692DD37",
+      "bytes": 33554234
+    },
+    {
+      "path": "sem/FBCB9319/analysis/gA47C2D5DE1CB/memory-002.jsonl",
+      "sha256": "30987D7770878DF42261C388974905EE0DF6BCBB651120E8F91226E3B80684EC",
+      "bytes": 21708321
+    },
+    {
       "path": "sem/FBCB9319/analysis/gA47C2D5DE1CB/historical-facts-000.jsonl",
       "sha256": "A0094687A2DE5D1AA16B1454751663819B72ECD361F66BD0F1DE19D160952AD3",
       "bytes": 33549553
@@ -714,19 +729,24 @@
       "bytes": 26809349
     },
     {
-      "path": "sem/FBCB9319/analysis/gA47C2D5DE1CB/memory-000.jsonl",
-      "sha256": "0626E345AE66325054B3718DA246B18E0E01F47B84E464BC86CD7B7E1E157B4A",
-      "bytes": 33553747
+      "path": "sem/FBCB9319/analysis/gA47C2D5DE1CB/historical-types.json",
+      "sha256": "A77D4BB226B94675C1C60E8E180FD1320D039E640854E40250183FF82176784F",
+      "bytes": 264392
     },
     {
-      "path": "sem/FBCB9319/analysis/gA47C2D5DE1CB/memory-001.jsonl",
-      "sha256": "EADFB353E2EBA801333829CD46307ECFC2174A92BEBFAD6054266FEEE692DD37",
-      "bytes": 33554234
+      "path": "sem/FBCB9319/analysis/gA47C2D5DE1CB/decompiler-diagnostics.json",
+      "sha256": "B8F9317FD9D9FE596BFBE03516DA946B344963C3FBCAFC01764353E13A310CE6",
+      "bytes": 1273
     },
     {
-      "path": "sem/FBCB9319/analysis/gA47C2D5DE1CB/memory-002.jsonl",
-      "sha256": "30987D7770878DF42261C388974905EE0DF6BCBB651120E8F91226E3B80684EC",
-      "bytes": 21708321
+      "path": "sem/FBCB9319/analysis/gA47C2D5DE1CB/historical/decompiler-diagnostics.json",
+      "sha256": "337CC7FC2CF2ABD1E3AE42C14EC33964F74772E21CB2EAC10B07B10015985A35",
+      "bytes": 1149
+    },
+    {
+      "path": "sem/FBCB9319/analysis/gA47C2D5DE1CB/advanced.json",
+      "sha256": "11C06E518B96528153FE724368AEB982F75D66B61265A7534AE1AB9E7BF282D9",
+      "bytes": 18067643
     },
     {
       "path": "sem/FBCB9319/analysis/gA47C2D5DE1CB/profile.json",
@@ -752,26 +772,6 @@
       "path": "sem/FBCB9319/analysis/gA47C2D5DE1CB/backends.json",
       "sha256": "99B5B26656F45EF9578C46162BEAFE6C14A734F43AE201740260273DBFBA1597",
       "bytes": 1200
-    },
-    {
-      "path": "sem/FBCB9319/analysis/gA47C2D5DE1CB/advanced.json",
-      "sha256": "11C06E518B96528153FE724368AEB982F75D66B61265A7534AE1AB9E7BF282D9",
-      "bytes": 18067643
-    },
-    {
-      "path": "sem/FBCB9319/analysis/gA47C2D5DE1CB/historical-types.json",
-      "sha256": "A77D4BB226B94675C1C60E8E180FD1320D039E640854E40250183FF82176784F",
-      "bytes": 264392
-    },
-    {
-      "path": "sem/FBCB9319/analysis/gA47C2D5DE1CB/decompiler-diagnostics.json",
-      "sha256": "B8F9317FD9D9FE596BFBE03516DA946B344963C3FBCAFC01764353E13A310CE6",
-      "bytes": 1273
-    },
-    {
-      "path": "sem/FBCB9319/analysis/gA47C2D5DE1CB/historical/decompiler-diagnostics.json",
-      "sha256": "337CC7FC2CF2ABD1E3AE42C14EC33964F74772E21CB2EAC10B07B10015985A35",
-      "bytes": 1149
     },
     {
       "path": "sem/FBCB9319/analysis/gA47C2D5DE1CB/backend/inline.cs",

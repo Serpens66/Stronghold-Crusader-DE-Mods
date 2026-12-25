@@ -1477,6 +1477,13 @@ Reference SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF283
 
 Only mode 5 is reset. The native stores match the accepted ground branch: `0x67E8414` and `0x67E8410` are 32-bit saved and current modes and become 1. Cursor image `0x60AD548` becomes 0 and resource `0x60AD54C` becomes `0x6B`. Selection, Chore arguments and unit records remain Vanilla. No pattern fallback is used because four control-flow contracts and their shared cursor layout must be verified together. Re-audit incoming targets, displaced instructions, RIP-relative operands, conditional branches, both command buttons and actual backend relocation on a new native hash. Run `tests/AttackHereMode.Tests` with the canonical DLL path. Unknown hash or reference/live mismatch disables only this fix.
 
+## Tower weapons on occupied towers
+
+Reference SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`.
+`TowerWeaponPlacementPatch` owns four exclusive spans in the local input function `0x90CD0`: mangonel hover `0x90DF0` (16 bytes), mangonel click `0x90E8D` (15 bytes), ballista hover `0x90FFB` (16 bytes) and ballista click `0x91098` (15 bytes). Each span starts with the unit occupancy compare of the tile under the cursor and its JNE. When enabled, only the JNE is skipped. The following Vanilla compare overwrites the flags. Chore 42 (handler `0x138D0`), which places the weapon for all players, has no occupancy check. The brazier has none either and needs no hook.
+
+There is no pattern fallback. A different hash or foreign live bytes leave the feature inactive and log an error. For a new DLL, re-audit both weapon branches, the displaced instructions and incoming jumps, and confirm that the Chore still receives the building begin tile plus 2 on both axes instead of the tile under the cursor. See `TOWER_DEVICE_PLACEMENT.md` in the native baseline. In-game check: `Tests.ps1 run -Test SP-tower-weapons`.
+
 ## Ruin terrain side
 
 Native SHA-256 `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`.
