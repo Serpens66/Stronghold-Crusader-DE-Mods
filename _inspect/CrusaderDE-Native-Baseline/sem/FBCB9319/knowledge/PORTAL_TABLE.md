@@ -489,7 +489,9 @@ offline read of a user map (no game start).
   snapshot (record `+0x1E4` = unit raw `+0x6EE` at allocation) and the record id into the ladderman, raw `+0x8EA`
   (typed `GameUnit +0x28E`). [confirmed, pseudocode export]
 - `0x195110` (ladder removal) clears raw `+0x8EA`, removes the foot marker, refreshes the pathfinding pot and clears
-  `+0xA51`. `0xDE090` frees a record by zeroing its whole 0x204-byte entry; `0xF4540` skips entries with state 0 and
+  `+0xA51`. The marker alone does not prove a standing ladder: after a test deleted a ladderman in state 3 through the
+  unit API, the marker was still set minutes later, while a new ladder stood beside it. [observed, ingame/187 memory
+  read, 2026-12-25] `0xDE090` frees a record by zeroing its whole 0x204-byte entry; `0xF4540` skips entries with state 0 and
   lowers `[0]` in its next pass. [confirmed, pseudocode export]
 - The only reader of raw `+0x8EA` besides these writers is the spearman ladder search `0x18E760`, which passes it to
   `0xE2C60`. [confirmed in the pseudocode export; disassembly-only accesses not enumerated]
@@ -618,7 +620,9 @@ Order `AttachLadderToWall` (24), `0x11E960` case `0x18` [confirmed]:
 - The flood is not stopped by walls. For a wall close behind another one it also lists places at the front wall.
 - `0x123090(tribe manager, tribe, 0)` then replaces the third value by the walking distance from the group, sorts the
   places with a wall by it and removes every place that its ground search did not reach. The laddermen therefore take
-  the places nearest to them, not those nearest to the ordered tile.
+  the places nearest to them, not those nearest to the ordered tile. For orders of human players Pathfinding sorts the
+  remaining places by the distance to the ordered tile right after `0x123090`; case `0x18` reads only the list order
+  and the place/wall pair afterwards. The Fixes mod's SmarterSiegeLaddermen changes sieges of the AI only.
 - The list is dealt out in member order. Each ladderman gets the place at unit `+0x934`/`+0x936` and state `0x67` with
   a wall or `0x65` without, then his own route through `0x196280`. The wall tile follows at `+0xA00` and
   `+0xA40`/`+0xA42`. These offsets count from the unit manager, like all unit offsets of the pseudocode.

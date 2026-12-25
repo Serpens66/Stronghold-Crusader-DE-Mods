@@ -104,6 +104,17 @@ namespace EngineHarness
                 wallGate.Any(i => i.Mnemonic == Mnemonic.Mov && i.Op0Register == Register.R8D && i.Op1Register == Register.R14D) &&
                 wallGate.Any(i => i.Mnemonic == Mnemonic.Pushfq) && wallGate.Any(i => i.Mnemonic == Mnemonic.Popfq),
                 "wall priority passes overTopHalf, Ctrl and the representative and keeps both native continuations");
+            // A selection with laddermen (0x8E734): the accepted move takes the same continuation, otherwise Vanilla's
+            // placing resumes at 0x8E742 with both RIP-relative loads unchanged.
+            Instruction[] laddermen = DecodeCommands(0x8E734, "486305FD369803488D3D6E06FD03",
+                (asm, original) => EmitLaddermanWallChoice(asm, original, callback, library + 0x2D4D78, wallMove));
+            Check(laddermen.Any(i => i.IsJmpShortOrNear && i.NearBranchTarget == wallMove) &&
+                laddermen.Any(i => i.Mnemonic == Mnemonic.Mov && i.Op0Register == Register.RAX && i.Op1Kind == OpKind.Immediate64 && i.Immediate64 == library + 0x2D4D78) &&
+                laddermen.Any(i => i.Mnemonic == Mnemonic.Movzx && i.Op0Register == Register.EDX && i.MemoryBase == Register.RSP && i.MemoryDisplacement64 == 0xE8 + 0xD0) &&
+                laddermen.Any(i => i.Mnemonic == Mnemonic.Mov && i.Op0Register == Register.R8D && i.Op1Register == Register.R14D) &&
+                laddermen.Any(i => i.Mnemonic == Mnemonic.Movsxd && i.Op0Register == Register.RAX && i.IsIPRelativeMemoryOperand && i.IPRelativeMemoryAddress == library + 0x3A11E38) &&
+                laddermen.Any(i => i.Mnemonic == Mnemonic.Lea && i.Op0Register == Register.RDI && i.IsIPRelativeMemoryOperand && i.IPRelativeMemoryAddress == library + 0x405EDB0),
+                "the ladderman choice reads overTopHalf and Ctrl itself and keeps the placing of a ladder");
             // Vanilla's wall gate for a single-unit selection (0x8E82E..0x8E8CD): ladder-capable types (0x32BDB0)
             // unless Ctrl off the upper half; other types only outside the mask with Ctrl up over the upper half.
             for (int type = 0; type < 0x60; type++)

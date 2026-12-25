@@ -266,6 +266,14 @@
       "stopOnFail": true
     },
     {
+      "id": "ladderman-click-no-way",
+      "do": "LadderInfantry.LaddermanClick",
+      "args": [
+        "no-way"
+      ],
+      "timeoutMs": 60000
+    },
+    {
       "id": "own-ladder",
       "do": "PathfindingRegression.AttachLadder",
       "timeoutMs": 23000,

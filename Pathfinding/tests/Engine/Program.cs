@@ -131,7 +131,7 @@ var methods = new HashSet<string>(new[] {
     "IsForbiddenMoveDestination", "IsForbiddenGroundCursorDestination", "IsManualBuildingMelee",
     "IsAllowedBuildingAttackApproach", "CaptureManualBuildingAttackApproaches", "TryProbeBuildingApproachCursorRoute",
     "TryAllowDigWorkRegionPair", "TryAllowDigWorkRegionSearch",
-    "EmitSelectionCallAdapter", "EmitFortificationChoice", "EmitWallMoveChoice", "PassesWallTypeGateAlone", "EmitSaveCommandChoiceRegisters", "EmitRestoreCommandChoiceRegisters",
+    "EmitSelectionCallAdapter", "EmitFortificationChoice", "EmitWallMoveChoice", "EmitLaddermanWallChoice", "PassesWallTypeGateAlone", "EmitSaveCommandChoiceRegisters", "EmitRestoreCommandChoiceRegisters",
     "EmitManualUnitAttackFilter", "EmitManualUnitAttackChoice", "EmitManualUnitAttackMode", "EmitManualUnitAttackNextMember", "EmitCallBoundManualUnitAttackMember",
     "EmitManualWallAttackCandidates", "EmitManualWallAttackChoice", "EmitWetWallAttackNextMember", "KeepExactWallAttackCandidates",
     "EmitLeaveCommandChoiceFrame", "EmitManualBuildingAttackChoice", "EmitManualBuildingAttackMode", "EmitManualBuildingAttackNextMember",

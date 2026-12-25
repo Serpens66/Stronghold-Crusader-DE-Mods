@@ -280,6 +280,11 @@
       "timeoutMs": 150000
     },
     {
+      "id": "ladderman-click",
+      "do": "LadderInfantry.LaddermanClick",
+      "timeoutMs": 180000
+    },
+    {
       "id": "save-speed",
       "do": "Speed",
       "args": [

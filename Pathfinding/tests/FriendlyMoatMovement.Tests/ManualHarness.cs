@@ -2,6 +2,7 @@ using Pathfinding;
 using System;
 using Pathfinding.UnitCommands;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.InteropServices;
 namespace CommandFixture
 {
@@ -496,6 +497,14 @@ namespace CommandFixture
                 "ladder places stay at the ordered wall in flood order, waiting places behind the ladders last");
             Check(SelectLadderPlaces(new List<(int Place, int Wall)> { (110, 220), (211, 220), (213, 0) }, scope, region).Count == 0,
                 "without a place at the ordered wall the game's own list stays");
+
+            // One row of tiles: the order goes to wall 350. The game lists by the walk of a group far to the left.
+            var order = new LadderPlacementScope { WallTile = 350, WallRegion = 3 };
+            Func<int, (int X, int Y)> position = tile => (tile % 100, tile / 100);
+            var walk = new List<(int Place, int Wall)> { (240, 340), (252, 452), (247, 347), (251, 351), (250, 350), (249, 349), (235, 0), (248, 0) };
+            var nearest = NearestLadderPlaces(walk, order, region, position, tile => tile == 250);
+            Check(nearest.SequenceEqual(new[] { (251, 351), (249, 349), (247, 347), (240, 340), (252, 452), (250, 350), (248, 0), (235, 0) }),
+                "ladders go to the ordered wall tile: nearest first, the walk at equal distance, other walls and taken places last");
         }
         private void WetWallAttackDispatchCompletionTests()
         {

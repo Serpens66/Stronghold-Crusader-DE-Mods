@@ -98,6 +98,7 @@ namespace Pathfinding.UnitCommands
                     tribeManager, tribeId, builderVariant);
                 TrySeedManualBuildingAttackApproach(tribeId);
                 ObserveQueueBuildingCandidateGate(tribeId);
+                if (builderVariant == 0) OrderLadderPlaces(tribeId);
                 bridgeCompleted = true;
             }
             finally

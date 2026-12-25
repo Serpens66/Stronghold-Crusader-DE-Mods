@@ -820,6 +820,11 @@ baseline `BC8B6A39`. Supersedes "priority order not audited" in the 2026-12-11 s
   `0x51` give no wall attack in mode 1 (`EDI = -1`); `0x3D`, `0x4D`, `0x4F` refuse; other types reach
   `0xB72C0` at `0x8EA0A`. The success at `0x8EAC8..0x8EAF3` publishes `(0x6B, 0x20, 9, 6)`; a failed
   distance test goes to the ground decision via `0x8EF78`. [confirmed, disassembly + PE read]
+- The ladderman branch of that hover (`0x8E72B` call `0x18DBB0`, `0x8E730` test, `JZ 0x8E77E`) starts at `0x8E734`
+  (`MOVSXD RAX,[0x3A11E38]`; `LEA RDI,[0x405EDB0]`; 14 bytes, no incoming edge into the span) and compares the wall
+  owner. It reads neither `overTopHalf` (`0x2D4D78`) nor Ctrl (`[RSP+0xE8]`): over a foreign wall any selected
+  ladderman always gets the placing cursor. Pathfinding hooks this span so that laddermen with a ladder permission
+  choose by the upper half. [confirmed, disassembly, 2026-12-25]
 - Consequence: with a mixed selection that is not all ladder-capable, a Trebuchet, Catapult,
   Knight, siege tower or ram representative suppresses the only native move query, and a Trebuchet
   within `0x1C39` publishes the wall attack. A Mangonel representative is not in the mask and keeps

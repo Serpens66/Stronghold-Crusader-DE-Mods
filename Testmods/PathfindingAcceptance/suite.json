@@ -42,6 +42,7 @@
     "GateCapture.ExpectReload",
     "LadderInfantry.Climb",
     "LadderInfantry.Fall",
+    "LadderInfantry.LaddermanClick",
     "LadderInfantry.Refused",
     "LadderInfantry.RegisterVariants",
     "LadderInfantry.ReloadClimb",

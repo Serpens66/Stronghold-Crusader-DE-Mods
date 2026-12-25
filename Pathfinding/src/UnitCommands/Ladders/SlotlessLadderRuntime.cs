@@ -605,10 +605,21 @@ namespace Pathfinding.UnitCommands
         // A ladder order sets no move marker. 0x11E960 case 0x18 keeps the ladder's place at +0x934/+0x936 and state 0x67,
         // both before it calls 0x196280.
         private static bool IsPlacingLadderAt(GameUnit* actor, int x, int y) =>
-            actor->r_AIState == WalkingToLadderPlace && (&actor->r_AIState)[LadderPlaceFromState] == x &&
-            (&actor->r_AIState)[LadderPlaceFromState + 1] == y;
+            TryGetLadderPlace(actor, out int placeX, out int placeY) && placeX == x && placeY == y;
+        internal static bool TryGetLadderPlace(GameUnit* actor, out int x, out int y)
+        {
+            x = (&actor->r_AIState)[LadderPlaceFromState];
+            y = (&actor->r_AIState)[LadderPlaceFromState + 1];
+            return actor->r_AIState == WalkingToLadderPlace;
+        }
+        internal static bool TryGetStandingLadder(GameUnit* ladderman, out int x, out int y)
+        {
+            x = ladderman->r_CurrentTilePositionX;
+            y = ladderman->r_CurrentTilePositionY;
+            return ladderman->r_AIState == StandingWithLadder;
+        }
         // The record offsets count from the unit manager, so the place is addressed from the state at +0x918.
-        private const int WalkingToLadderPlace = 0x67, LadderPlaceFromState = (0x934 - 0x918) / sizeof(ushort);
+        private const int StandingWithLadder = 3, WalkingToLadderPlace = 0x67, LadderPlaceFromState = (0x934 - 0x918) / sizeof(ushort);
         private static bool HasMatchingFinalMoveMarker(GameUnit* actor, SlotlessLadderApproach approach) =>
             approach.HasFinalMoveMarker && HasFinalMoveMarker(actor, approach);
         private static bool StillFollowsApproach(GameUnit* actor, SlotlessLadderApproach approach) =>

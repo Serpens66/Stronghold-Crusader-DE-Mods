@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.InteropServices;
 using APIShared.Pathfinding;
 using SHCDESE.API;
@@ -9,8 +10,9 @@ using SHCDESE.Interop.Enums;
 
 namespace Pathfinding.UnitCommands
 {
-    // Placing a ladder at a wall that the laddermen reach only over other ladders (a second wall behind the first).
-    // Laddermen climb only when a mod permits it (LadderClimbers); without the permission nothing here acts.
+    // 1. A player's laddermen take the places nearest to the wall tile they were sent to (OrderLadderPlaces).
+    // 2. Placing a ladder at a wall that the laddermen reach only over other ladders (a second wall behind the first).
+    // Laddermen climb only when a mod permits it (LadderClimbers); without the permission the second part never acts.
     //
     // Vanilla (FBCB9319): the order AttachLadderToWall (0x11E960 case 0x18) calls 0xDC900(path manager, wall tile,
     // laddermen, leader PCL, player). It floods from the wall, admits a tile when its PCL is the leader's or
@@ -25,7 +27,9 @@ namespace Pathfinding.UnitCommands
     // Vanilla's list is read by running 0xDC900 once more before the order; it writes only search scratch, which the
     // order's own call builds anew. The routes are decided before the order too, so no search runs inside the flood.
     // Case 0x18 then calls 0x123090, which sorts the list by the walk from the group and drops every place without a
-    // ground route. RunLadderPlaceConsumer keeps the places behind the ladders instead, nearest to the wall first.
+    // ground route. So Vanilla's laddermen take the places nearest to themselves, up to ten tiles beside the order;
+    // OrderLadderPlaces sorts what 0x123090 leaves by the distance to the ordered tile. The list is dealt out in order.
+    // RunLadderPlaceConsumer keeps the places behind the ladders instead, sorted alike.
     // Simulation state only.
     internal sealed unsafe partial class UnitCommandPathRuntime
     {
@@ -41,6 +45,7 @@ namespace Pathfinding.UnitCommands
         private sealed class LadderPlacementScope
         {
             internal int TribeId, WallTile, WallRegion, Laddermen, Player, Source;
+            // The regions behind own ladders; empty while the game finds a place on foot.
             internal readonly HashSet<int> Reachable = new HashSet<int>();
         }
 
@@ -67,8 +72,12 @@ namespace Pathfinding.UnitCommands
         {
             ladderPlacement = null;
             if (args.AICommand != TribeAICommand.AttachLadderToWall || args.SkipOriginalFunction ||
-                searchLadderPlaces == null || !settings.EnableMod || !IsValidTileId(args.TargetValue1) ||
-                SlotlessLadderCandidate.Runtime?.HasActiveLadders != true ||
+                !settings.EnableMod || !IsValidTileId(args.TargetValue1)) return;
+            var scope = ladderPlacement = new LadderPlacementScope
+            {
+                TribeId = args.TribeId, WallTile = args.TargetValue1, WallRegion = unchecked((short)pathRegionGrid[args.TargetValue1])
+            };
+            if (searchLadderPlaces == null || SlotlessLadderCandidate.Runtime?.HasActiveLadders != true ||
                 !TryCaptureOrderedActiveGroupUnits(nativeTribeManager, args.TribeId, out int[] units) || units.Length == 0 ||
                 !GameTribeManagerAPI.Instance.TryGetTribeById(args.TribeId, out GameTribe* tribe) || tribe == null ||
                 !APIShared.UnitAccess.TryGetById(tribe->r_LeaderUnitId, out GameUnit* leader, out _) ||
@@ -93,18 +102,14 @@ namespace Pathfinding.UnitCommands
             }
             if (climber == 0) return;
             searchLadderPlaces(nativePathManager, args.TargetValue1, laddermen, source, player);
-            int wallRegion = unchecked((short)pathRegionGrid[args.TargetValue1]);
-            if (wallRegion <= 0) return;
+            if (scope.WallRegion <= 0) return;
             foreach (var (_, wall) in ReadLadderPlaces())
-                if (wall != 0 && pathRegionGrid[wall] == wallRegion) return;
+                if (wall != 0 && pathRegionGrid[wall] == scope.WallRegion) return;
 
-            var scope = new LadderPlacementScope
-            {
-                TribeId = args.TribeId, WallTile = args.TargetValue1, WallRegion = wallRegion, Laddermen = laddermen,
-                Player = player, Source = source
-            };
+            scope.Laddermen = laddermen;
+            scope.Player = player;
+            scope.Source = source;
             CollectLadderPlaceRegions(scope, climber, args.TargetValue1);
-            if (scope.Reachable.Count != 0) ladderPlacement = scope;
             Shared.DevDiag.Log(() => $"LADDER_PLACEMENT tribe={args.TribeId} wall={args.TargetValue1} laddermen={laddermen} " +
                 $"player={player} source={source} overLadders=[{string.Join(",", scope.Reachable)}]");
         }
@@ -146,15 +151,22 @@ namespace Pathfinding.UnitCommands
         private bool RunLadderPlaceConsumer(int tribeId)
         {
             LadderPlacementScope scope = ladderPlacement;
-            if (disposed || scope == null || scope.TribeId != tribeId) return false;
+            if (disposed || scope == null || scope.TribeId != tribeId || scope.Reachable.Count == 0) return false;
             var places = SelectLadderPlaces(ReadLadderPlaces(), scope, tile => unchecked((short)pathRegionGrid[tile]));
             if (places.Count == 0)
             {
                 // The wider flood may have displaced Vanilla's own places from the limited list.
-                ladderPlacement = null;
+                scope.Reachable.Clear();
                 searchLadderPlaces(nativePathManager, scope.WallTile, scope.Laddermen, scope.Source, scope.Player);
                 return false;
             }
+            WriteLadderPlaces(places);
+            OrderLadderPlaces(tribeId);
+            return true;
+        }
+
+        private void WriteLadderPlaces(List<(int Place, int Wall)> places)
+        {
             int* entry = (int*)((byte*)nativePathManager + LadderPlaceResultOffset);
             for (int i = 0; i < places.Count; i++, entry += 3)
             {
@@ -163,7 +175,46 @@ namespace Pathfinding.UnitCommands
                 entry[2] = i + 1;
             }
             entry[0] = entry[1] = 0;
-            return true;
+        }
+
+        // Improved manual commands, players only: an AI chooses its walls and places itself.
+        private void OrderLadderPlaces(int tribeId)
+        {
+            LadderPlacementScope scope = ladderPlacement;
+            if (scope == null || scope.TribeId != tribeId || !ManualCommandsEnabled ||
+                !GameTribeManagerAPI.Instance.TryGetTribeById(tribeId, out GameTribe* tribe) || tribe == null ||
+                !ManualCommandOwner.Is(tribe->r_PlayerIdOwner)) return;
+            var places = ReadLadderPlaces();
+            if (places.Count < 2) return;
+            // Standing ladders and own laddermen of other orders keep their places; the game itself would put two ladders on
+            // one tile. The foot marker 0x800000 does not tell: it stays behind when a ladderman is deleted without dying.
+            var tiles = GameTileManagerAPI.Instance;
+            var taken = new HashSet<int>();
+            foreach (int id in APIShared.UnitAccess.GetAllReallyAliveUnits())
+                if (APIShared.UnitAccess.TryGetById(id, out GameUnit* unit, out _) && unit->r_UnitChimp == eChimps.CHIMP_TYPE_LADDERMAN &&
+                    (SlotlessLadderRuntime.TryGetStandingLadder(unit, out int x, out int y) ||
+                     (unit->r_TribeId != tribeId && unit->r_ControllableForPlayerId == tribe->r_PlayerIdOwner &&
+                      SlotlessLadderRuntime.TryGetLadderPlace(unit, out x, out y))) && x < MapWidth && y < MapWidth)
+                    taken.Add(tiles.GetTileId(x, y));
+            WriteLadderPlaces(NearestLadderPlaces(places, scope, tile => unchecked((short)pathRegionGrid[tile]),
+                tile => { var at = tiles.GetTileVectorFromId(tile); return (at.X, at.Y); },
+                taken.Contains));
+        }
+
+        // Places at a wall first, like the game's list, then those where surplus laddermen wait. Taken places go last,
+        // then the ordered wall precedes others; at equal distance the given order (the walk) stays.
+        private static List<(int Place, int Wall)> NearestLadderPlaces(List<(int Place, int Wall)> places, LadderPlacementScope scope,
+            Func<int, int> region, Func<int, (int X, int Y)> position, Func<int, bool> taken)
+        {
+            var ordered = position(scope.WallTile);
+            int Distance(int tile)
+            {
+                var at = position(tile);
+                return (at.X - ordered.X) * (at.X - ordered.X) + (at.Y - ordered.Y) * (at.Y - ordered.Y);
+            }
+            return places.OrderBy(entry => entry.Wall == 0).ThenBy(entry => taken(entry.Place))
+                .ThenBy(entry => entry.Wall != 0 && scope.WallRegion > 0 && region(entry.Wall) != scope.WallRegion)
+                .ThenBy(entry => entry.Wall == 0 ? 0 : Distance(entry.Wall)).ThenBy(entry => Distance(entry.Place)).ToList();
         }
 
         // The places at the ordered wall, then those without a wall where Vanilla lets surplus laddermen wait. The flood

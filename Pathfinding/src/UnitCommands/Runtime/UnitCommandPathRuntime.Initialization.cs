@@ -635,6 +635,7 @@ namespace Pathfinding.UnitCommands
                 ApiShared.ForMod(PathfindingPlugin.PluginGuid).WhenReady(_ => RegisterClimbingMoveSave());
                 TryInstallFortificationMovePriority(memory, libraryBase);
                 TryInstallWallMovePriority(memory, libraryBase);
+                TryInstallLaddermanWallMove(memory, libraryBase);
                 TryInstallManualBuildingAttackDispatch(memory, libraryBase);
                 // G14: the cursor gate only acts while the building dispatch above is ready.
                 TryInstallHudBuildingAttackCursor(memory, libraryBase);

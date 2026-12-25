@@ -30,6 +30,7 @@ namespace InGameTestFramework
             Runner.Register("LadderInfantry.Climb", LadderInfantryClimb);
             Runner.Register("LadderInfantry.Refused", LadderInfantryRefused);
             Runner.Register("LadderInfantry.Fall", LadderInfantryFall);
+            Runner.Register("LadderInfantry.LaddermanClick", LadderInfantryLaddermanClick);
             Runner.Register("LadderInfantry.SecondWall", LadderInfantrySecondWall);
             Runner.Register("LadderInfantry.SaveClimb", LadderInfantrySaveClimb);
             Runner.Register("LadderInfantry.ReloadClimb", LadderInfantryReloadClimb);
@@ -246,6 +247,82 @@ namespace InGameTestFramework
             Runner.Require(problems.Count == 0, string.Join("; ", problems));
         }
 
+        // Real clicks of a selection with laddermen on the hostile wall.
+        // args: no-way - no ladder stands yet: the upper half offers the placing too. Not before SecondWall: after a hover
+        // over the wall the game refuses the second wall, with any unit selected.
+        // Without args one ladder stands: the upper half sends the group up, the lower half places a ladder at the clicked
+        // tile. That tile lies on the north wall while the group stands west of the ring, where places are nearer to it.
+        private static IEnumerable<Wait> LadderInfantryLaddermanClick(Step step)
+        {
+            bool noWay = step.Arg(0, "") == "no-way";
+            var crest = ResolveGroupTarget("crest");
+            (int X, int Y) far = (wallCenter.X, north);
+            bool Over((int X, int Y) tile) => CursorMatchesTile(tile) && GamePlayerManagerAPI.Instance.GetHoveredBuildingId() == 0 &&
+                GamePlayerManagerAPI.Instance.GetHoveredUnitId() == 0;
+            bool Places((int File, int Image, int Command, int Detail) shown) => shown.Image == 0x20 && shown.Command == 9;
+            List<(int X, int Y)> pool;
+            int yard, outside;
+            lock (WorldActions.Engine())
+            {
+                pool = GroupStartPool("dry");
+                yard = RegressionRegion(crest.Tile);
+                outside = RegressionRegion((west - 2, wallCenter.Y));
+                Runner.Require(IsStressWall(GameTileManagerAPI.Instance, far.X, far.Y), $"{far} is not on the hostile wall");
+            }
+            var first = ReqSpawn(owner, pool[0], eChimps.CHIMP_TYPE_LADDERMAN);
+            var second = ReqSpawn(owner, pool[1], eChimps.CHIMP_TYPE_LADDERMAN);
+            var soldier = ReqSpawn(owner, pool[2], eChimps.CHIMP_TYPE_SWORDSMAN);
+            var laddermen = new[] { first, second };
+            var actors = new[] { first, second, soldier };
+            (int File, int Image, int Command, int Detail) cursor = default;
+            try
+            {
+                yield return new Until("the click group is active", () => actors.All(actor => IsRegressionActorAlive(actor.Id, actor.Global)));
+                foreach (Wait wait in SelectRegressionActors(actors.Select(actor => actor.Id).ToArray())) yield return wait;
+                foreach (Wait wait in RegressionClick(crest.Tile, () => Over(crest.Tile), shown => cursor = shown,
+                    hoverOnly: noWay ? _ => true : (Func<(int File, int Image, int Command, int Detail), bool>)null, overTopHalf: true)) yield return wait;
+                AcceptLog.Info($"LADDERMAN_CLICK upper no-way={noWay} cursor={cursor}");
+                if (noWay)
+                {
+                    Runner.Require(Places(cursor), $"Without a way up the cursor {cursor} must offer the placing of a ladder.");
+                    yield break;
+                }
+                Runner.Require(!Places(cursor) && cursor.Command != 0x11, $"The cursor {cursor} over the upper half is no move.");
+                foreach (Wait wait in ReqWaitTicks("the group stands on the wall", 3000, () => actors.All(actor => crest.Arrived(actor.Id)))) yield return wait;
+                lock (WorldActions.Engine())
+                    Runner.Require(actors.All(actor => crest.Arrived(actor.Id)), "The group did not walk up: " +
+                        string.Join("; ", actors.Select(actor => DescribeRegressionActor(actor.Id))));
+
+                // Back to the ground, then the lower half of the far wall.
+                for (int i = 0; i < laddermen.Length; i++) LadderMove(new[] { laddermen[i].Id }, pool[i]);
+                bool Back() => Enumerable.Range(0, laddermen.Length).All(i => PathfindingShiftOrders.Tile(laddermen[i].Id) == pool[i] && !IsOnWall(laddermen[i].Id));
+                foreach (Wait wait in ReqWaitTicks("the laddermen are back on the ground", 3000, Back)) yield return wait;
+                lock (WorldActions.Engine()) Runner.Require(Back(), "The laddermen did not come down.");
+                foreach (Wait wait in SelectRegressionActors(laddermen.Select(actor => actor.Id).ToArray())) yield return wait;
+                foreach (Wait wait in RegressionClick(far, () => Over(far), shown => cursor = shown, overTopHalf: false)) yield return wait;
+                AcceptLog.Info($"LADDERMAN_CLICK lower wall={far} cursor={cursor}");
+                Runner.Require(Places(cursor), $"The cursor {cursor} over the lower half must place a ladder.");
+                bool Standing((int Id, uint Global) actor, out SlotlessLadderState.Ladder ladder) =>
+                    SlotlessLadderState.TryGet(actor.Id, actor.Global, out ladder, out bool accepting) && accepting && ladder.Connects(outside, yard);
+                foreach (Wait wait in ReqWaitTicks("both ladders stand", 4000, () => laddermen.All(actor => Standing(actor, out _)))) yield return wait;
+                lock (WorldActions.Engine())
+                {
+                    var problems = new List<string>();
+                    var feet = new HashSet<(int X, int Y)>();
+                    foreach (var actor in laddermen)
+                    {
+                        bool stands = Standing(actor, out var ladder);
+                        AcceptLog.Info($"LADDERMAN_CLICK ladder unit={actor.Id} wall={far} ladder=[{ladder}] {DescribeLadderPlace(actor.Id)}");
+                        if (!stands) problems.Add($"{actor.Id} placed no ladder: {DescribeRegressionActor(actor.Id)}");
+                        else if (ladder.CrestTile.Y != north || Math.Abs(ladder.CrestTile.X - far.X) > 2 || !feet.Add(ladder.FootTile))
+                            problems.Add($"{actor.Id} placed its ladder at {ladder.FootTile}/{ladder.CrestTile} instead of {far}");
+                    }
+                    Runner.Require(problems.Count == 0, string.Join("; ", problems));
+                }
+            }
+            finally { ReleaseRegressionActors(actors); }
+        }
+
         // One order places a ladder at a wall that only the first ladder makes reachable; a soldier then uses both.
         private static IEnumerable<Wait> LadderInfantrySecondWall(Step step)
         {
@@ -308,14 +385,14 @@ namespace InGameTestFramework
             try
             {
                 yield return new Until("the laddermen are active", () => actors.All(actor => IsRegressionActorAlive(actor.Id, actor.Global)));
-                // The game takes the nearest free place, so the ladder may lean on a neighbour of the ordered wall tile.
+                // The nearest free place counts, so the ladder may lean on a neighbour of the ordered wall tile.
                 bool Placed((int Id, uint Global) actor, int ground, int above)
                 {
                     lock (WorldActions.Engine())
                         return SlotlessLadderState.TryGet(actor.Id, actor.Global, out var ladder, out bool accepting) && accepting &&
                             ladder.Owner == owner && ladder.Connects(ground, above);
                 }
-                // A wall that is reachable on foot keeps the game's own place outside, the one nearest to the ladderman.
+                // A wall that is reachable on foot keeps the game's own places outside.
                 var near = (X: west, Y: wallCenter.Y - 2);
                 foreach (var (actor, at) in new[] { (inner, wall), (outer, near) })
                     lock (WorldActions.Engine())
