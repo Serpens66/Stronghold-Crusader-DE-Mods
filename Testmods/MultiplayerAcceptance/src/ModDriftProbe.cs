@@ -2,7 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using APIShared;
+using APIShared.Modifiers;
 using APIShared.Multiplayer;
+using SHCDESE.Interop;
 using APIShared.Simulation;
 
 namespace InGameTestFramework
@@ -26,8 +29,52 @@ namespace InGameTestFramework
             SHCDESE.API.LowLevel.CrusaderLibrary.Instance.LibraryLoaded += _ => Register();
         }
 
+        private static readonly EffectKey Training = new EffectKey(FrameworkPlugin.Guid, "drift-training");
+        private static readonly EffectKey Archer = GameEffects.Unit(eChimps.CHIMP_TYPE_ARCHER);
+        private static readonly EffectKey Mill = GameEffects.Building(eStructs.STRUCT_MILL);
+        private static int checkedRepairs;
+
+        private static bool SeedEffects()
+        {
+            var handle = GameEffects.Current.For(Training);
+            var troops = new EffectTarget(domain: EffectDomain.Unit, type: Archer, owner: 1);
+            return handle.TryBatch(draft =>
+                draft.TryApply("price", EffectCatalog.RecruitmentGold, troops, client ? 0.75m : 0.5m) &&
+                draft.TryApply("march", EffectCatalog.MovementSpeed, troops, 1.5m) &&
+                draft.TryApply("flour", EffectCatalog.Production,
+                    new EffectTarget(domain: EffectDomain.Building, type: Mill, owner: 1)
+                        .WithContext(new EffectContext(EffectAxis.Output, GameEffects.Good(eGoods.STORED_FLOUR))), 1.25m) &&
+                draft.TryApply("tax", EffectCatalog.TaxIncome, new EffectTarget(EffectSubject.Player(1)), 1.25m)) &&
+                GameEffects.Current.RecruitmentPrice(1, Archer, 40) == (client ? 30 : 20) &&
+                GameEffects.Current.RecruitmentPrice(2, Archer, 44) == 44;
+        }
+
+        private static void CheckEffects()
+        {
+            var current = GameEffects.Current;
+            if (current == null) return;
+            var archer = new EffectSubject(EffectDomain.Unit, 1, 1, 1, Archer, 1);
+            var mill = new EffectSubject(EffectDomain.Building, 1, 1, 1, Mill, 1);
+            if (GameEffects.Current.RecruitmentPrice(1, Archer, 40) != 20 || GameEffects.Current.RecruitmentPrice(2, Archer, 44) != 44 ||
+                current.Evaluate(archer, EffectCatalog.MovementSpeed, 4) != 6 ||
+                current.Evaluate(mill, EffectCatalog.Production, 4) != 4 ||
+                current.Evaluate(mill, EffectCatalog.Production, 4,
+                    new EffectContext(EffectAxis.Output, GameEffects.Good(eGoods.STORED_FLOUR))) != 5 ||
+                current.Evaluate(EffectSubject.Player(1), EffectCatalog.TaxIncome, 4) != 5)
+            { failure = "Gameplay effects differ after repair " + completions; return; }
+            checkedRepairs = completions;
+            AcceptLog.Info($"EFFECT_REPAIR confirmed={checkedRepairs} price=20 other=44 speed=6 flour=5 unspecified=4 tax=5");
+        }
+
         private static void Register()
         {
+            if (!mixed)
+            {
+                foreach (var key in new[] { EffectCatalog.Production, EffectCatalog.RecruitmentGold,
+                    EffectCatalog.MovementSpeed, EffectCatalog.TaxIncome })
+                    if (!GameplayEffects.TryEnable(key, out string error)) { failure = error; return; }
+                if (!GameEffects.Catalog.TryRegisterEffect(Training)) { failure = "Training registration failed."; return; }
+            }
             byte[] Capture() => BitConverter.GetBytes(value);
             int Prepare(ReadOnlyMemory<byte> data) => BitConverter.ToInt32(data.ToArray(), 0);
             void Start()
@@ -84,8 +131,10 @@ namespace InGameTestFramework
             if (tick < 450) return;
             if (!admission.CanSimulate) { failure = "no admission"; return; }
             int age = tick - repairedAt;
+            if (!mixed && completions > checkedRepairs && age >= 4) CheckEffects();
             if (stage == 0)
             {
+                if (!mixed && (GameEffects.Current == null || !SeedEffects())) { failure = "Effect setup failed."; return; }
                 if (!client) CheckGuards();
                 Change(1, 43, tick);
             }
@@ -100,10 +149,15 @@ namespace InGameTestFramework
             }
             else if (stage == 2 && age < 850 && value == 42 && client) Change(2, 44, tick);
             else if (stage == 2 && age >= 850) Change(3, 42, tick);
-            else if (stage == 3 && age >= 1650) Change(4, 45, tick);
+            else if (stage == 3 && age >= 1650)
+            {
+                if (checkedRepairs != 1 || (client && !GameEffects.Current.For(Training).TryRemove("price")))
+                { failure = "First effect repair or second divergence failed."; return; }
+                Change(4, 45, tick);
+            }
             else if (stage == 5 && age >= 1050)
             {
-                if (starts != 2 || commits != 2 || completions != 2 || value != 42) failure = "unexpected final state";
+                if (checkedRepairs != 2 || starts != 2 || commits != 2 || completions != 2 || value != 42) failure = "unexpected final state";
                 AcceptLog.Info($"MOD_DRIFT final tick={tick} repairs={completions} value={value}");
                 done = true;
             }

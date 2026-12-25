@@ -3,6 +3,7 @@
   "kind": "api",
   "guid": "EffectAcceptance_Serp",
   "tests": [
+    { "id": "EffectAcceptance.foundations", "scenario": "foundations", "role": "sp" },
     { "id": "EffectAcceptance.values", "scenario": "values", "role": "sp" },
     { "id": "EffectAcceptance.baseline", "scenario": "baseline", "role": "sp" },
     { "id": "EffectAcceptance.perf", "scenario": "perf", "role": "sp" },

@@ -74,7 +74,7 @@ namespace EffectAcceptance
             }
             finally { u->r_CurrentHealth = health; }
         }
-        private static IEnumerable<AutomationWait> Save(AutomationRun run, System.Guid id, bool aimed = false, bool fraction = false, bool values = false)
+        private static IEnumerable<AutomationWait> Save(AutomationRun run, System.Guid id, bool aimed = false, bool fraction = false, bool values = false, bool foundations = false)
         {
             Require(string.IsNullOrEmpty(failure), failure);
             var mission = run.CurrentMission;
@@ -95,6 +95,7 @@ namespace EffectAcceptance
                 original = Maximum(swordsman, saved);
                 previous = GameEffects.Current.For(A);
                 if (values) ApplyValues(previous, saved);
+                if (foundations) SeedGroup(previous);
                 lowHealth = fraction;
                 if (fraction) InjureArcher();
                 Require(previous.TryApply("save", EffectCatalog.MaximumHealth, new EffectTarget(saved), 2,

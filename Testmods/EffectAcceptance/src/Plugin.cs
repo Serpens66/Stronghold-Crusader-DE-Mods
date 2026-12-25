@@ -32,6 +32,7 @@ namespace EffectAcceptance
             CrusaderLibrary.Instance.LibraryLoaded += context =>
             {
                 image = context.ModuleHandle;
+                if (scenario == "foundations" && !GameplayEffects.TryEnable(EffectCatalog.Production, out failure)) return;
                 if (scenario == "values")
                 {
                     foreach (var value in new[] { EffectCatalog.TaxIncome, EffectCatalog.MovementSpeed,
@@ -75,7 +76,7 @@ namespace EffectAcceptance
 
         private static readonly HashSet<string> Scenarios = new HashSet<string>(StringComparer.Ordinal)
         {
-            Scenario,"values","editor","absent","return","area","blaze","flight","endurance","control","atomic","camp-only","providers","gate","tower","extreme","trap","cara","baseline","perf"
+            Scenario,"foundations","values","editor","absent","return","area","blaze","flight","endurance","control","atomic","camp-only","providers","gate","tower","extreme","trap","cara","baseline","perf"
         };
 
         private static bool TryReadRequest(string request, out System.Guid runId, out string scenario)
@@ -156,6 +157,11 @@ namespace EffectAcceptance
                     steps.Add(new AutomationStep("reject-oversize", timeout, run => Overflow(run, log), true));
                     steps.Add(new AutomationStep("reload-atomic", TimeSpan.FromSeconds(100), Reload));
                     steps.Add(new AutomationStep("reload-older-state", TimeSpan.FromSeconds(100), Reload));
+                    break;
+                case "foundations":
+                    steps.Add(new AutomationStep("save-group", timeout, run => Save(run, runId, foundations: true), true));
+                    steps.Add(new AutomationStep("restore-group", TimeSpan.FromSeconds(110), Reload));
+                    steps.Add(new AutomationStep("inspect-group", timeout, run => Foundations(run, log), true));
                     break;
                 case "values":
                     steps.Add(new AutomationStep("save-values", timeout, run => Save(run, runId, values: true), true));

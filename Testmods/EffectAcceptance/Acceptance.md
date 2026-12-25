@@ -20,6 +20,7 @@ calls are bound to the exact game hash in Combat.cs.
 
 | Suffix | Checks |
 | --- | --- |
+| foundations | Save and reload a two-member transaction with attacker and output category filters. Inspect live HP before and after projection, test rollback, a real yield wrapper and removal. |
 | values | Saves and reloads the four live scalars and fire resistance. Checks a unit delay, recruitment quote, building selector, fire calculation, actual calendar income from seeded history and removal. Calls the installed worker yield wrapper with a temporary home link. Calls the installed native mercenary executor with the keep as alternate destination. Checks insufficient funds, a dry run and one Slinger admission with exactly the discounted amount available. Does not test HUD or command dispatch. Natural cargo delivery remains separate. |
 | effects | Saves an active effect and reloads in a new session. Exercises buildings, group membership after spawn, ownership, stacking, projectile launch factors, shield loss, fire and two lethal rescues. The temporary owner and fear writes are restored under the same simulation lock. |
 | absent | Starts a new game process without registering the effects. Loads the previous save and writes a new one. |
@@ -68,3 +69,10 @@ continue at the original maximum without another repair. Check EFFECT_ARROW for
 the same serial and doubled damage after repair. EFFECT_FRACTION must show the
 original maximum and 1 HP after the archer effect expires. Check both peer
 summaries and restoration on both computers.
+
+For contextual transactions build and run MP-mod-drift-host with the same
+isolated layout and its paired client. Verify two EFFECT_REPAIR confirmations
+per peer after the deliberate divergences. The restored group must quote 20 and
+44 for the two archer owners, scale speed to 6 and income to 5, and produce 5
+for flour against 4 with no output supplied. These are simulation queries.
+Check real multiplayer mode, both results and restoration on both computers.
