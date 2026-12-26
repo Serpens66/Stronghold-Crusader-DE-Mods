@@ -74,7 +74,7 @@ namespace EffectAcceptance
             }
             finally { u->r_CurrentHealth = health; }
         }
-        private static IEnumerable<AutomationWait> Save(AutomationRun run, System.Guid id, bool aimed = false, bool fraction = false, bool values = false, bool foundations = false, bool market = false, bool ammo = false, bool healing = false, bool shield = false, bool interval = false, bool cycle = false, bool melee = false, bool detection = false, bool aim = false, bool runBonus = false)
+        private static IEnumerable<AutomationWait> Save(AutomationRun run, System.Guid id, bool aimed = false, bool fraction = false, bool values = false, bool foundations = false, bool market = false, bool ammo = false, bool healing = false, bool shield = false, bool interval = false, bool cycle = false, bool melee = false, bool detection = false, bool aim = false, bool runBonus = false, bool trap = false)
         {
             Require(string.IsNullOrEmpty(failure), failure);
             var mission = run.CurrentMission;
@@ -97,6 +97,16 @@ namespace EffectAcceptance
                 previous = GameEffects.Current.For(A);
                 if (values) ApplyValues(previous, saved);
                 if (foundations) SeedGroup(previous);
+                if (trap)
+                {
+                    var value = EffectCatalog.DamageFor(HitKind.Trap, true);
+                    var pits = new EffectTarget(domain: EffectDomain.Building, owner: player,
+                        type: GameEffects.Building(eStructs.STRUCT_KILLING_PIT));
+                    Require(previous.TryApply("pit-infantry", value,
+                        pits.WithContext(new EffectContext(EffectAxis.Opponent, EffectCategories.Infantry, true)), .5m) &&
+                        previous.TryApply("pit-guard", value, pits.WithContext(new EffectContext(EffectAxis.Opponent,
+                            GameEffects.UnitVariant(Guid, "pit-guard"))), .25m), "Save pit specialization.");
+                }
                 if (runBonus) Require(previous.TryApply("charge", EffectCatalog.RunSpeedBonus,
                     new EffectTarget(domain: EffectDomain.Unit, type: GameEffects.UnitVariant(Guid, "charger"),
                         owner: player), 2m), "Save running rule.");

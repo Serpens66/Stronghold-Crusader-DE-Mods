@@ -89,43 +89,53 @@ namespace EffectAcceptance
                         return p;
                 throw new InvalidOperationException("Missing AI.");
             });
-            foreach (var protect in new[] { false, true })
+            int lane = 0;
+            foreach (int loss in new[] { 9000, 4500, 18000, 0 })
             {
                 int center = run.InSimulation(mission, () => GameTileManagerAPI.Instance.GetCurrentMapSize() / 2);
                 uint global = 0;
-                int building = run.InSimulation(mission, () => PlacePit(player, center, out global));
-                yield return run.WaitForTicks(mission, 5);
+                int building = 0;
                 run.InSimulation(mission, () =>
                 {
-                    if (protect) Require(GameEffects.Current.For(B).TryApply("trap", EffectCatalog.Incoming,
-                        new EffectTarget(owner: enemy, type: GameEffects.Unit(eChimps.CHIMP_TYPE_SWORDSMAN)), 0), "Missing trap guard.");
+                    // A survivor can keep walking east. Do not put the next pit on its route.
+                    // Create and check the new pit and victim in one simulation action.
+                    building = PlacePit(player, center, out global, lane++);
+                    if (loss == 18000) Require(GameEffects.Current.For(A).TryRemove("pit-guard") &&
+                        GameEffects.Current.For(A).TryRemove("pit-infantry"), "Pit specialization removal.");
+                    if (loss == 0) Require(GameEffects.Current.For(B).TryApply("trap", EffectCatalog.DamageFor(HitKind.Trap, false),
+                        new EffectTarget(owner: enemy, type: GameEffects.Unit(eChimps.CHIMP_TYPE_SWORDSMAN))
+                            .WithContext(new EffectContext(EffectAxis.Opponent, GameEffects.Building(eStructs.STRUCT_KILLING_PIT))),
+                        0), "Missing trap guard.");
                     pitContact = null;
                     pitTarget = SpawnOverPit(enemy, building, global);
                     return true;
                 });
                 yield return run.WaitForTicks(mission, 5);
+                if (loss == 4500) run.InSimulation(mission, () => MarkTimed(pitTarget));
                 run.InSimulation(mission, () => { GameUnitManagerAPI.Instance.MoveToTile(pitTarget, pitX + 1, pitY); return true; });
                 yield return run.WaitForTicks(mission, 100);
                 run.InSimulation(mission, () =>
                 {
-                    VerifyPit(building, global, protect, log);
-                    if (protect) Require(GameEffects.Current.For(B).TryRemove("trap"), "Guard removal failed.");
+                    VerifyPit(building, global, player, loss, log);
+                    if (loss == 0) Require(GameEffects.Current.For(B).TryRemove("trap"), "Guard removal failed.");
                     return true;
                 });
             }
         }
 
-        private static unsafe int PlacePit(int player, int center, out uint global)
+        private static unsafe int PlacePit(int player, int center, out uint global, int lane = -1)
         {
             var t = GameTileManagerAPI.Instance;
             var m = GameBuildingManagerAPI.Instance;
             var type = eMappers.MAPPER_KILLING_PIT;
-            for (int y = center - 13; y < center + 13; y += 2)
+            int start = center - 13 + (lane < 0 ? 0 : lane * 6);
+            int end = lane < 0 ? center + 13 : start + 3;
+            for (int y = start; y < end; y += 2)
                 for (int x = center; x < center + 12; x += 2)
                 {
                     if (!t.IsTileInsideMapBounds(x, y)) continue;
                     int tile = t.GetTileId(x, y);
-                    if (!t.IsTileWalkableAndUnoccupied(tile) || t.GetTileBuildingId(tile) != 0 ||
+                    if (t.GetTileUnitId(tile) != 0 || !t.IsTileWalkableAndUnoccupied(tile) || t.GetTileBuildingId(tile) != 0 ||
                     !t.IsTileWalkableAndUnoccupied(t.GetTileId(x - 1, y)) || !t.IsTileWalkableAndUnoccupied(t.GetTileId(x + 1, y))) continue;
                     // variation: a killing pit has no building picture; 0x0F was never tested for it.
                     m.CreatePrefab(player, x, y, type, BuildingScales.GetScale(type), 0, true, true);
@@ -150,14 +160,13 @@ namespace EffectAcceptance
             Require(victim > 0, "Missing victim.");
             return victim;
         }
-        private static unsafe void VerifyPit(int id, uint global, bool protect, ManualLogSource log)
+        private static unsafe void VerifyPit(int id, uint global, int player, int loss, ManualLogSource log)
         {
             Require(GameUnitManagerAPI.Instance.TryGetUnitById(pitTarget, out var u) && u != null, "Missing trap victim.");
             bool consumed = !GameBuildingManagerAPI.Instance.TryGetBuildingById(id, out var b) || b == null || b->r_GlobalId != global || b->N00001758 != 0;
             log.LogInfo($"Pit id={id} tile={GameTileManagerAPI.Instance.GetTileId(pitX, pitY)} current={u->r_CurrentPositionTileId} victim={pitTarget} consumed={consumed} hp={u->r_CurrentHealth} source={pitContact?.Attack.Source?.Id} loss={pitContact?.HealthLost}");
-            int loss = protect ? 0 : 18000;
             Require(consumed && u->r_CurrentHealth == 25000 - loss && pitContact?.Target.Id == pitTarget &&
-                pitContact.Attack.Source?.GlobalId == global && pitContact.Attack.Source?.Id == id && pitContact.HealthLost == loss, "Invalid trap contact.");
+                pitContact.Attack.Source?.Owner == player && pitContact.Attack.Source?.GlobalId == global && pitContact.Attack.Source?.Id == id && pitContact.HealthLost == loss, "Invalid trap contact.");
         }
     }
 }

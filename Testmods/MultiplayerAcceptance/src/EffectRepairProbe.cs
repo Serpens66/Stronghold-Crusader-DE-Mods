@@ -36,6 +36,7 @@ namespace InGameTestFramework
                         throw new InvalidOperationException(error);
                     if (!GameplayEffects.TryEnable(EffectCatalog.HealingGiven, out error) ||
                         !GameplayEffects.TryEnable(EffectCatalog.HealingReceived, out error) ||
+                        !GameplayEffects.TryEnable(EffectCatalog.DamageFor(HitKind.Trap, true), out error) ||
                         !GameplayEffects.TryEnable(EffectCatalog.RunSpeedBonus, out error) ||
                         !GameplayEffects.TryEnable(EffectCatalog.RangedAccuracy, out error) ||
                         !GameplayEffects.TryEnable(EffectCatalog.GroundAimScatter, out error) ||
@@ -142,6 +143,11 @@ namespace InGameTestFramework
                                 new EffectTarget(domain: EffectDomain.Unit, owner: subject.Owner,
                                     type: GameEffects.Unit(eChimps.CHIMP_TYPE_SWORDSMAN)), client ? 0m : .75m))
                             throw new InvalidOperationException("Cannot seed healing rates.");
+                        if (!handle.TryApply("pit", EffectCatalog.DamageFor(HitKind.Trap, true),
+                            new EffectTarget(domain: EffectDomain.Building, owner: subject.Owner,
+                                type: GameEffects.Building(eStructs.STRUCT_KILLING_PIT))
+                                .WithContext(new EffectContext(EffectAxis.Opponent, EffectCategories.Infantry, true)),
+                            client ? 2m : .5m)) throw new InvalidOperationException("Cannot seed pit.");
                         if (!handle.TryApply("run", EffectCatalog.RunSpeedBonus, new EffectTarget(subject), client ? 0m : 1.5m))
                             throw new InvalidOperationException("Cannot seed running.");
                         if (!handle.TryApply("precision", EffectCatalog.RangedAccuracy, new EffectTarget(source), client ? .5m : 2m) ||
@@ -172,6 +178,14 @@ namespace InGameTestFramework
                 if (repaired == null)
                 {
                     repaired = current; repairedAt = tick;
+                    // Evaluate a detached contact after repair. The SP suite covers actual pit activation.
+                    var pit = new EffectSubject(EffectDomain.Building, 1, 1, 1,
+                        GameEffects.Building(eStructs.STRUCT_KILLING_PIT), subject.Owner);
+                    int TrapLoss() => current.ResolveHit(current.CaptureAttack(pit, HitKind.Trap),
+                        subject, 18000, 25000, 25000).Damage;
+                    if (TrapLoss() != 9000 || !handle.TryRemove("pit") || TrapLoss() != 18000)
+                        throw new InvalidOperationException("Pit specialization not repaired.");
+                    AcceptLog.Info("EFFECT_TRAP restored=9000 removed=18000");
                     if (!current.TryInspect(subject, EffectCatalog.RunSpeedBonus, out var running) ||
                         running.Calculated != 1500 || !handle.TryRemove("run") ||
                         !current.TryInspect(subject, EffectCatalog.RunSpeedBonus, out var normalRun) ||

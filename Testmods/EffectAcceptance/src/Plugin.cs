@@ -104,8 +104,13 @@ namespace EffectAcceptance
                     return;
                 }
                 if (scenario == "values" && !GameplayEffects.TryEnable(EffectCatalog.DamageFor(HitKind.Fire, false), out failure)) return;
-                if (scenario == "trap" && !APIShared.Simulation.SimulationTickEvents.TryRegister(Guid, "occupied-pit",
-                    tick => checkOccupant?.Invoke(), out failure, 900)) return;
+                if (scenario == "trap" &&
+                    (!GameplayEffects.TryEnable(EffectCatalog.DamageFor(HitKind.Trap, true), out failure) ||
+                     !GameplayEffects.TryEnable(EffectCatalog.DamageFor(HitKind.Trap, false), out failure) ||
+                     !api.UnitIdentities.TryRegisterVariant("pit-guard", (int)eChimps.CHIMP_TYPE_SWORDSMAN,
+                         out timedVariant, out failure) ||
+                     !APIShared.Simulation.SimulationTickEvents.TryRegister(Guid, "occupied-pit",
+                         tick => checkOccupant?.Invoke(), out failure, 900))) return;
                 if ((scenario == "control" || scenario == "endurance") && !InstallTimer()) return;
                 if (scenario == "absent" || scenario == "baseline" || scenario == "control") return;
                 if (scenario == "camp-only")
@@ -202,6 +207,8 @@ namespace EffectAcceptance
                     steps.Add(new AutomationStep("extreme", timeout, run => Extreme(run, log), true));
                     break;
                 case "trap":
+                    steps.Add(new AutomationStep("save-trap", timeout, run => Save(run, runId, trap: true), true));
+                    steps.Add(new AutomationStep("load-trap", TimeSpan.FromSeconds(110), Reload));
                     steps.Add(new AutomationStep("trap", timeout, run => Pit(run, log), true));
                     steps.Add(new AutomationStep("collapse", timeout, run => Collapse(run, log), true));
                     break;
