@@ -36,6 +36,8 @@ namespace InGameTestFramework
                         throw new InvalidOperationException(error);
                     if (!GameplayEffects.TryEnable(EffectCatalog.HealingGiven, out error) ||
                         !GameplayEffects.TryEnable(EffectCatalog.HealingReceived, out error) ||
+                        !GameplayEffects.TryEnable(EffectCatalog.RangedAccuracy, out error) ||
+                        !GameplayEffects.TryEnable(EffectCatalog.GroundAimScatter, out error) ||
                         !GameplayEffects.TryEnable(EffectCatalog.DetectionRange, out error) ||
                         !GameplayEffects.TryEnable(EffectCatalog.MeleeAttackRate, out error) ||
                         !GameplayEffects.TryEnable(EffectCatalog.RangedAttackCycleInterval, out error) ||
@@ -139,6 +141,9 @@ namespace InGameTestFramework
                                 new EffectTarget(domain: EffectDomain.Unit, owner: subject.Owner,
                                     type: GameEffects.Unit(eChimps.CHIMP_TYPE_SWORDSMAN)), client ? 0m : .75m))
                             throw new InvalidOperationException("Cannot seed healing rates.");
+                        if (!handle.TryApply("precision", EffectCatalog.RangedAccuracy, new EffectTarget(source), client ? .5m : 2m) ||
+                            !handle.TryApply("scatter", EffectCatalog.GroundAimScatter, new EffectTarget(source), client ? 1m : .25m))
+                            throw new InvalidOperationException("Cannot seed aim.");
                         if (!handle.TryApply("scout", EffectCatalog.DetectionRange, new EffectTarget(subject), client ? .5m : 2m) ||
                             !handle.TryApply("melee", EffectCatalog.MeleeAttackRate, new EffectTarget(subject), client ? .5m : 1.5m) ||
                             !handle.TryApply("cycle", EffectCatalog.RangedAttackCycleInterval, new EffectTarget(source), client ? 1m : 2m) ||
@@ -164,6 +169,16 @@ namespace InGameTestFramework
                 if (repaired == null)
                 {
                     repaired = current; repairedAt = tick;
+                    if (!GameEffects.TryGet(EffectDomain.Unit, shooter, out var marksman) ||
+                        !current.TryInspect(marksman, EffectCatalog.RangedAccuracy, out var accuracy) ||
+                        !current.TryInspect(marksman, EffectCatalog.GroundAimScatter, out var scatter) ||
+                        accuracy.Calculated != 2000 || scatter.Calculated != 250 ||
+                        !handle.TryRemove("scatter") || !handle.TryRemove("precision") ||
+                        !current.TryInspect(marksman, EffectCatalog.RangedAccuracy, out var normalAim) ||
+                        !current.TryInspect(marksman, EffectCatalog.GroundAimScatter, out var normalSpread) ||
+                        normalAim.Calculated != 1000 || normalSpread.Calculated != 1000)
+                        throw new InvalidOperationException("Aim not repaired.");
+                    AcceptLog.Info("EFFECT_AIM restored=" + accuracy.Calculated + "/" + scatter.Calculated + " removed=1000/1000");
                     if (!current.TryInspect(subject, EffectCatalog.DetectionRange, out var sight) ||
                         sight.Calculated != 2000 || !handle.TryRemove("scout") ||
                         !current.TryInspect(subject, EffectCatalog.DetectionRange, out var normalSight) ||

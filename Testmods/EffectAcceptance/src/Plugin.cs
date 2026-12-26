@@ -42,11 +42,17 @@ namespace EffectAcceptance
                         EffectCatalog.SiegeAmmoAmount, EffectCatalog.HealingGiven, EffectCatalog.HealingReceived,
                         EffectCatalog.MaximumShieldHealth, EffectCatalog.RangedAttackCycleInterval,
                         EffectCatalog.RangedReloadFrameInterval, EffectCatalog.RangedAimFrameInterval,
-                        EffectCatalog.RangedAttackFrameInterval, EffectCatalog.MeleeAttackRate, EffectCatalog.DetectionRange })
+                        EffectCatalog.RangedAttackFrameInterval, EffectCatalog.MeleeAttackRate, EffectCatalog.DetectionRange,
+                        EffectCatalog.RangedAccuracy, EffectCatalog.GroundAimScatter })
                         if (!GameplayEffects.TryEnable(value, out failure))
                         { failure = value + " unavailable: " + failure; return; }
                     log.LogInfo("Gate compatibility adapters enabled.");
                 }
+                if (scenario == "aim" &&
+                    (!GameplayEffects.TryEnable(EffectCatalog.RangedAccuracy, out failure) ||
+                     !GameplayEffects.TryEnable(EffectCatalog.GroundAimScatter, out failure) ||
+                     !api.UnitIdentities.TryRegisterVariant("marksman", (int)eChimps.CHIMP_TYPE_ARCHER,
+                         out timedVariant, out failure))) return;
                 if (scenario == "detection" &&
                     (!GameplayEffects.TryEnable(EffectCatalog.DetectionRange, out failure) ||
                      !api.UnitIdentities.TryRegisterVariant("scout", (int)eChimps.CHIMP_TYPE_SWORDSMAN,
@@ -128,7 +134,7 @@ namespace EffectAcceptance
 
         private static readonly HashSet<string> Scenarios = new HashSet<string>(StringComparer.Ordinal)
         {
-            Scenario,"detection","melee","cycle","interval","shield","healing","ammo","market","foundations","prices","values","editor","absent","return","area","blaze","flight","endurance","control","atomic","camp-only","providers","gate","gate-bridge","tower","extreme","trap","cara","baseline","perf"
+            Scenario,"aim","detection","melee","cycle","interval","shield","healing","ammo","market","foundations","prices","values","editor","absent","return","area","blaze","flight","endurance","control","atomic","camp-only","providers","gate","gate-bridge","tower","extreme","trap","cara","baseline","perf"
         };
 
         private static bool TryReadRequest(string request, out System.Guid runId, out string scenario)
@@ -215,6 +221,11 @@ namespace EffectAcceptance
                     steps.Add(new AutomationStep("save-prices", timeout, run => Save(run, runId, values: true), true));
                     steps.Add(new AutomationStep("load-prices", TimeSpan.FromSeconds(110), Reload));
                     steps.Add(new AutomationStep("prices", TimeSpan.FromSeconds(150), run => Prices(run, log), true));
+                    break;
+                case "aim":
+                    steps.Add(new AutomationStep("save-aim", timeout, run => Save(run, runId, aim: true), true));
+                    steps.Add(new AutomationStep("load-aim", TimeSpan.FromSeconds(110), Reload));
+                    steps.Add(new AutomationStep("aim", timeout, run => CheckAim(run, log), true));
                     break;
                 case "detection":
                     steps.Add(new AutomationStep("save-detection", timeout, run => Save(run, runId, detection: true), true));

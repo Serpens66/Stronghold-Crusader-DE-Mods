@@ -3,6 +3,7 @@
   "kind": "api",
   "guid": "EffectAcceptance_Serp",
   "tests": [
+    { "id": "EffectAcceptance.aim", "scenario": "aim", "role": "sp" },
     { "id": "EffectAcceptance.detection", "scenario": "detection", "role": "sp" },
     { "id": "EffectAcceptance.melee", "scenario": "melee", "role": "sp" },
     { "id": "EffectAcceptance.cycle", "scenario": "cycle", "role": "sp" },
