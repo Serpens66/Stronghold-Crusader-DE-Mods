@@ -90,3 +90,8 @@ after the variant effect. A dry run preserved 35 gold and zero cloth.
 The real native attempt used 20 gold plus 15 for cloth and created
 the marked recruit with both balances at zero. This exercises the AI
 payer and selected variant, not autonomous choice of a unit by the AIC.
+
+With APIShared 0.118.1, run 324 repeated the variant purchase after load.
+The dry run left the wallet at 35. The actual recruit consumed 20 gold
+plus 15 for the missing cloth. The AI had zero cloth before and after.
+The extra charge is part of the order and is released on cancellation.

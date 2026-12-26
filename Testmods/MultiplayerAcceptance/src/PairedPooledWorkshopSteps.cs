@@ -31,7 +31,7 @@ namespace InGameTestFramework
 
         private static NativeStorageClient storage;
         private static NativeStoredGood output;
-        private static NativeStockpileGood wax;
+        private static NativeStockpileGood wax, filler;
         private static readonly CustomGoodId Supply = new CustomGoodId(FrameworkPlugin.Guid, "paired-wax");
         private static readonly EffectKey SupplyEffect = new EffectKey(FrameworkPlugin.Guid, "paired-purchase");
         private static int buyer, paidWell;
@@ -70,6 +70,8 @@ namespace InGameTestFramework
             Runner.Require(storage.TryRegisterGood(RecipeId, NativeStoragePool.Armory, out output, out string reason), reason);
             Runner.Require(storage.TryRegisterStockpileGood("paired-wax", new NativeStockpileGoodOptions
                 { StackSize = 4, Look = NativeStockpileLook.EmptyPad }, out wax, out reason), reason);
+            Runner.Require(storage.TryRegisterStockpileGood("paired-filler", new NativeStockpileGoodOptions
+                { StackSize = 4, Look = NativeStockpileLook.EmptyPad }, out filler, out reason), reason);
             Runner.Require(AiProcurement.TryOffer(Supply, _ => 6), "AI offer");
             Runner.Require(GameplayEffects.TryEnable(EffectCatalog.ConstructionCost, out reason) &&
                 GameplayEffects.TryEnable(EffectCatalog.MarketPrice, out reason) &&
@@ -78,6 +80,7 @@ namespace InGameTestFramework
             {
                 if (paidWell != 0 || price.Player != buyer || !price.IsAI || !price.Building.Equals(ConstructionCostTarget.FromStructure(eStructs.STRUCT_WELL))) return;
                 price.Set(nameof(eGoods.STORED_GOLD), 11);
+                price.Set(nameof(eGoods.STORED_IRON_INGOTS), 2);
                 price.Set(PurchaseCosts.KeyOf(Supply), 4);
             }, out reason), reason);
             var definition = new WeaponProductionOptionDefinition(WorkshopType, Template, Template,
@@ -348,7 +351,15 @@ namespace InGameTestFramework
                 int n = api.GetGoodAmount(buyer, g);
                 if (n > 0) api.RemoveGood(buyer, g, n);
             }
-            Runner.Require(wax.TryGetFreeSpace(buyer, out int room, out string why) && room >= 2, "AI stockpile " + why);
+            // Block all stockpile pads during the synchronous build, then remove only our filler.
+            Runner.Require(filler.TryGetFreeSpace(buyer, out int room, out string why) && room > 0, "AI stockpile " + why);
+            Runner.Require(filler.TryGetLastSequence(out long prior, out why) &&
+                filler.TryExchangePlayer(buyer, prior + 1, room, 0, out var status, out why) &&
+                status == GoodsTransactionStatus.Applied, "AI fill " + why);
+            Runner.Require(wax.TryGetFreeSpace(buyer, out int space, out why) && space == 0, "AI storage not full " + why);
+            Runner.Require(wax.TryGetLastSequence(out long locked, out why), why);
+            int ironCost = 2 * (api.GetTradeBasePrice(Iron).BuyPrice / 5);
+            Runner.Require(ironCost > 0 && api.GetGoodAmount(buyer, Iron) == 0, "AI iron setup");
             var item = PurchaseCosts.Find(PurchaseCosts.KeyOf(Supply));
             var handle = GameEffects.Current.For(SupplyEffect);
             Runner.Require(handle.TryApply("wax-cost", EffectCatalog.ConstructionCost,
@@ -361,7 +372,7 @@ namespace InGameTestFramework
             var pad = PairedResyncSteps.FindPadMatching(origin, tile => PairedResyncSteps.IsClearPad(tile, grass: false));
             Runner.Require(pad.HasValue && item.Available(buyer) == 0, "AI well pad or balance");
             int before = api.GetPlayerGold(buyer);
-            Runner.Require(before >= 17, "AI buyer gold");
+            Runner.Require(before >= 17 + ironCost, "AI buyer gold");
             const eMappers mapper = eMappers.MAPPER_WELL;
             GameBuildingManagerAPI.Instance.CreatePrefab(buyer, pad.Value.X, pad.Value.Y, mapper,
                 BuildingScales.GetScale(mapper), WorldActions.AutomaticSpriteVariation, false);
@@ -370,9 +381,13 @@ namespace InGameTestFramework
             Runner.Require(BuildingAccess.TryGetById(paidWell, out var b, out _) && b->r_BuildingType == eStructs.STRUCT_WELL &&
                 b->r_PlayerIdOwner == buyer && b->r_GlobalId != 0, $"No AI well, id={paidWell} gold={before-api.GetPlayerGold(buyer)} wax={item.Available(buyer)}");
             paidGlobal = b->r_GlobalId;
-            Runner.Require(before - api.GetPlayerGold(buyer) == 17 && item.Available(buyer) == 0,
+            Runner.Require(before - api.GetPlayerGold(buyer) == 17 + ironCost && item.Available(buyer) == 0 &&
+                api.GetGoodAmount(buyer, Iron) == 0 && wax.TryGetLastSequence(out long after, out why) && after == locked,
                 $"AI well payment delta={before-api.GetPlayerGold(buyer)} wax={item.Available(buyer)}");
-            AcceptLog.Info($"AI_SUPPLY player={buyer} well={paidWell}/{paidGlobal} cost=11 wax=2 price=3 paid=17");
+            Runner.Require(filler.TryGetLastSequence(out long current, out why) && current == prior + 1 &&
+                filler.TryExchangePlayer(buyer, current + 1, -room, 0, out status, out why) &&
+                status == GoodsTransactionStatus.Applied, "AI unfill " + why);
+            AcceptLog.Info($"AI_SUPPLY player={buyer} well={paidWell}/{paidGlobal} cost=11 wax=2 price=3 iron={ironCost} paid={17 + ironCost} free=0 sequence={locked} unchanged");
         }
 
         private static unsafe string Place(eMappers mapper, eStructs type, out int id, out uint global)

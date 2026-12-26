@@ -114,3 +114,23 @@ the workshop delivery was in transit, and loaded in multiplayer.
 Both peers confirmed the same well and no remaining AI wax, then
 a single delivery at tick 4563. These tests issue specific orders
 on behalf of an AI player. They do not measure AIC planning.
+
+## Direct AI purchase checks with APIShared 0.118.1
+
+Run 323 supersedes the queued-demand expectation in run 310. The AI tower
+fixture used the production reservation and cancelled twice before issuing
+the real ballista order. The entire charge was released once. No inventory
+deposit or pending request occurred. One gold short prevented the purchase.
+The real AI order spent 63 for the device, 8 for cloth and 96 for three
+flour. A separately seeded pending order of one remained unchanged.
+
+Run 325 (paired 506) filled every free AI stockpile pad for the duration
+of a well purchase. Both peers charged 107 gold (11 base, 90 for two iron,
+6 for two wax after material and market discounts). Free capacity was zero
+and the stockpile sequence was unchanged. Both peers verified the same
+well and no residual wax after each of two forced resyncs. Independent AI
+market orders and earlier vanilla affordability checks remain separate.
+
+Run 326 (paired 507) repeated the purchase at zero free capacity and
+verified the same well and empty AI wax balance after loading the save.
+Both peers passed (32 host checks, 19 client checks).

@@ -105,39 +105,54 @@ namespace ConstructionCostsTest
                     Require(cloth.Available(ai) == 0 && players.SetPlayerGold(ai, price), "AI setup failed.");
                     buy((IntPtr)policy, ai);
                     Require(Marshal.ReadInt32(slot) == 0 && players.GetPlayerGold(ai) == price, "AI bought without cloth.");
-                    if (index == 1)
+                    const eGoods ware = eGoods.STORED_FLOUR;
+                    Require(players.TryGetPlayerResourcesById(ai, out var r) && r != null, "Missing AI.");
+                    int flourCost = 0;
+                    uint* pending = &r->r_AIPendingMarketPurchaseAmountNull + (int)ware;
+                    uint saved = *pending;
+                    try
                     {
-                        const eGoods ware = eGoods.STORED_FLOUR;
-                        Require(players.TryGetPlayerResourcesById(ai, out var r) && r != null, "Missing AI.");
-                        int prior = players.GetGoodAmount(ai, ware);
-                        if (prior > 0) players.RemoveGood(ai, ware, prior);
-                        Require(players.GetGoodAmount(ai, ware) == 0 && players.SetPlayerGold(ai, 1000), "Flour setup.");
-                        uint* pending = &r->r_AIPendingMarketPurchaseAmountNull;
-                        var saved = new uint[(int)eGoods.Count];
-                        for (int i = 0; i < saved.Length; ++i) { saved[i] = pending[i]; pending[i] = 0; }
-                        try
+                        if (index == 1)
                         {
-                            pending[(int)ware] = 1;
-                            buy((IntPtr)policy, ai);
-                            Require(pending[(int)ware] == 1, "Overwrote a prior market order.");
-                            pending[(int)ware] = 0;
-                            buy((IntPtr)policy, ai);
-                            Require(pending[(int)ware] == 3 && cloth.Available(ai) == 0 && players.GetPlayerGold(ai) == 1000,
-                                $"Missing native demand pending={pending[(int)ware]} market={r->r_TradePostId}");
-                            // Same decision entry and AIC root as AIMarketAcceptance. No artificial stock credit.
-                            Marshal.GetDelegateForFunctionPointer<BuyDevice>(image + 0x3EC90)(image + 0x404C950, ai);
-                            log($"PROCUREMENT native flour={players.GetGoodAmount(ai, ware)} gold={players.GetPlayerGold(ai)}");
-                            Require(pending[(int)ware] == 0 && players.GetGoodAmount(ai, ware) == 3 &&
-                                players.GetPlayerGold(ai) < 1000, "AI market did not fill the order.");
+                            int prior = players.GetGoodAmount(ai, ware);
+                            if (prior > 0) players.RemoveGood(ai, ware, prior);
+                            Require(players.GetGoodAmount(ai, ware) == 0, "Flour setup.");
+                            flourCost = 3 * (players.GetTradeBasePrice(ware).BuyPrice / 5);
+                            Require(flourCost > 0, "Missing flour price.");
+                            *pending = 0;
                         }
-                        finally { for (int i = 0; i < saved.Length; ++i) pending[i] = saved[i]; }
+                        int total = price + 8 + flourCost;
+                        Require(players.SetPlayerGold(ai, total - 1), "AI budget setup.");
+                        buy((IntPtr)policy, ai);
+                        Require(Marshal.ReadInt32(slot) == 0 && players.GetPlayerGold(ai) == total - 1 && cloth.Available(ai) == 0 &&
+                            (index != 1 || (*pending == 0 && players.GetGoodAmount(ai, ware) == 0)),
+                            "AI charged or ordered below combined price.");
+                        Require(players.SetPlayerGold(ai, total), "AI funding failed.");
+                        if (index == 1)
+                        {
+                            // Abort a prepared transaction through the real settlement path.
+                            // The native AI target entry below then performs a successful purchase.
+                            var payment = typeof(PurchaseCosts).Assembly.GetType("APIShared.Costs.PurchasePayment", true);
+                            const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+                            var hold = Activator.CreateInstance(payment, flags, null, new object[] { quote }, null);
+                            Require((bool)payment.GetMethod("Reserve", flags).Invoke(hold, null) &&
+                                players.GetPlayerGold(ai) == price && cloth.Available(ai) == 0 &&
+                                players.GetGoodAmount(ai, ware) == 0 && *pending == 0, "Reservation touched storage or pending.");
+                            var cancel = payment.GetMethod("Finish", flags);
+                            cancel.Invoke(hold, new object[] { false });
+                            cancel.Invoke(hold, new object[] { false });
+                            Require(players.GetPlayerGold(ai) == total && players.GetGoodAmount(ai, ware) == 0 &&
+                                cloth.Available(ai) == 0 && *pending == 0, "Cancelled trade retained goods or gold.");
+                            *pending = 1;
+                        }
+                        buy((IntPtr)policy, ai);
+                        if (index == 1)
+                        {
+                            Require(*pending == 1 && players.GetGoodAmount(ai, ware) == 0, "Touched independent order or storage.");
+                            log($"PROCUREMENT direct flourCost={flourCost} pending={*pending} stock=0 cancel=restored");
+                        }
                     }
-                    Require(players.SetPlayerGold(ai, price + 7), "AI budget setup.");
-                    buy((IntPtr)policy, ai);
-                    Require(Marshal.ReadInt32(slot) == 0 && players.GetPlayerGold(ai) == price + 7 && cloth.Available(ai) == 0,
-                        "AI charged below combined price.");
-                    Require(players.SetPlayerGold(ai, price + 8), "AI funding failed.");
-                    buy((IntPtr)policy, ai);
+                    finally { if (index == 1) *pending = saved; }
                 }
                 int unit = Marshal.ReadInt32(slot);
                 log($"AI {mapper} price={price} goldLeft={players.GetPlayerGold(ai)} clothLeft={cloth.Available(ai)} unit={unit} attempts={Marshal.ReadInt32(slot, 8)}");
