@@ -120,6 +120,7 @@ namespace ConstructionCostsTest
             object buildingSettings = buildingPlugin.GetType().GetProperty("Settings").GetValue(buildingPlugin);
             buildingSettings.GetType().GetProperty("EnableMod").SetValue(buildingSettings, true);
             var humanSettings = buildingSettings.GetType().GetProperty("HumanExtraBuildingCosts");
+            buildingSettings.GetType().GetProperty("PlayerCosts").SetValue(buildingSettings, string.Empty);
             humanSettings.SetValue(buildingSettings, string.Empty);
             var normalized = (Dictionary<eMappers, IReadOnlyDictionary<eGoods, int>>)buildingSettings.GetType().GetMethod("ParseHumanExtraBuildingCosts").Invoke(buildingSettings, null);
             foreach (var row in normalized.Values) foreach (int amount in row.Values)
@@ -253,10 +254,12 @@ namespace ConstructionCostsTest
             int before = run.InSimulation(run.CurrentMission, () => GamePlayerManagerAPI.Instance.GetGoodAmount(owner, eGoods.STORED_GOLD));
             int percent = run.InSimulation(run.CurrentMission, () => RefundPercent(well));
             float multiplier = run.InSimulation(run.CurrentMission, () => (float)GameBuildingManagerAPI.Instance.GoldRefundMultiplier);
-            int expected = ReferenceMaterialRefund(20, multiplier, percent) + ReferenceMaterialRefund(paidWellExtra, multiplier, percent);
+            bool profile = scenario == "costs-registered-base";
+            int paidBase = profile ? 12 : 20;
+            int expected = ReferenceMaterialRefund(paidBase, multiplier, percent) + ReferenceMaterialRefund(paidWellExtra, multiplier, percent);
             if (scenario == "costs-extra-refund" && paidWellExtra == 12) Require(expected == 24, "ExtraFeatures 75% must apply once to base and extras");
             if (scenario == "costs-refund70") Require(paidWellExtra == 10, "70% precision fixture requires an actually paid Human10 receipt");
-            int seNativeReference = ReferenceMaterialRefund(20, multiplier, percent);
+            int seNativeReference = ReferenceMaterialRefund(paidBase, multiplier, percent);
             int seHumanReference = ReferenceMaterialRefund(paidWellExtra, multiplier, percent);
             log("Refund reference before command: percent=" + percent + " materialMultiplierR=" + multiplier.ToString("R", System.Globalization.CultureInfo.InvariantCulture) +
                 " materialMultiplierBits=0x" + BitConverter.ToInt32(BitConverter.GetBytes(multiplier), 0).ToString("X8") +
@@ -297,9 +300,9 @@ namespace ConstructionCostsTest
                 int outerDelta = GamePlayerManagerAPI.Instance.GetGoodAmount(owner, eGoods.STORED_GOLD) - before;
                 log("Refund observed before assertion: total=" + actual + " nativeActual=" + (eventNativeAfter - eventBefore) + " humanActual=" + (eventAfter - eventNativeAfter) +
                     " effectivePercent=" + percent + " refundEventPercent=" + eventPercent + " nominalExpression=" + expected + " seStyleNative=" + seNativeReference +
-                    " seStyleHuman=" + seHumanReference + " outerDelta=" + outerDelta + " receipts=" + ReceiptCount());
+                    " seStyleHuman=" + seHumanReference + " outerDelta=" + outerDelta + " receipts=" + (profile ? "profile" : ReceiptCount().ToString()));
                 Require(actual == expected, "Refund differs: expected=" + expected + " actual=" + actual);
-                Require(ReceiptCount() == 0, "Refunded receipt must be consumed");
+                if (!profile) Require(ReceiptCount() == 0, "Refunded receipt must be consumed");
                 log("PASS refund gold=" + actual + " outerDelta=" + outerDelta + " outsideRefundDelta=" + (outerDelta - actual) + " paidExtra=" + paidWellExtra + " percent=" + percent + " materialMultiplier=" + multiplier + " receipts=0");
                 if (paidWellExtra < 0)
                 {

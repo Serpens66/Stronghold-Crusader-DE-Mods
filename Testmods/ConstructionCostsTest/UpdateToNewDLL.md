@@ -12,3 +12,13 @@
 - Update procedure: re-audit the full native Undo producer/dispatcher, its game-type/mode/pause guards, the mode-global writers, and the Chore75 consumers. Verify the canonical native hash, re-derive the data operand in native disassembly, independently confirm it against other readers, and update the fixture's hash/RVA together. Recheck the genuine Extender module field. Run the genuine FreeBuild scenario; a zero mode alone is not proof of successful Undo.
 
 The fixture logs exact native guards, managed `undoAvailable`/`spectatorMode`, object generation/type/owner/state and receipt count before Undo and after four real ticks. Native world kind 3 with mode other than99 is classified as unsupported rather than reported as a transaction-adapter failure. If the native mode supports Undo, actual Chore69/42 construction is followed by public `HUD_Main.UndoLastAction`; accepted resource changes are witnessed through existing R3 events inside authenticated production Chore75. Object removal and receipt consumption are checked separately in the diagnostic snapshot, then required together by the acceptance condition.
+
+## AI tower fixture on the same reference hash
+
+Recheck the call at 2AEE4 to 29B40 (policy pointer, AI player), the entry
+signature and the table at 2CEF00. The fixture supplies zero credit/delay at
+(lord - 1) * 5E4 + 11C/120. The player stride is 583C. Confirm guild slot 379AFCC (type 18 hex), lord 379D0D0,
+active plan 379E744, counts 379EC5C, targets 379E7AC and devices 379E45C.
+Check the row table 402FF2C, tile Y 3AAE2A4 and tower slot 4B6AA50 against
+the live tower before invoking the dispatcher. Only the first two device
+rows may run. Revalidate 29D7B, 29DBD, 29E27 and 29E8E for both tower weapons.

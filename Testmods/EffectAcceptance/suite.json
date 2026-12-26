@@ -11,6 +11,7 @@
     { "id": "EffectAcceptance.ammo", "scenario": "ammo", "role": "sp" },
     { "id": "EffectAcceptance.market", "scenario": "market", "role": "sp" },
     { "id": "EffectAcceptance.foundations", "scenario": "foundations", "role": "sp" },
+    { "id": "EffectAcceptance.prices", "scenario": "prices", "role": "sp" },
     { "id": "EffectAcceptance.values", "scenario": "values", "role": "sp" },
     { "id": "EffectAcceptance.baseline", "scenario": "baseline", "role": "sp" },
     { "id": "EffectAcceptance.perf", "scenario": "perf", "role": "sp" },

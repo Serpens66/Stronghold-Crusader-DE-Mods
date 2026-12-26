@@ -55,7 +55,8 @@ namespace EffectAcceptance
                     !GameplayEffects.TryEnable(EffectCatalog.SiegeAmmoAmount, out failure))) return;
                 if (scenario == "market" && !EnableMarket()) return;
                 if (scenario == "foundations" && !GameplayEffects.TryEnable(EffectCatalog.Production, out failure)) return;
-                if (scenario == "values")
+                if (scenario == "prices") RegisterPrices(api.UnitIdentities);
+                if (scenario == "values" || scenario == "prices")
                 {
                     foreach (var value in new[] { EffectCatalog.TaxIncome, EffectCatalog.MovementSpeed,
                         EffectCatalog.RecruitmentGold, EffectCatalog.Production, EffectCatalog.DamageFor(HitKind.Fire, false) })
@@ -98,7 +99,7 @@ namespace EffectAcceptance
 
         private static readonly HashSet<string> Scenarios = new HashSet<string>(StringComparer.Ordinal)
         {
-            Scenario,"melee","cycle","interval","shield","healing","ammo","market","foundations","values","editor","absent","return","area","blaze","flight","endurance","control","atomic","camp-only","providers","gate","tower","extreme","trap","cara","baseline","perf"
+            Scenario,"melee","cycle","interval","shield","healing","ammo","market","foundations","prices","values","editor","absent","return","area","blaze","flight","endurance","control","atomic","camp-only","providers","gate","tower","extreme","trap","cara","baseline","perf"
         };
 
         private static bool TryReadRequest(string request, out System.Guid runId, out string scenario)
@@ -179,6 +180,11 @@ namespace EffectAcceptance
                     steps.Add(new AutomationStep("reject-oversize", timeout, run => Overflow(run, log), true));
                     steps.Add(new AutomationStep("reload-atomic", TimeSpan.FromSeconds(100), Reload));
                     steps.Add(new AutomationStep("reload-older-state", TimeSpan.FromSeconds(100), Reload));
+                    break;
+                case "prices":
+                    steps.Add(new AutomationStep("save-prices", timeout, run => Save(run, runId, values: true), true));
+                    steps.Add(new AutomationStep("load-prices", TimeSpan.FromSeconds(110), Reload));
+                    steps.Add(new AutomationStep("prices", TimeSpan.FromSeconds(150), run => Prices(run, log), true));
                     break;
                 case "melee":
                     steps.Add(new AutomationStep("save-melee", timeout, run => Save(run, runId, melee: true), true));
@@ -291,6 +297,7 @@ namespace EffectAcceptance
             {
                 Human = new SkirmishSlotPlacement(tower ? 2 : 0),
                 GameSpeed = 50,
+                BeforeLaunch = priceVariant == null ? null : (Action)ConfigurePrices,
                 AutosaveMinutes = 0
             };
             foreach (var wait in run.StartSkirmish(options))

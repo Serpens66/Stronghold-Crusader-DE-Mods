@@ -76,3 +76,8 @@ BuildingCosts.BaseTitle=Grundkosten (Human + AI)
 BuildingCosts.HumanTitle=Zusatzkosten (Human)
 BuildingCosts.HumanHelp=Zusatzkosten gelten nur für menschliche Spieler. 0 = keine Zusatzkosten. Waren werden nur bei erfolgreichem Bau abgezogen. Bezahlte Zusatzkosten folgen der aktuellen Abriss-Erstattungsregel. Negatives Gold gewährt eine Bauvergütung.
 BuildingCosts.HumanCellHelp=0 = keine Zusatzkosten; Waren: 0 bis 100; Gold: -10000 bis 10000. Negatives Gold wird nach erfolgreichem Bau gutgeschrieben.
+Costs.Profiles=Preise nach Spieler
+Costs.Human=Mensch
+Costs.AI=KI
+Costs.ProfileHelp=Leer übernimmt den Grundpreis. 0 setzt den Preis auf null. In ± den Auf- oder Abschlag eingeben, z. B. -4. Danach gelten Boni.
+Costs.Credit=Bauprämie in Gold (Mensch)

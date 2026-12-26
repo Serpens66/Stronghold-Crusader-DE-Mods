@@ -411,3 +411,45 @@ The mapping of `MAPPER_PLACE_ASSEMBLY_POINT1` (category 0) to the Archer is take
 the barracks HUD layout (`HUD_Buildings.xaml`, button beside the Archer); the
 category argument of each type handler's `0xBED20` call was not traced. The
 UiAcceptance series `SP-pathfinding-rally-recruits` observes it at runtime.
+
+## Local recruitment affordability before chore 31
+
+Confirmed static, canonical FBCB9319 PE, 2026-12-25. The local MakeTroop
+dispatchers call three predicates before sending the command. Each reads
+the view player at 0x88E3D70, checks permissions and the population cap,
+then compares the signed gold balance at 0x379B2DC + player * 0x583C.
+
+* 0xD5B56 calls 0xD69A0. At 0xD6A09 ECX holds the European cost after the
+  mode override, RDX is type minus 22 and R9 is the player byte offset.
+  Failure jumps to 0xD6A7B. Success checks goods and horses, then peasants.
+* 0xD5DF6 calls 0xD6A80. At 0xD6B00 EDX holds cost after the special type
+  80 override, R8D holds type and RCX is the player byte offset. Success
+  at 0xD6B0D needs two available peasants for type 83, otherwise one.
+* 0xD62A6 calls 0xD6B40. At 0xD6B97 EAX holds the price from 0x311D18
+  indexed by RCX = (type - 70) * 4. RDX is the player byte offset.
+  Success at 0xD6BA4 checks peasants before the 0xD631A executor dry run.
+
+These predicates return zero for insufficient gold without changing it.
+The payer during subsequent execution of chore 31 comes from the command.
+
+## Gold operands and HUD quantities
+
+Confirmed static, FBCB9319 and Assembly-CSharp BC8B6A39, 2026-12-25.
+The European executor keeps type in R9D, payer in EBP and resource offset in
+R15 at 0x190D25. The gold price in R14D is zeroed for [0x8574B90] != 0 and
+[0x87ECABC] == 0 (0x190CD9/0x190D0D, also 0xD69B9/0xD69C2). The comparison
+at 0x190D30 and successful debit at 0x190F96 use the same R14D.
+In the other executor EDI holds type, R14D payer, R15 payer offset.
+0x181B75 compares [RCX+R15+0x379B2DC] to EBX. At 0x181B7D sufficient
+gold branches to 0x181B88, otherwise reason 1 is stored at manager+0x650
+before exiting through 0x181C06. Payment at 0x181DDB subtracts EBX.
+Local support and tunneler dry runs call that executor at 0xD60C0 and
+0xD688D. The comparisons at 0xD5D8A, 0xD5FD4, 0xD64C4 and 0xD6915
+are on failure feedback paths after the admission or dry-run result.
+
+Managed IL (Mono.Cecil on the installed assembly): FatControler.NoesisGUIUpdateChecksInGame
+reads GameData.getChimpGoldCost 31 times, once for the hovered maximum
+(positive price only) and 30 batch comparisons including the joint engineer
+and ladder check. It refreshes ButtonEnterCreateTroop on hover. MainViewModel
+uses one price read in setCreateTroopText and four direct reads for support
+units in ButtonEnterCreateTroop. TroopCostText includes the selected quantity.

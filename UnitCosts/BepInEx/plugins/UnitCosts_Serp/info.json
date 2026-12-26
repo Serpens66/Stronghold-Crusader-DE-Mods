@@ -3,13 +3,34 @@
   "Author": "Serpens66",
   "Name": "Unit Costs",
   "Description": "Configure recruit costs in Stronghold Crusader Definitive Edition.",
-  "Version": "1.0.45",
+  "Version": "1.0.48",
   "Website": "https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/tree/main",
   "MinimumScriptExtenderVersion": "2.10.4",
   "MaximumScriptExtenderVersion": "",
   "Manifest": 1,
   "NetworkMode": 1,
   "SerpChangelog": [
+    {
+      "Version": "1.0.48",
+      "Changes": [
+        "Set fixed prices and signed adjustments for humans and AI in one table. Previous extra costs migrate automatically.",
+        "Use APIShared 0.114.0 or newer to pay with physically stored goods in multiplayer."
+      ]
+    },
+    {
+      "Version": "1.0.47",
+      "Changes": [
+        "Set separate recruitment prices for humans and AI and pay with goods offered by other mods. Requires APIShared 0.107.0.",
+        "Keep existing human cost settings stable while joining a multiplayer game."
+      ]
+    },
+    {
+      "Version": "1.0.46",
+      "Changes": [
+        "Human gold adjustments now apply before temporary discounts and surcharges, including for supported troop variants.",
+        "The recruitment menu shows the final gold cost and affordable quantity. Existing settings are preserved. Requires APIShared 0.106.0."
+      ]
+    },
     {
       "Version": "1.0.45",
       "Changes": [
@@ -257,7 +278,7 @@
   "Dependencies": [
     {
       "GUID": "APIShared_Serp",
-      "MinimumVersion": "0.100.0"
+      "MinimumVersion": "0.107.0"
     }
   ]
 }

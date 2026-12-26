@@ -18,6 +18,7 @@ namespace EffectAcceptance
     {
         private static void ApplyValues(EffectHandle handle, EffectSubject soldier)
         {
+            if (priceVariant != null) SavePrices(handle, soldier.Owner);
             var group = new EffectTarget(domain: EffectDomain.Unit, owner: soldier.Owner, type: soldier.Type);
             Require(handle.TryApply("tax", EffectCatalog.TaxIncome, new EffectTarget(EffectSubject.Player(soldier.Owner)), 1.5m) &&
                 handle.TryApply("gold", EffectCatalog.RecruitmentGold, group, 0.5m) &&
@@ -122,17 +123,17 @@ namespace EffectAcceptance
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         private delegate int RecruitGold(IntPtr units, int type, int building, int player, int checkOnly);
 
-        // Start checked the image hash. Exercise the installed mercenary entry directly,
-        // with the player's keep as the alternate destination on this disposable map.
-        private static unsafe void Purchase(eChimps type, int price, ManualLogSource log)
+        // Start checked the image hash. Verify the untouched instruction after the entry detour.
+        private static unsafe void CheckPrice(eChimps type, int price, ManualLogSource log)
         {
             var players = GamePlayerManagerAPI.Instance;
             int owner = saved.Owner;
             Require(players.TryGetPlayerResourcesById(owner, out var r) && r != null && r->r_KeepId > 0, "Missing destination.");
             int destination = checked((int)r->r_KeepId);
-            var address = image + 0x1819D0;
+            bool european = type == eChimps.CHIMP_TYPE_ARCHER;
+            var address = image + (european ? 0x190CA0 : 0x1819D0);
             Require(Marshal.ReadByte(address) == 0xFF && Marshal.ReadByte(address, 1) == 0x25 &&
-                Marshal.ReadInt32(address, 10) == unchecked((int)0x24748948), "Unexpected recruitment detour.");
+                Marshal.ReadInt32(address, european ? 6 : 10) == (european ? 0x55415441 : 0x24748948), "Unexpected recruitment detour.");
             var recruit = Marshal.GetDelegateForFunctionPointer<RecruitGold>(address);
             var units = image + 0x67E8400;
             Require(players.SetPlayerGold(owner, price - 1) &&
@@ -140,9 +141,8 @@ namespace EffectAcceptance
                 players.GetPlayerGold(owner) == price - 1, "Underfunded check did not refuse cleanly.");
             Require(players.SetPlayerGold(owner, price), "Wallet reset failed.");
             int allowed = recruit(units, (int)type, destination, owner, 1);
-            log.LogInfo($"Slinger check={allowed} reason={Marshal.ReadInt32(units, 0x650)}");
+            log.LogInfo($"{type} price={price} check={allowed} reason={Marshal.ReadInt32(units, 0x650)}");
             Require(allowed > 0 && players.GetPlayerGold(owner) == price, "Discounted check failed.");
-            Require(recruit(units, (int)type, destination, owner, 0) > 0, "Discounted purchase failed.");
         }
 
         private static IEnumerable<AutomationWait> Buy(AutomationRun run, ManualLogSource log)
@@ -160,14 +160,17 @@ namespace EffectAcceptance
             {
                 int price = run.InSimulation(mission, () =>
                 {
-                    int full = GameUnitManagerAPI.Instance.GetUnitGoldCost(type);
+                    int full = APIShared.Recruitment.RecruitmentGold.Quote(saved.Owner, type);
                     Require(full > 0 && full % 2 == 0, "Invalid permanent Slinger price.");
                     var group = new EffectTarget(domain: EffectDomain.Unit, type: GameEffects.Unit(type), owner: saved.Owner);
                     Require(GameEffects.Current.For(A).TryApply("half", EffectCatalog.RecruitmentGold, group, 0.5m),
                         "Slinger discount rejected.");
-                    Purchase(type, full / 2, log);
+                    CheckPrice(type, full / 2, log);
                     return full / 2;
                 });
+                CheckHud(price, log);
+                EngineInterface.GameAction(Enums.GameActionCommand.MakeTroop, 1, (int)type, 0);
+                yield return run.WaitForTicks(mission, 40);
                 run.InSimulation(mission, () =>
                 {
                     int remaining = players.GetPlayerGold(saved.Owner);
@@ -179,9 +182,33 @@ namespace EffectAcceptance
             }
         }
 
+        // Exercise the same participant callbacks as automatic MP repair on a single
+        // live simulation. Capturing before deliberate divergence proves replacement.
+        private static int RepairValues()
+        {
+            var runtime = typeof(GameEffects).Assembly.GetType("APIShared.Health.HealthRuntime", true);
+            object Call(string method, params object[] args) =>
+                runtime.GetMethod(method, System.Reflection.BindingFlags.NonPublic |
+                    System.Reflection.BindingFlags.Static).Invoke(null, args);
+            var originalSession = GameEffects.Current;
+            byte[] data = (byte[])Call("CaptureWorld");
+            Require(data.Length > 0 && originalSession.For(A).TryRemove("gold") &&
+                originalSession.RecruitmentPrice(saved.Owner, saved.Type, 40) == 40, "Failed to create divergent quote.");
+            object replacement = Call("DecodeWorld", data, true);
+            Call("CommitWorld", replacement);
+            Call("AfterRepair");
+            Require(GameEffects.Current == null, "Repaired state published before refresh.");
+            return data.Length;
+        }
+
         private static IEnumerable<AutomationWait> Values(AutomationRun run, ManualLogSource log)
         {
             var mission = run.CurrentMission;
+            int bytes = run.InSimulation(mission, RepairValues);
+            yield return run.WaitForTicks(mission, 3);
+            Require(run.InSimulation(mission, () => GameEffects.Current != null &&
+                GameEffects.Current.RecruitmentPrice(saved.Owner, saved.Type, 40) == 20), "Strict repair lost the discount.");
+            log.LogInfo("Local effect resync participant restored divergent quote, bytes=" + bytes);
             // Starting gold is still arriving during the first month. Sample immediately
             // before the addition and at the following donation instruction (before debit).
             using (PlayerR3EventHooks.OnPlayerTaxIncome.Observable.Subscribe(e =>

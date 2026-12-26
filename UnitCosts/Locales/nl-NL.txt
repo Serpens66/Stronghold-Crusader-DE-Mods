@@ -54,7 +54,7 @@ UnitCosts.Help=Gold -1 leaves current costs unchanged. Explicit gold values take
 UnitCosts.NoWeapons=No Weapons
 UnitCosts.NoWeaponsHelp={0}: Removes all four weapon and horse requirements for human and AI recruitment. Unchecking restores only this mod's changes; later changes by other mods are preserved.
 UnitCosts.ExtraTitle=Additional Costs (Human only)
-UnitCosts.ExtraHelp=0 = no extra cost. Positive values are charged in addition; negative gold refunds up to the current gold cost. A checked horse reserves one available stable horse for the recruited unit. AI players ignore this table.
+UnitCosts.ExtraHelp=0 = no extra cost. When recruiting, gold adjustments raise or lower the price before temporary bonuses apply. The price cannot fall below zero. A checked horse reserves one available stable horse for the recruited unit. AI players ignore this table.
 UnitCosts.UnitHeader=Unit
 UnitCosts.Slot1Header=Slot 1
 UnitCosts.Slot2Header=Slot 2
@@ -80,3 +80,7 @@ Common.ModSettingsSearchClearHelp=Clear the settings filter.
 Common.ModSettingsSearchNoResults=No matching settings found.
 Common.SettingsSourceHelp=Resets this mod's settings to the selected source. Personal presets are not changed. In multiplayer, only the host can reset host settings.
 Common.PresetLoadFailedTitle=Preset load failed
+Costs.Profiles=Prijzen per speler
+Costs.Human=Mens
+Costs.AI=AI
+Costs.ProfileHelp=Leeg gebruikt de basisprijs. 0 zet de prijs op nul. Vul bij ± de wijziging in, zoals -4. Bonussen gelden als laatste.

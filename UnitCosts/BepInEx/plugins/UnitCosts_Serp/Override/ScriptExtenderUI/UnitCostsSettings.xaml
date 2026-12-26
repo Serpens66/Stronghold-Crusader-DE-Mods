@@ -122,11 +122,34 @@
       <TextBlock Text="{Binding HostReadOnlyNoticeText}" Visibility="{Binding HostReadOnlyNoticeVisibility}" Foreground="#FFCC66" FontWeight="Bold" Margin="0,0,0,8"/>
       <TextBlock Text="{Binding HostOptionsText}" Style="{StaticResource HostRoleHeader}" Margin="0,2,0,6"/>
       <StackPanel IsEnabled="{Binding CanEditHostSettings}" Opacity="{Binding HostSettingsOpacity}">
+      <StackPanel shared:ModSettingsSearch.SectionKey="UnitCosts.profiles" shared:ModSettingsSearch.SectionTitle="{Binding ProfileTitle}">
+      <Grid Style="{StaticResource ModSettingsSearchSectionGrid}" shared:ModSettingsSearch.IsSection="True"><DockPanel><ComboBox apiui:TrailRule.Key="UnitCosts_Serp|PlayerCosts" shared:ModSettingsSearch.Exclude="True" Visibility="Collapsed" Width="132" Margin="0,1,8,1" VerticalAlignment="Center" ToolTipService.ShowDuration="60000"><ComboBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding System_PresetSaveBulkModeHelpText}"/></ComboBox.ToolTip></ComboBox><ComboBox apiui:TrailRule.Key="UnitCosts_Serp|HumanExtraUnitCosts" shared:ModSettingsSearch.Exclude="True" Visibility="Collapsed" Width="132" Margin="0,1,8,1" VerticalAlignment="Center" ToolTipService.ShowDuration="60000"><ComboBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding System_PresetSaveBulkModeHelpText}"/></ComboBox.ToolTip></ComboBox><TextBlock Text="{Binding ProfileTitle}" Style="{StaticResource SectionHeader}" Margin="0,0,0,4"/></DockPanel></Grid>
+        <TextBlock Text="{Binding ProfileHelp}" Foreground="#CCCCCC" TextWrapping="Wrap" MaxWidth="530" HorizontalAlignment="Left" Margin="0,0,0,6"/>
+        <ComboBox ItemsSource="{Binding ProfileTargets}" SelectedIndex="{Binding ProfileIndex, Mode=TwoWay}" Width="300" HorizontalAlignment="Left" Margin="0,0,0,6" ToolTipService.ShowDuration="60000"><ComboBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding ProfileHelp}"/></ComboBox.ToolTip></ComboBox>
+        <StackPanel Orientation="Horizontal" Margin="0,0,0,6" Visibility="{Binding ProfileOptionVisible}" apiui:TrailRule.Input="UnitCosts_Serp|HumanExtraUnitCosts"><CheckBox Content="{Binding HorseHeaderText}" IsChecked="{Binding ProfileOption, Mode=TwoWay}" ToolTipService.ShowDuration="60000"><CheckBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding ProfileHelp}"/></CheckBox.ToolTip></CheckBox></StackPanel>
+        <StackPanel Orientation="Horizontal" Margin="198,0,0,4">
+          <TextBlock Text="{Binding ProfileHuman}" Width="82" TextAlignment="Center" Style="{StaticResource SectionHeader}"/>
+          <TextBlock Text="{Binding ProfileHumanChange}" Width="82" TextAlignment="Center" Style="{StaticResource SectionHeader}"/>
+          <TextBlock Text="{Binding ProfileAI}" Width="82" TextAlignment="Center" Style="{StaticResource SectionHeader}"/>
+          <TextBlock Text="{Binding ProfileAIChange}" Width="82" TextAlignment="Center" Style="{StaticResource SectionHeader}"/>
+        </StackPanel>
+        <ItemsControl ItemsSource="{Binding ProfileCells}" Margin="0,0,0,12">
+          <ItemsControl.ItemTemplate><DataTemplate>
+            <StackPanel Orientation="Horizontal" Margin="0,1">
+              <TextBlock Text="{Binding Label}" Width="198" Foreground="White" VerticalAlignment="Center" TextWrapping="Wrap"/>
+              <Grid Width="82" apiui:TrailRule.Input="UnitCosts_Serp|PlayerCosts"><TextBox ui:KeyboardCaptureBinding.Enabled="True" Text="{Binding Human, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" Foreground="White" HorizontalAlignment="Center" ToolTipService.ShowDuration="60000" MinWidth="56" MaxWidth="78" Padding="4,1" TextAlignment="Center" Background="#CC1A1A1A" BorderBrush="#FFB08A4A" BorderThickness="1"><TextBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding Help}"/></TextBox.ToolTip></TextBox></Grid>
+              <Grid Width="82" apiui:TrailRule.Input="UnitCosts_Serp|HumanExtraUnitCosts"><TextBox ui:KeyboardCaptureBinding.Enabled="True" Text="{Binding HumanChange, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" Foreground="White" HorizontalAlignment="Center" ToolTipService.ShowDuration="60000" MinWidth="56" MaxWidth="78" Padding="4,1" TextAlignment="Center" Background="#CC1A1A1A" BorderBrush="#FFB08A4A" BorderThickness="1"><TextBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding Help}"/></TextBox.ToolTip></TextBox></Grid>
+              <Grid Width="82" apiui:TrailRule.Input="UnitCosts_Serp|PlayerCosts"><TextBox ui:KeyboardCaptureBinding.Enabled="True" Text="{Binding AI, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" Foreground="White" HorizontalAlignment="Center" ToolTipService.ShowDuration="60000" MinWidth="56" MaxWidth="78" Padding="4,1" TextAlignment="Center" Background="#CC1A1A1A" BorderBrush="#FFB08A4A" BorderThickness="1"><TextBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding Help}"/></TextBox.ToolTip></TextBox></Grid>
+              <Grid Width="82" apiui:TrailRule.Input="UnitCosts_Serp|HumanExtraUnitCosts"><TextBox ui:KeyboardCaptureBinding.Enabled="True" Text="{Binding AIChange, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" Foreground="White" HorizontalAlignment="Center" ToolTipService.ShowDuration="60000" MinWidth="56" MaxWidth="78" Padding="4,1" TextAlignment="Center" Background="#CC1A1A1A" BorderBrush="#FFB08A4A" BorderThickness="1"><TextBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding Help}"/></TextBox.ToolTip></TextBox></Grid>
+            </StackPanel>
+          </DataTemplate></ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
       <StackPanel shared:ModSettingsSearch.SectionKey="unit-costs.section.recruitment" shared:ModSettingsSearch.SectionTitle="{Binding TitleText}">
-      <Grid Style="{StaticResource ModSettingsSearchSectionGrid}" shared:ModSettingsSearch.IsSection="True"><DockPanel><ComboBox apiui:TrailRule.Key="UnitCosts_Serp|HumanExtraUnitCosts,UnitCosts" shared:ModSettingsSearch.Exclude="True" Visibility="Collapsed" Width="132" Margin="0,1,8,1" VerticalAlignment="Center" ToolTipService.ShowDuration="60000"><ComboBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding System_PresetSaveBulkModeHelpText}"/></ComboBox.ToolTip></ComboBox><TextBlock Text="{Binding TitleText}" Style="{StaticResource SectionHeader}" Margin="0,0,0,4"/></DockPanel></Grid>
+      <Grid Style="{StaticResource ModSettingsSearchSectionGrid}" shared:ModSettingsSearch.IsSection="True"><DockPanel><ComboBox apiui:TrailRule.Key="UnitCosts_Serp|UnitCosts" shared:ModSettingsSearch.Exclude="True" Visibility="Collapsed" Width="132" Margin="0,1,8,1" VerticalAlignment="Center" ToolTipService.ShowDuration="60000"><ComboBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding System_PresetSaveBulkModeHelpText}"/></ComboBox.ToolTip></ComboBox><TextBlock Text="{Binding TitleText}" Style="{StaticResource SectionHeader}" Margin="0,0,0,4"/></DockPanel></Grid>
       <TextBlock Text="{Binding HelpText}" MaxWidth="530" HorizontalAlignment="Left"
                  Foreground="#CCCCCC" TextWrapping="Wrap" Visibility="{Binding System_ModSettingsSearchInactiveVisibility}" Margin="0,0,0,6"/>
-      <Grid apiui:TrailRule.Input="UnitCosts_Serp|HumanExtraUnitCosts,UnitCosts" Margin="0,2,0,2">
+      <Grid apiui:TrailRule.Input="UnitCosts_Serp|UnitCosts" Margin="0,2,0,2">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="230"/>
           <ColumnDefinition Width="148"/>
@@ -143,7 +166,7 @@
         </StackPanel>
         <TextBlock Grid.Column="2" Text="{Binding NoWeaponsHeaderText}" Foreground="#CCCCCC" FontWeight="Bold" Margin="8,0,0,0"/>
       </Grid>
-      <ItemsControl apiui:TrailRule.Input="UnitCosts_Serp|HumanExtraUnitCosts,UnitCosts" ItemsSource="{Binding CostEntries}" Margin="0,3,0,8">
+      <ItemsControl apiui:TrailRule.Input="UnitCosts_Serp|UnitCosts" ItemsSource="{Binding CostEntries}" Margin="0,3,0,8">
         <ItemsControl.ItemTemplate>
           <DataTemplate>
             <Grid Margin="0,1">
@@ -182,105 +205,6 @@
       </ItemsControl>
       </StackPanel>
 
-      <Separator Margin="0,8,0,8" Background="#44FFFFFF" Visibility="{Binding System_ModSettingsSearchInactiveVisibility}"/>
-      <StackPanel shared:ModSettingsSearch.SectionKey="unit-costs.section.extra" shared:ModSettingsSearch.SectionTitle="{Binding ExtraTitleText}">
-      <Grid Style="{StaticResource ModSettingsSearchSectionGrid}" shared:ModSettingsSearch.IsSection="True"><TextBlock Text="{Binding ExtraTitleText}" Style="{StaticResource SectionHeader}" Margin="0,0,0,4"/></Grid>
-      <TextBlock Text="{Binding ExtraHelpText}" MaxWidth="530" HorizontalAlignment="Left"
-                 Foreground="#CCCCCC" TextWrapping="Wrap" Visibility="{Binding System_ModSettingsSearchInactiveVisibility}" Margin="0,0,0,6"/>
-      <StackPanel Orientation="Horizontal" Margin="0,2,0,2">
-        <TextBlock Text="{Binding UnitHeaderText}"
-                   Width="230"
-                   Foreground="#CCCCCC"
-                   FontWeight="Bold"
-                   Margin="0,0,8,0"/>
-        <ItemsControl ItemsSource="{Binding ExtraCostHeaders}">
-          <ItemsControl.ItemsPanel>
-            <ItemsPanelTemplate>
-              <StackPanel Orientation="Horizontal"/>
-            </ItemsPanelTemplate>
-          </ItemsControl.ItemsPanel>
-          <ItemsControl.ItemTemplate>
-            <DataTemplate>
-              <StackPanel Width="74"
-                          Margin="3,0">
-                <Image Source="{Binding IconImage}"
-                       Width="18"
-                       Height="18"
-                       Stretch="Uniform"
-                       HorizontalAlignment="Right"
-                       Margin="0,0,0,1"/>
-                <TextBlock Text="{Binding DisplayName}"
-                           Foreground="#CCCCCC"
-                           FontWeight="Bold"
-                           TextAlignment="Right"/>
-              </StackPanel>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-        <StackPanel Width="74" Margin="3,0">
-          <Image Source="{Binding HorseHeaderIcon}"
-                 Width="18"
-                 Height="18"
-                 Stretch="Uniform"
-                 HorizontalAlignment="Right"
-                 Margin="0,0,0,1"/>
-          <TextBlock Text="{Binding HorseHeaderText}"
-                     Foreground="#CCCCCC"
-                     FontWeight="Bold"
-                     TextAlignment="Right"/>
-        </StackPanel>
-      </StackPanel>
-      <ItemsControl ItemsSource="{Binding ExtraCostEntries}" Margin="0,3,0,8">
-        <ItemsControl.ItemTemplate>
-          <DataTemplate>
-            <Grid Style="{StaticResource ModSettingsSearchTargetGrid}" shared:ModSettingsSearch.Key="{Binding Key}" shared:ModSettingsSearch.Title="{Binding DisplayName}" shared:ModSettingsSearch.ToolTipText="{Binding ToolTip}">
-            <StackPanel Orientation="Horizontal" Margin="0,1">
-              <StackPanel Orientation="Horizontal"
-                          ToolTipService.ShowDuration="60000"
-                          Width="230"
-                          VerticalAlignment="Center"
-                          Margin="0,2,8,2"><StackPanel.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding ToolTip}"/></StackPanel.ToolTip>
-                <Image Source="{Binding IconImage}"
-                       Width="18"
-                       Height="18"
-                       Stretch="Uniform"
-                       Margin="0,0,6,0"/>
-                <TextBlock Text="{Binding DisplayName}"
-                           Foreground="White"
-                           VerticalAlignment="Center"/>
-              </StackPanel>
-              <ItemsControl ItemsSource="{Binding CostCells}">
-                <ItemsControl.ItemsPanel>
-                  <ItemsPanelTemplate>
-                    <StackPanel Orientation="Horizontal"/>
-                  </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate>
-                    <StackPanel Width="74" Margin="3">
-                      <Slider Minimum="0" Maximum="100" Value="{Binding SliderAmount, Mode=TwoWay}" TickFrequency="1" SmallChange="1" LargeChange="10" IsSnapToTickEnabled="True" ToolTipService.ShowDuration="60000"><Slider.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding ToolTip}"/></Slider.ToolTip></Slider>
-                      <TextBox ui:KeyboardCaptureBinding.Enabled="True" Text="{Binding AmountText, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" Foreground="White" HorizontalAlignment="Center" ToolTipService.ShowDuration="60000" MinWidth="56" MaxWidth="120" Padding="4,1" TextAlignment="Center" Background="#CC1A1A1A" BorderBrush="#FFB08A4A" BorderThickness="1"><TextBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding ToolTip}"/></TextBox.ToolTip></TextBox>
-                    </StackPanel>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-              <StackPanel Width="74" Margin="3" VerticalAlignment="Center" Orientation="Horizontal" HorizontalAlignment="Center">
-                <CheckBox IsChecked="{Binding RequiresHorse, Mode=TwoWay}"
-                          IsEnabled="{Binding HorseCostSupported}"
-                          ToolTipService.ShowDuration="60000"><CheckBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding HorseToolTip}"/></CheckBox.ToolTip></CheckBox>
-                <Image Source="{Binding HorseIcon}"
-                       Width="18"
-                       Height="18"
-                       Stretch="Uniform"
-                       Margin="5,0,0,0"
-                       ToolTipService.ShowDuration="60000"><Image.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding HorseToolTip}"/></Image.ToolTip></Image>
-              </StackPanel>
-            </StackPanel>
-            </Grid>
-          </DataTemplate>
-        </ItemsControl.ItemTemplate>
-      </ItemsControl>
-      </StackPanel>
       </StackPanel>
     </StackPanel>
   </ScrollViewer>

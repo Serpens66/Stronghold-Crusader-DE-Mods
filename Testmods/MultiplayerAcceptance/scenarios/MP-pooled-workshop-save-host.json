@@ -19,6 +19,7 @@
     { "id": "places", "do": "Lobby.StartPositions", "args": ["0", "1"], "stopOnFail": true },
     { "id": "speed", "do": "Lobby.GameSpeed", "args": ["80"], "stopOnFail": true },
     { "id": "autotrade", "do": "Lobby.AutoTrade", "args": ["off"], "stopOnFail": true },
+    { "id": "settle-lobby", "do": "Wait", "args": ["3500"], "timeoutMs": 10000, "stopOnFail": true },
     { "id": "ready", "do": "Mp.Ready", "args": ["after-peers"], "timeoutMs": 180000, "stopOnFail": true, "allowErrors": true },
     { "id": "play", "do": "Lobby.Play", "timeoutMs": 240000, "stopOnFail": true },
     { "id": "real-mp", "do": "Mp.ExpectRealMultiplayer", "stopOnFail": true },

@@ -3,6 +3,7 @@ APIShared/src/Buildings/ConstructionCosts/HumanConstructionCosts.cs|versioned|Ma
 APIShared/src/Buildings/State/BuildingStates.cs|versioned|Validate owner and building lifetime|Shared/Tests/SaveContracts.Tests/Program.cs#Building state replacement
 APIShared/src/Buildings/Variants/BuildingVariants.cs|versioned|Rebind variants to matching buildings|APIShared/tests/APISharedTests/BuildingVariantTests.cs
 APIShared/src/Economy/AutoTradeArchive.cs|versioned|Keep trading policy per player|APIShared/tests/APISharedTests/AutoTradeArchiveTests.cs
+APIShared/src/Economy/Costs/PurchaseHistory.cs|versioned|Retain purchase lines for surviving buildings across reload|Testmods/ConstructionCostsTest/src/Fixture.RegisteredBase.cs
 APIShared/src/Economy/FoodRations/FoodRationsRuntime.cs|versioned|Restore ration accounting by player|APIShared/tests/Core.Tests/FoodRationsStateTests.cs
 APIShared/src/Economy/MarketPriceModifiers.cs|extender|Restore price modifiers once per owner|APIShared/tests/APISharedTests/MarketPriceModifiersTests.cs
 APIShared/src/Economy/Storage/NativeStorageRuntime.cs|versioned|Reconcile stock and cargo exactly once|APIShared/tests/Core.Tests/NativeStorageStateTests.cs

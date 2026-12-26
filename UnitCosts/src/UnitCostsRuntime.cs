@@ -77,18 +77,52 @@ namespace UnitCosts
 
         private bool EffectsEnabled => Shared.GameplayModActivationGate.IsEnabled(settings.EnableMod);
 
-        private Dictionary<string, UnitExtraCostValues> variantCosts = new Dictionary<string, UnitExtraCostValues>();
+        // Publish immutable snapshots. A price query may run on either the simulation or GUI thread.
+        private volatile Dictionary<string, UnitExtraCostValues> variantCosts = new Dictionary<string, UnitExtraCostValues>();
+
+        private int PermanentGold(int player, eChimps carrier, APIShared.VariantOrder variant, int current)
+        {
+            if (!EffectsEnabled || !IsUnitCostModeAllowed()) return current;
+            string target = variant == null ? carrier.ToString() : variant.Key;
+            bool ai = !IsHumanPlayer(player);
+            const string gold = nameof(eGoods.STORED_GOLD);
+            current = settings.Profiles.Resolve(target, ai, gold, current);
+            return settings.Adjustments.Resolve(target, ai, gold, current);
+        }
 
         private void QuoteVariant(APIShared.VariantOrder order, int player, APIShared.VariantQuote quote)
         {
             if (order.IsBuilding || !EffectsEnabled || !IsUnitCostModeAllowed() || !IsHumanPlayer(player)) return;
             if (variantCosts.TryGetValue(order.Key, out var costs))
-                foreach (var pair in costs.Costs) quote.AddCost(pair.Key, pair.Value);
+                foreach (var pair in costs.Costs)
+                    if (!quote.UsesRecruitmentGold)
+                        quote.AddCost(pair.Key, pair.Value);
         }
 
         public void InitializeAfterLibraryLoaded()
         {
-            APIShared.VariantOrders.TryRegister(UnitCostsPlugin.PluginGuid, QuoteVariant);
+            if (!APIShared.Recruitment.RecruitmentGold.TryRegister(UnitCostsPlugin.PluginGuid, PermanentGold, out string reason))
+                throw new InvalidOperationException("Recruitment gold unavailable: " + reason);
+            if (!APIShared.Costs.PurchaseCosts.TryRegister(UnitCostsPlugin.PluginGuid, false, quote =>
+            {
+                if (!EffectsEnabled || !IsUnitCostModeAllowed() || TryGetSiegeTentStructure(quote.Unit, out _)) return;
+                string key = quote.Variant?.Key ?? quote.Unit.ToString();
+                settings.Profiles.Apply(key, quote);
+                settings.Adjustments.Apply(key, quote);
+            }, out reason)) throw new InvalidOperationException(reason);
+            // Siege equipment is bought as a construction. Use the same rule for
+            // mapper previews and structure execution, with no second spawn debit.
+            if (!APIShared.Costs.PurchaseCosts.TryRegister(UnitCostsPlugin.PluginGuid, true, quote =>
+            {
+                if (!EffectsEnabled || !IsUnitCostModeAllowed() || quote.Variant != null) return;
+                if (!TryGetSiegeUnitFromTentStructure(quote.Building.Structure, out var unit) &&
+                    !TryGetSiegeUnitFromMapper(quote.Building.Mapper, out unit)) return;
+                string key = unit.ToString();
+                settings.Profiles.Apply(key, quote);
+                settings.Adjustments.Apply(key, quote);
+            }, out reason)) throw new InvalidOperationException(reason);
+            if (!APIShared.VariantOrders.TryRegister(UnitCostsPlugin.PluginGuid, QuoteVariant))
+                throw new InvalidOperationException("Variant cost registration failed.");
             SubscribeSettingsChanges();
             TryInitializeFeature("horse-link lifecycle", SubscribeUnitTransition);
             TryInitializeFeature("Vanilla gold-cost capture", CaptureVanillaGoldCosts);
@@ -101,7 +135,7 @@ namespace UnitCosts
             }
 
             TryInitializeFeature("native gold costs", ApplyUnitCosts);
-            TryInitializeFeature("extra-cost normalization", settings.NormalizeExtraCostsAfterNativeGoldChange);
+            TryInitializeFeature("extra-cost display", settings.RefreshExtraCostsAfterNativeGoldChange);
             TryInitializeFeature("human extra costs", ApplyHumanExtraUnitCosts);
             callbacksEnabled = true;
         }
@@ -120,10 +154,6 @@ namespace UnitCosts
             TrySubscribeFeature("placement validation", () => BuildingR3EventHooks.OnPlacementValidation.Observable
                     .Where(args => args.Phase == EventHookPhase.Pre)
                     .Subscribe(OnBuildingPlacementValidation));
-
-            TrySubscribeFeature("building spawn", () => BuildingR3EventHooks.OnBuildingSpawn.Observable
-                    .Where(args => args.Phase == EventHookPhase.Post)
-                    .Subscribe(OnBuildingSpawn));
 
             TryInitializeFeature("recruitment action enforcement", () => makeTroopGameActionHook = new MakeTroopGameActionHook(log, () => callbacksEnabled && EffectsEnabled, DecideMakeTroopGameAction));
             TryInitializeFeature("recruitment tooltip", RegisterCostTooltip);
@@ -187,7 +217,7 @@ namespace UnitCosts
                     callbacksEnabled = false;
                     TryInitializeFeature("Vanilla gold-cost capture", CaptureVanillaGoldCosts);
                     TryInitializeFeature("native gold costs", ApplyUnitCosts);
-                    TryInitializeFeature("extra-cost normalization", settings.NormalizeExtraCostsAfterNativeGoldChange);
+                    TryInitializeFeature("extra-cost display", settings.RefreshExtraCostsAfterNativeGoldChange);
                     TryInitializeFeature("human extra costs", ApplyHumanExtraUnitCosts);
                     callbacksEnabled = true;
                 }
@@ -207,7 +237,7 @@ namespace UnitCosts
             if (propertyName == nameof(UnitCostsLobbyViewModel.UnitCosts))
             {
                 TryInitializeFeature("native gold costs", ApplyUnitCosts);
-                TryInitializeFeature("extra-cost normalization", settings.NormalizeExtraCostsAfterNativeGoldChange);
+                TryInitializeFeature("extra-cost display", settings.RefreshExtraCostsAfterNativeGoldChange);
                 TryInitializeFeature("human extra costs", ApplyHumanExtraUnitCosts);
             }
 
@@ -227,7 +257,7 @@ namespace UnitCosts
                 if (!EffectsEnabled)
                     return;
                 TryInitializeFeature("native gold costs", ApplyUnitCosts);
-                TryInitializeFeature("extra-cost normalization", settings.NormalizeExtraCostsAfterNativeGoldChange);
+                TryInitializeFeature("extra-cost display", settings.RefreshExtraCostsAfterNativeGoldChange);
                 TryInitializeFeature("human extra costs", ApplyHumanExtraUnitCosts);
             }
             catch (Exception ex)
@@ -252,7 +282,7 @@ namespace UnitCosts
                 callbacksEnabled = false;
                 TryInitializeFeature("Vanilla gold-cost capture", CaptureVanillaGoldCosts);
                 TryInitializeFeature("native gold costs", ApplyUnitCosts);
-                TryInitializeFeature("extra-cost normalization", settings.NormalizeExtraCostsAfterNativeGoldChange);
+                TryInitializeFeature("extra-cost display", settings.RefreshExtraCostsAfterNativeGoldChange);
                 TryInitializeFeature("human extra costs", ApplyHumanExtraUnitCosts);
                 callbacksEnabled = true;
             }
@@ -309,7 +339,7 @@ namespace UnitCosts
                 "UnitCosts.cost-restoration", $"UnitCosts could not restore an owned cost; independent cells continue: {ex}"), endSession);
             noWeaponsUiMask = 0;
             humanExtraCosts.Clear();
-            hasHumanExtraCosts = false;
+            variantCosts = new Dictionary<string, UnitExtraCostValues>();
             ClearRecruitmentCostTooltip();
             Shared.DebugLogHelper.LogDebugLimited(log, "UnitCosts.owned-cost-restoration", "Released UnitCosts-owned cost values.");
         }
@@ -319,16 +349,8 @@ namespace UnitCosts
             humanExtraCosts.Clear();
             variantCosts = UnitCostsLobbyViewModel.ParseSerializedExtraCosts(settings.HumanExtraUnitCosts);
             Dictionary<eChimps, UnitExtraCostValues> parsedCosts = settings.ParseHumanExtraUnitCosts();
-            int configuredUnits = 0;
-            foreach (KeyValuePair<eChimps, UnitExtraCostValues> entry in parsedCosts)
-            {
-                humanExtraCosts[entry.Key] = entry.Value;
-                if (entry.Value.HasAnyCost())
-                    configuredUnits++;
-            }
-
-            hasHumanExtraCosts = configuredUnits > 0;
-            Shared.DebugLogHelper.LogDebugLimited(log, "UnitCosts/UnitCostsRuntime/ApplyHumanExtraUnitCosts", "Applied human extra unit cost rows:", configuredUnits);
+            foreach (var entry in parsedCosts)
+                if (entry.Value.RequiresHorse) humanExtraCosts[entry.Key] = entry.Value;
             RefreshCurrentRecruitmentCostTooltip();
         }
 
@@ -367,8 +389,9 @@ namespace UnitCosts
 
             // Without positive extra costs this mod must not reinterpret
             // Vanilla's Ctrl sentinel or duplicate native affordability checks.
-            if (APIShared.VariantOrders.Current(playerId)?.IsBuilding == false || !TryGetHumanExtraCosts(unitType, out UnitExtraCostValues costs))
+            if (APIShared.VariantOrders.Current(playerId)?.IsBuilding == false || !EffectsEnabled)
                 return MakeTroopGameActionDecision.AllowOriginal();
+            var costs = DisplayCosts(playerId, unitType, out var price);
 
             int extraAffordableAmount = -1;
             eGoods extraLimitingGood = eGoods.STORED_NULL;
@@ -384,6 +407,13 @@ namespace UnitCosts
                 out extraLimitingRequiredPerUnit,
                 out extraLimitingAvailableAmount);
 
+            int goodsLimit = price?.Maximum() ?? int.MaxValue;
+            if (goodsLimit < (hasPositiveExtraCost ? extraAffordableAmount : int.MaxValue))
+            {
+                extraAffordableAmount = goodsLimit;
+                if (extraAffordableAmount == 0) return MakeTroopGameActionDecision.BlockAction();
+                hasPositiveExtraCost = true;
+            }
             if (!hasPositiveExtraCost)
                 return MakeTroopGameActionDecision.AllowOriginal();
 
@@ -464,6 +494,19 @@ namespace UnitCosts
             return recruitmentTooltipLines;
         }
 
+        private UnitExtraCostValues DisplayCosts(int player, eChimps unit, out APIShared.Costs.PurchasePrice price)
+        {
+            humanExtraCosts.TryGetValue(unit, out var extras);
+            bool siege = TryGetSiegeTentStructure(unit, out var tent);
+            price = siege
+                ? APIShared.Costs.PurchaseCosts.Construction(player, APIShared.Buildings.ConstructionCostTarget.FromStructure(tent))
+                : APIShared.Costs.PurchaseCosts.RecruitmentGoods(player, unit);
+            var items = new Dictionary<eGoods, int>();
+            foreach (var line in price.Amounts)
+                if (Enum.TryParse(line.Key, out eGoods good) && (!siege || good != eGoods.STORED_GOLD)) items.Add(good, line.Value);
+            return new UnitExtraCostValues(items, extras?.RequiresHorse == true);
+        }
+
         private void RefreshCurrentRecruitmentCostTooltip()
         {
             if (!hasCurrentTooltipUnitType)
@@ -479,13 +522,15 @@ namespace UnitCosts
                 currentTooltipMultiplier = Math.Max(1, GetLastTroopsAmountToMake(MainViewModel.Instance));
 
             int playerId = GetLocalHumanPlayerId();
-            if (playerId <= 0 || !TryGetHumanExtraCosts(currentTooltipUnitType, out UnitExtraCostValues costs))
+            if (playerId <= 0 || (int)currentTooltipUnitType <= 0)
             {
                 ClearRecruitmentCostEntries();
                 return;
             }
 
-            if (RecruitmentCostStateMatches(playerId, costs, currentTooltipMultiplier))
+            var costs = DisplayCosts(playerId, currentTooltipUnitType, out var price);
+            if ((price == null || price.Amounts.Count == costs.Costs.Count) &&
+                APIShared.Costs.PurchaseCosts.Goods.Count == 0 && RecruitmentCostStateMatches(playerId, costs, currentTooltipMultiplier))
                 return;
 
             var entries = CreateRecruitmentCostEntries(playerId, costs, currentTooltipMultiplier);
@@ -495,6 +540,13 @@ namespace UnitCosts
                 segments.Add(new TooltipText(entry.Amount)); segments.Add(new TooltipSymbol(entry.Image));
                 segments.Add(new TooltipText(entry.AmountAvailable));
             }
+            if (price != null)
+                foreach (var line in price.Amounts)
+                    if (line.Key.StartsWith("mod/", StringComparison.Ordinal))
+                    {
+                        var good = APIShared.Costs.PurchaseCosts.Find(line.Key);
+                        segments.Add(new TooltipText($"   {(long)line.Value * currentTooltipMultiplier} {good?.DisplayName ?? line.Key} ({good?.Available(playerId) ?? 0})"));
+                    }
             recruitmentTooltipLines = segments.Count == 0 ? Array.Empty<TooltipLine>() : new[] { new TooltipLine(segments.ToArray()) };
         }
 
@@ -504,7 +556,7 @@ namespace UnitCosts
             recruitmentCostSnapshot.Clear();
             foreach (KeyValuePair<eGoods, int> entry in costs.CostEntries)
             {
-                int amount = entry.Value * multiplier;
+                long amount = (long)entry.Value * multiplier;
                 if (entry.Key == eGoods.STORED_GOLD)
                 {
                     if (amount == 0)
@@ -592,12 +644,9 @@ namespace UnitCosts
             return Math.Max(0, GamePlayerManagerAPI.Instance.GetGoodAmount(playerId, good));
         }
 
-        // Set from the parsed human extra-cost rows; the shared recruitment pass stays idle without them.
-        private bool hasHumanExtraCosts;
-
         // Activity callback of the APIShared recruitment-availability registration.
         internal bool IsRecruitmentAvailabilityActive() =>
-            hasHumanExtraCosts && EffectsEnabled && IsUnitCostModeAllowed();
+            EffectsEnabled && IsUnitCostModeAllowed();
 
         // Queried by APIShared for each still-enabled Vanilla recruit button; side-effect free. Buttons
         // of one GUI check share context.Sequence, so the stable query is answered once per check.
@@ -607,10 +656,9 @@ namespace UnitCosts
                 APIShared.VariantOrders.Current(context.LocalPlayerId)?.IsBuilding == false)
                 return false;
 
-            if (!TryGetHumanExtraCosts(unitType, out UnitExtraCostValues costs))
-                return false;
-
+            var costs = DisplayCosts(context.LocalPlayerId, unitType, out var price);
             int amount = context.HoveredUnitType == eChimps.CHIMP_NUM_TYPES ? 1 : Math.Max(1, context.VanillaAmountToMake);
+            if (price != null && price.Maximum() < amount) return true;
             long previousScope = horseCountScope;
             horseCountScope = context.Sequence;
             try
@@ -711,58 +759,11 @@ namespace UnitCosts
                 if (!IsHumanPlayer(playerId))
                     return;
 
-                if (!TryGetHumanExtraCosts(args.NextUnitType, out UnitExtraCostValues costs))
-                    return;
-
-                if (!HasEnoughExtraCosts(playerId, costs, 1, out eGoods missingGood, out bool missingHorse, out int requiredAmount, out int availableAmount))
-                {
-                    if (Shared.DebugLogHelper.DiagnosticsEnabled)
-                        LogDebug("UnitCosts/UnitCostsRuntime/OnUnitTransition.extra-cost-missing",
-                            "UnitCosts transition extra cost missing:",
-                            "unit", args.NextUnitType,
-                            "player", playerId,
-                            "missing", missingHorse ? "HORSE" : missingGood.ToString(),
-                            "required", requiredAmount,
-                            "available", availableAmount);
-                    return;
-                }
-
-                StableHorseSlot horseSlot = default;
-                uint horseUnitGlobalId = 0;
-                bool horseLinked = false;
-                if (costs.RequiresHorse)
-                {
-                    // This hook is UnitCosts' existing successful recruitment commit point.
-                    // Reserve the horse before charging the remaining extra costs.
-                    if (!TryReserveRecruitmentHorse(args.UnitId, playerId, out horseSlot, out horseUnitGlobalId))
-                    {
-                        {
-                            if (Shared.DebugLogHelper.DiagnosticsEnabled)
-                                LogDebug("UnitCosts/UnitCostsRuntime/OnUnitTransition.horse-link-failed",
-                            "UnitCosts transition horse link failed:",
-                            "unit", args.NextUnitType,
-                            "unitId", args.UnitId,
-                            "player", playerId);
-                        }
-                        return;
-                    }
-
-                    horseLinked = true;
-                }
-
-                try
-                {
-                    ApplyExtraCosts(playerId, costs, 1);
-                }
-                catch
-                {
-                    if (horseLinked && !StableHorseAccess.Current.TryRelease(horseSlot, args.UnitId, horseUnitGlobalId))
-                    {
-                        Shared.DebugLogHelper.LogErrorLimited(log, "UnitCosts/recruitment-horse-rollback",
-                            "UnitCosts could not release the horse after failed recruitment costs:", args.UnitId, horseUnitGlobalId);
-                    }
-                    throw;
-                }
+                // PurchaseCosts committed the resources at admission. Only the
+                // stable link needs the identity of the transformed unit.
+                if (humanExtraCosts.TryGetValue(args.NextUnitType, out var costs) && costs.RequiresHorse &&
+                    !TryReserveRecruitmentHorse(args.UnitId, playerId, out _, out _))
+                    Shared.DebugLogHelper.LogWarningLimited(log, "UnitCosts/horse-link", "The required stable horse was unavailable at transition.");
             }
             catch (Exception ex)
             {
@@ -780,17 +781,16 @@ namespace UnitCosts
                 if (APIShared.VariantOrders.Current(args.PlayerId) != null || !IsHumanPlayer(args.PlayerId) || !IsLocalPlayer(args.PlayerId))
                     return;
 
-                if (!TryGetSiegeUnitFromMapper(args.Mappers, out eChimps unitType))
+                // APIShared owns the decision, including reservations already made
+                // for this order. A second local veto could reject the last paid item.
+                if (!args.CustomValidationRules || !args.ForceBlockPlacementState || !TryGetSiegeUnitFromMapper(args.Mappers, out eChimps unitType))
                     return;
 
-                if (!TryGetHumanExtraCosts(unitType, out UnitExtraCostValues costs))
-                    return;
+                var costs = DisplayCosts(args.PlayerId, unitType, out _);
 
                 if (HasEnoughExtraCosts(args.PlayerId, costs, 1, out eGoods missingGood, out bool missingHorse, out int requiredAmount, out int availableAmount))
                     return;
 
-                args.CustomValidationRules = true;
-                args.ForceBlockPlacementState = true;
                 if (Shared.DebugLogHelper.DiagnosticsEnabled)
                     LogDebug("UnitCosts/UnitCostsRuntime/OnBuildingPlacementValidation.blocked-siege-placement",
                         "UnitCosts blocked siege placement:",
@@ -806,63 +806,6 @@ namespace UnitCosts
             {
                 Shared.DebugLogHelper.LogErrorLimited(log, "UnitCosts/UnitCostsRuntime/OnBuildingPlacementValidation.siege-placement-validation-failed", "UnitCosts siege placement validation failed:", ex);
             }
-        }
-
-        private void OnBuildingSpawn(BuildingSpawnEventArgs args)
-        {
-            try
-            {
-                if (!EffectsEnabled || !IsUnitCostModeAllowed())
-                    return;
-
-                if (APIShared.VariantOrders.Current(args.PlayerId) != null || !IsHumanPlayer(args.PlayerId))
-                    return;
-
-                if (!TryGetSiegeUnitFromTentStructure(args.Building, out eChimps unitType))
-                    return;
-
-                if (!TryGetHumanExtraCosts(unitType, out UnitExtraCostValues costs))
-                    return;
-
-                if (!HasEnoughExtraCosts(args.PlayerId, costs, 1, out eGoods missingGood, out bool missingHorse, out int requiredAmount, out int availableAmount))
-                {
-                    if (Shared.DebugLogHelper.DiagnosticsEnabled)
-                        LogDebug("UnitCosts/UnitCostsRuntime/OnBuildingSpawn.siege-extra-cost-skipped",
-                            "UnitCosts siege extra cost skipped after spawn because resources are missing:",
-                            "unit", unitType,
-                            "player", args.PlayerId,
-                            "missing", missingHorse ? "HORSE" : missingGood.ToString(),
-                            "required", requiredAmount,
-                            "available", availableAmount,
-                            "building", args.Building);
-                    if (IsLocalPlayer(args.PlayerId))
-                        ShowMissingResourcesMessageThrottledForSiege(missingGood);
-                    return;
-                }
-
-                ApplyExtraCosts(args.PlayerId, costs, 1);
-                {
-                    if (Shared.DebugLogHelper.DiagnosticsEnabled)
-                        LogDebug("UnitCosts/UnitCostsRuntime/OnBuildingSpawn.applied-siege-extra",
-                    "UnitCosts applied siege extra costs:",
-                    "unit", unitType,
-                    "player", args.PlayerId,
-                    "building", args.Building);
-                }
-            }
-            catch (Exception ex)
-            {
-                Shared.DebugLogHelper.LogErrorLimited(log, "UnitCosts/UnitCostsRuntime/OnBuildingSpawn.building-spawn-failed", "UnitCosts OnBuildingSpawn failed:", ex);
-            }
-        }
-
-        private bool TryGetHumanExtraCosts(eChimps unitType, out UnitExtraCostValues costs)
-        {
-            if (humanExtraCosts.TryGetValue(unitType, out costs) && costs.HasAnyCost())
-                return true;
-
-            costs = null;
-            return false;
         }
 
         private static bool HasEnoughExtraCosts(
@@ -967,22 +910,6 @@ namespace UnitCosts
 
             affordableAmount = 0;
             return false;
-        }
-
-        private static void ApplyExtraCosts(int playerId, UnitExtraCostValues costs, int multiplier)
-        {
-            foreach (KeyValuePair<eGoods, int> entry in costs.Costs)
-            {
-                int amount = entry.Value * multiplier;
-                if (amount > 0)
-                {
-                    GamePlayerManagerAPI.Instance.RemoveGood(playerId, entry.Key, amount);
-                }
-                else if (amount < 0 && entry.Key == eGoods.STORED_GOLD)
-                {
-                    GamePlayerManagerAPI.Instance.TryAddGood(playerId, entry.Key, -amount);
-                }
-            }
         }
 
         // Non-zero while answering one shared recruitment-availability check (its Sequence). Nothing

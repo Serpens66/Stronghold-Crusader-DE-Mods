@@ -72,7 +72,7 @@ namespace InGameTestFramework
             for (int i = 0; i < amounts.Length; i++) amounts[i] = "0";
             string row = "CHIMP_TYPE_SWORDSMAN=" + string.Join(",", amounts) + ",1";
             costs.GetType().GetProperty("HumanExtraUnitCosts").SetValue(costs, row);
-            Runner.Require(((string)Get(costs, "HumanExtraUnitCosts")).Contains(row), "swordsman horse requirement was rejected");
+            Runner.Require(((string)Get(costs, "HumanExtraUnitCosts")).Contains("H,CHIMP_TYPE_SWORDSMAN,HORSE,1"), "swordsman horse requirement was rejected");
 
             object extra = Get(Plugin("ExtraFeatures_Serp"), "Settings");
             Put(extra, "EnableMod", true);

@@ -1,0 +1,95 @@
+# Player costs in BuildingCosts 1.0.128
+
+Requires APIShared 0.107.0 or later on every peer. Use the Human and AI
+columns for absolute overrides. Blank inherits the current base, 0 removes
+the line. A registered building variant uses its own key. APIShared callbacks
+can further distinguish individual players. See APIShared/docs/PURCHASE_COSTS.md.
+
+The host setting PlayerCosts contains semicolon-separated records. Each
+record has H or A, target, good and amount separated by commas. Target and
+good use URI escaping. Unknown keys survive editing. For example
+`H,MAPPER_WELL,STORED_GOLD,12;A,MAPPER_WELL,STORED_GOLD,31` overrides an
+existing global well price only for paid purchases. Buffs scale these values.
+
+Both cost mods keep their historical host keys for relative changes so
+presets and mission permissions continue to work. A stored legacy table
+is read before defaults and converted to `v2|` followed by the same record
+format as PlayerCosts. Each signed change applies after the fixed override
+and before temporary effects. Clearing it restores zero change. A legacy
+negative construction gold entry is a separate success-only grant
+(`GOLD_CREDIT`), even for an otherwise free price. It is never multiplied
+or added to the receipt. Unit horse requirements use `HORSE`.
+
+The global table remains the common basis for readers without a player. Keep one owner for
+each charge, including goods offered by a provider. Native storage contents
+are never copied into the provider balance.
+
+Ordinary purchases keep a receipt by object generation and payer. Later
+price changes leave earlier receipts intact. A custom inventory provider
+must save and resynchronize its own balances. Free placement, terrain and
+native equipment follow their specific engine rules.
+
+## Verification
+
+ConstructionCostsTest.costs-registered-base with the matching BuildingCosts
+layout verifies the global override, visible personal price and actual
+construction. Run 251 charged the Human 12 gold and three cloth, refused a
+second order without cloth, and charged the AI 31 gold. After reload, removal
+at 50 percent with the engine's 0.5 gold multiplier returned three gold
+during the refund event and one cloth. The total wallet change across the
+whole command also included a separate ten gold. Use event deltas for this
+check. Run 247 (paired 476) checked cost effects on two peers across two
+real repairs of divergent effect state.
+
+Run 256 also confirmed the visible detailed cost line before and after
+loading, a second well with a registered variant at seven gold and one
+cloth, and default prices after disabling the mod. MP-player-costs-host
+258 (paired 480) built the same paid well on both peers at tick 1600.
+The six-cloth requirement was discounted to three. Both peers charged
+12 gold and kept two cloth for the subsequent troop order. The building
+fixture calls CreatePrefab in synchronized simulation on each peer.
+The troop command uses the host's network queue.
+
+## Physical goods and multiplayer
+
+Use APIShared 0.114.0 or later for native multiplayer purchases. UnitCosts
+and BuildingCosts use the same inventory and owner sequence. A registered
+stockpile good needs no second balance and no opt-in by the supplying mod.
+Ordinary stockpile claims participate in the native storage save record.
+Protected storage and standalone production cargo retain their mode limits.
+
+Test with Tests.ps1 and the matching workspace SDK. Use the Script Extender
+for MP-pooled-workshop-save-host and add MakeDesync and BugfixesAndQoL for
+MP-pooled-workshop-repair-host. Include both cost mods for MP-player-costs-host.
+The save and repair scenarios keep a workshop delivery in flight while
+checking the two physical pads independently. The carrier delivers armour,
+while the pads hold wax.
+
+On 2026-12-26 run 281 (paired 491, SDK 0.113.0) passed 31 host and 19 client
+steps. Both clients restored the 4 and 3 items on slots 6/983 and 8/985.
+Delivery occurred once at tick 4488. In run 284 (paired 492, SDK 0.114.0)
+the client deliberately dropped from 7 to 0 and later 7 to 3. Both host
+records transferred 608 bytes each. The two peers restored 7 after each
+repair and delivered once at tick 4818. All in-game steps passed. The
+original outer assertion expected exactly one transfer and rejected that run.
+
+Run 294 (paired 496, SDK 0.114.0) exercised both mods with migrated
+adjustments and a physical inventory. Each peer paid 10 + 2 gold, three
+cloth and three wax for the well at tick 1600. Recruitment then consumed
+the remaining two cloth and three wax. The host queued demolition after
+the unit transition. Both peers received one cloth and one wax back.
+
+Run 293 (0.114.0) restored the delivery and physical claims from a local
+save. A well consumed one armour and three wax. Demolition returned one
+wax and zero armour. Run 296 verified the migrated well setting, edited
+the AI adjustment through the profile cell and observed the rollover in
+both sessions. It checked the ordinary price of 12, the variant at seven
+and AI at 31. The AI bought a mangonel at 17 and a ballista at 63, each
+with two cloth. Each purchase consumed the exact available budget.
+
+The final 0.114.0 repeats on 2026-12-26 passed with full restoration.
+Run 297 (paired 497) required separate nonzero transfers for repairs
+one and two. Both clients restored the 4/3 split after losing all and
+then four units on the client. The delivery was credited at tick 5016.
+Run 298 (paired 498) finished the save/load cycle with identical sector
+generations and a single delivery on both peers at tick 4575.

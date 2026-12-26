@@ -2107,12 +2107,20 @@ if ($RestoreLayout) {
     try {
         try { $locked = $mutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $locked = $true }
         if (-not $locked) { throw 'Another in-game test is using the host game.' }
-        Assert-TestReservation
+        Assert-TestReservation -RestoreOnly
         $checks = Get-Preconditions -RestoreOnly
         foreach ($check in $checks) { Write-ProgressLine ('[{0}] {1}: {2}' -f $(if ($check.Ok) { 'OK' } else { 'BLOCK' }), $check.Check, $check.Detail) }
         $blocked = @($checks | Where-Object { -not $_.Ok })
-        if ($blocked.Count) { throw ('Preconditions failed before any change: ' + (($blocked | ForEach-Object { $_.Check + ' (' + $_.Detail + ')' }) -join '; ')) }
+        # A stuck client must not leave the host in the temporary layout.
+        # Both inventories must have been validated. Keep the shared backup
+        # and fail the paired restoration until the client is also closed.
+        $deferClient = $blocked.Count -eq 1 -and $blocked[0].Check -eq 'client-log-free'
+        if ($blocked.Count -and !$deferClient) { throw ('Preconditions failed before any change: ' + (($blocked | ForEach-Object { $_.Check + ' (' + $_.Detail + ')' }) -join '; ')) }
         foreach ($side in @($hostSide, $clientSide)) {
+            if ($deferClient -and $side.Name -eq 'client') {
+                $failures.Add('Client log still locked. Client rollback and shared backups retained.')
+                continue
+            }
             $session = $side.LoadedSession
             if (-not $session) { Write-ProgressLine "$($side.Name): no layout session, nothing to restore."; continue }
             Use-LayoutSession $side $session
@@ -2131,7 +2139,7 @@ if ($RestoreLayout) {
                 else { Write-ProgressLine "$($side.Name): plugins and patchers restored and verified; rollback folder and session removed." }
             } catch { $failures.Add($_.Exception.Message) }
         }
-        if (-not $DryRun) { Remove-PendingBackups }
+        if (-not $DryRun -and !$deferClient) { Remove-PendingBackups }
     } catch { $failures.Add($_.Exception.Message) }
     finally {
         if ($locked) { $mutex.ReleaseMutex() }
@@ -2803,6 +2811,17 @@ try {
                     $steam = Get-ClientSteamGameState $ClientRoot
                     $clientExitConfirmed = $steam.Fresh -and $steam.State -ceq 'Stopped'
                 }
+                # Still holding the installation mutex. The watcher may only have
+                # tracked Steam's first process, while the actual game still runs.
+                if (!$clientExitConfirmed -and $env:SHCDE_TEST_JOB) {
+                    try {
+                        Assert-TestReservation -RequireClient
+                        Write-ProgressLine "Exclusive client reservation confirmed. Requesting path-verified game stop for $label."
+                        $clientStop = Request-ClientGameStop -ClientRoot $ClientRoot -Label $label -AnyInstance
+                        $clientExitConfirmed = $clientStop.Stopped
+                        Write-ProgressLine ('Client installation stop: ' + $clientStop.Detail)
+                    } catch { Write-ProgressLine ('Client installation stop unavailable: ' + $_.Exception.Message) }
+                }
                 $clientSide.Exited = $clientExitConfirmed -and (Test-LogUnlocked $clientSide.Log)
                 if (-not $clientSide.Exited) { $failures.Add('Client exit unconfirmed after stop request: ' + $clientStop.Detail) }
                 elseif (-not $runError) { $failures.Add('Client game did not exit on its own: ' + $clientStop.Detail) }
@@ -2974,9 +2993,15 @@ try {
         foreach ($side in @($hostSide, $clientSide)) {
             if ($side.Scenario.Does -ccontains 'PooledWorkshop.ExpectDelivery') {
                 $transfers = @($side.Tail.Lines | Where-Object { $_ -cmatch '\bRESYNC_DATA_COMPLETED\b' })
-                if ($transfers.Count -ne 1 -or $transfers[0] -cnotmatch
-                    'RESYNC_DATA_COMPLETED repair=1 records=[1-9][0-9]* requestedRecords=[1-9][0-9]* transferredBytes=[1-9][0-9]*$') {
-                    $failures.Add("$($side.Name): expected actual host data transfer for the pooled workshop repair.")
+                if ($transfers.Count -ne 2) {
+                    $failures.Add("$($side.Name): expected two pooled workshop repairs, got $($transfers.Count).")
+                } else {
+                    foreach ($repair in 1, 2) {
+                        $pattern = 'RESYNC_DATA_COMPLETED repair={0} records=[1-9][0-9]* requestedRecords=[1-9][0-9]* transferredBytes=[1-9][0-9]*$' -f $repair
+                        if ($transfers[$repair - 1] -cnotmatch $pattern) {
+                            $failures.Add("$($side.Name): missing host data transfer for pooled workshop repair $repair.")
+                        }
+                    }
                 }
             }
             $repairFixture = @($side.Scenario.Does | Where-Object { $_ -cin $pairedWitnesses.Keys }).Count -gt 0

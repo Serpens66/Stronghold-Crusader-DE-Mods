@@ -4,6 +4,10 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using APIShared;
 using APIShared.Modifiers;
+using APIShared.Recruitment;
+using APIShared.Buildings;
+using APIShared.Costs;
+using APIShared.Goods;
 using APIShared.Multiplayer;
 using SHCDESE.Interop;
 using APIShared.Simulation;
@@ -33,6 +37,29 @@ namespace InGameTestFramework
         private static readonly EffectKey Archer = GameEffects.Unit(eChimps.CHIMP_TYPE_ARCHER);
         private static readonly EffectKey Mill = GameEffects.Building(eStructs.STRUCT_MILL);
         private static int checkedRepairs;
+        private static readonly CustomGoodsInventory Fabric = new CustomGoodsInventory();
+        private static PurchaseGood cloth;
+        private static readonly ConstructionCostTarget Well = ConstructionCostTarget.FromStructure(eStructs.STRUCT_WELL);
+
+        private static void ConfigureCosts()
+        {
+            var owner = Fabric.ForOwner(FrameworkPlugin.Guid);
+            if (!owner.TryRegister("cloth", 100, out var item, out string why) ||
+                !PurchaseCosts.TryOffer(owner, item, "Test cloth", out cloth) ||
+                !PurchaseCosts.TryRegister(FrameworkPlugin.Guid, true, price =>
+                {
+                    if (price.Building.Equals(Well))
+                    {
+                        price.Set(nameof(eGoods.STORED_GOLD), price.Player == 1 ? 12 : 31);
+                        price.Set(cloth.Key, 4);
+                    }
+                }, out why) ||
+                !PurchaseCosts.TryRegister(FrameworkPlugin.Guid, false, price =>
+                {
+                    if (price.Unit == eChimps.CHIMP_TYPE_ARCHER) price.Set(cloth.Key, 6);
+                }, out why))
+                failure = why ?? "Custom goods setup failed.";
+        }
 
         private static readonly EffectContext BuyWood = new EffectContext(EffectAxis.Good,
             GameEffects.Good(eGoods.STORED_WOOD_PLANKS)).And(EffectAxis.Trade, EffectContext.Buy);
@@ -45,6 +72,10 @@ namespace InGameTestFramework
             var handle = GameEffects.Current.For(Training);
             var troops = new EffectTarget(domain: EffectDomain.Unit, type: Archer, owner: 1);
             return handle.TryBatch(draft =>
+                draft.TryApply("well-cloth", EffectCatalog.ConstructionCost,
+                    new EffectTarget(domain: EffectDomain.Building, owner: 1).WithContext(
+                        new EffectContext(EffectAxis.Material, cloth.Effect)), client ? 0.75m : 0.5m) &&
+                draft.TryApply("archer-cloth", EffectCatalog.RecruitmentGoods, troops, client ? 1m : 0.5m) &&
                 draft.TryApply("price", EffectCatalog.RecruitmentGold, troops, client ? 0.75m : 0.5m) &&
                 draft.TryApply("healer", EffectCatalog.HealingGiven,
                     new EffectTarget(domain: EffectDomain.Unit, type: GameEffects.Unit(eChimps.CHIMP_TYPE_BEDOUIN_HEALER),
@@ -59,8 +90,8 @@ namespace InGameTestFramework
                     new EffectTarget(domain: EffectDomain.Building, type: Mill, owner: 1)
                         .WithContext(new EffectContext(EffectAxis.Output, GameEffects.Good(eGoods.STORED_FLOUR))), 1.25m) &&
                 draft.TryApply("tax", EffectCatalog.TaxIncome, new EffectTarget(EffectSubject.Player(1)), 1.25m)) &&
-                GameEffects.Current.RecruitmentPrice(1, Archer, 40) == (client ? 30 : 20) &&
-                GameEffects.Current.RecruitmentPrice(2, Archer, 44) == 44;
+                RecruitmentGold.Quote(1, eChimps.CHIMP_TYPE_ARCHER) == (client ? 30 : 20) &&
+                RecruitmentGold.Quote(2, eChimps.CHIMP_TYPE_ARCHER) == 44;
         }
 
         private static void CheckEffects()
@@ -81,7 +112,13 @@ namespace InGameTestFramework
                 current.Evaluate(other, EffectCatalog.SiegeAmmoAmount, 20) != 20)
                 throw new InvalidOperationException("Repaired siege packages differ.");
             var mill = new EffectSubject(EffectDomain.Building, 1, 1, 1, Mill, 1);
-            if (GameEffects.Current.RecruitmentPrice(1, Archer, 40) != 20 || GameEffects.Current.RecruitmentPrice(2, Archer, 44) != 44 ||
+            if (RecruitmentGold.Quote(1, eChimps.CHIMP_TYPE_ARCHER) != 20 || RecruitmentGold.Quote(2, eChimps.CHIMP_TYPE_ARCHER) != 44 ||
+                PurchaseCosts.Construction(1, Well).Get(cloth.Key) != 2 ||
+                PurchaseCosts.Construction(2, Well).Get(cloth.Key) != 4 ||
+                PurchaseCosts.Construction(1, Well).Get(nameof(eGoods.STORED_GOLD)) != 12 ||
+                PurchaseCosts.Construction(2, Well).Get(nameof(eGoods.STORED_GOLD)) != 31 ||
+                PurchaseCosts.RecruitmentGoods(1, eChimps.CHIMP_TYPE_ARCHER).Get(cloth.Key) != 3 ||
+                PurchaseCosts.RecruitmentGoods(2, eChimps.CHIMP_TYPE_ARCHER).Get(cloth.Key) != 6 ||
                 current.Evaluate(EffectSubject.Player(1), EffectCatalog.MarketPrice, 76, BuyWood) != 38 ||
                 current.Evaluate(EffectSubject.Player(2), EffectCatalog.MarketPrice, 76, BuyWood) != 76 ||
                 current.Evaluate(archer, EffectCatalog.MovementSpeed, 4) != 6 ||
@@ -91,18 +128,23 @@ namespace InGameTestFramework
                 current.Evaluate(EffectSubject.Player(1), EffectCatalog.TaxIncome, 4) != 5)
             { failure = "Gameplay effects differ after repair " + completions; return; }
             checkedRepairs = completions;
-            AcceptLog.Info($"EFFECT_REPAIR confirmed={checkedRepairs} ammo=40/8 otherAmmo=20/10 healGiven=5 healReceived=20 price=20 other=44 speed=6 flour=5 unspecified=4 tax=5 wood=38 otherWood=76");
+            AcceptLog.Info($"EFFECT_REPAIR confirmed={checkedRepairs} ammo=40/8 otherAmmo=20/10 healGiven=5 healReceived=20 price=20 other=44 speed=6 flour=5 unspecified=4 tax=5 wood=38 otherWood=76 well=12/31 cloth=2/4 archerCloth=3/6");
         }
 
         private static void Register()
         {
             if (!mixed)
             {
-                foreach (var key in new[] { EffectCatalog.Production, EffectCatalog.MarketPrice, EffectCatalog.RecruitmentGold,
+                ConfigureCosts();
+                if (failure != null) return;
+                foreach (var key in new[] { EffectCatalog.ConstructionCost, EffectCatalog.RecruitmentGoods, EffectCatalog.Production, EffectCatalog.MarketPrice, EffectCatalog.RecruitmentGold,
                     EffectCatalog.HealingGiven, EffectCatalog.HealingReceived,
                     EffectCatalog.SiegeAmmoCost, EffectCatalog.SiegeAmmoAmount,
                     EffectCatalog.MovementSpeed, EffectCatalog.TaxIncome })
                     if (!GameplayEffects.TryEnable(key, out string error)) { failure = error; return; }
+                if (!RecruitmentGold.TryRegister(FrameworkPlugin.Guid,
+                    (payer, carrier, variant, current) => carrier == eChimps.CHIMP_TYPE_ARCHER && variant == null
+                        ? (payer == 1 ? 40 : 44) : current, out string why)) { failure = why; return; }
                 if (!GameEffects.Catalog.TryRegisterEffect(Training)) { failure = "Training registration failed."; return; }
             }
             byte[] Capture() => BitConverter.GetBytes(value);

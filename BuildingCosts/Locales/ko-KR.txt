@@ -76,3 +76,8 @@ BuildingCosts.BaseTitle=Base costs (Human + AI)
 BuildingCosts.HumanTitle=Extra costs (Human)
 BuildingCosts.HumanHelp=Additional costs apply only to human players. 0 = no extra cost. Resources are charged only for successful construction. Paid extra costs follow the current demolition refund policy. Gold may be negative to grant a construction reward.
 BuildingCosts.HumanCellHelp=0 = no extra cost; materials: 0 to 100; gold: -10000 to 10000. Negative gold is granted after successful construction.
+Costs.Profiles=플레이어별 가격
+Costs.Human=사람
+Costs.AI=AI
+Costs.ProfileHelp=빈칸은 기본 가격을 사용하고 0은 가격을 0으로 설정합니다. ±에 변경량(예: -4)을 입력하세요. 보너스는 마지막에 적용됩니다.
+Costs.Credit=건설 시 금 보상 (사람)

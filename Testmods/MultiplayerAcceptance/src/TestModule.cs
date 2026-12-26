@@ -21,6 +21,7 @@ namespace InGameTestFramework
             LobbySteps.RegisterPendingRescueSaveChecks();
             LobbySteps.RegisterStableAccessPostConfirmationChecks();
             LobbySteps.RegisterCastlePlannerChecks();
+            if (scenario.Series == "MP-player-costs") PurchaseProbe.Install(scenario.Role == "host");
             PairedResyncSteps.Register();
             PairedResyncSteps.RegisterRaid();
             PairedFastMovementSteps.Register();

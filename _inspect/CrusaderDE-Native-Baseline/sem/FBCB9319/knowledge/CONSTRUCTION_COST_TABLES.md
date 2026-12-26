@@ -186,3 +186,40 @@ flows in `semantic-decompiled-functions.c` establish the following:
   quarry construction. The delayed statue position search at `0xE8340` also
   passes byte `0`, with argument six `-2`. On site acceptance it invokes
   `0x6D580` with the chosen statue mapper and size `2`.
+
+### Construction price readers and payers (2026-12-25) [Vanilla facts]
+
+Static audit on the canonical FBCB9319 image above. Compared function bytes
+with semantic-functions.jsonl rawHash, read semantic-decompiled-functions.c
+and checked call sites and price reads in the installed x64 image.
+
+- Affordability at 0xCC420 uses mapper resolution, a payer and the five live
+  fields. Its callers include input 0x8BD60/0x90CD0, Chore 28 at 0x12293,
+  Chore 42 at 0x13A4F and the helpers 0x50D80, 0x50E00, 0x50F90, 0x51190,
+  0x51270, 0x51540, 0x51790, 0x52270, 0x55270 and 0x59730. In Chore 28
+  the test is bypassed when the flag at 0x88574B90 is zero.
+- All three direct calls to 0xC8A90 are at 0x6DF40 (ordinary builder),
+  0x13B62 (stationary weapon) and 0x29E8E (AI weapon). The AI path at
+  0x29D63..0x29D9D compares row gold against payer gold plus an allowance
+  before calling 0x17FEF0 at 0x29E27. It does not call 0xCC420.
+- 0xB9710 tests available wood against row 3 at 0xB9759 and row 19 at
+  0xB9796 under the first-building flags. Its row 26 case uses mode flags.
+  0x2B490 separately reads wood for rows 26 and 19 at 0x2B4AB and 0x2B4CE.
+  These fixed reads bypass the five-field lookup in 0xCC420.
+- 0xB6F70 reads current wood/stone for repair. 0xC4480 reads current costs
+  at refund, including dedicated stationary weapon branches. A current row
+  alone does not establish which amount was paid at creation.
+- In the FBCB9319 instruction stream the cost operands at 0xCC48D use
+  EBX as payer and ECX as row. At 0xC8B3D the corresponding values are
+  EDI and EBP. In-game run 248 verified a paid Human well at 12 gold
+  with both native tables still configured for 20, and a 12-gold hover
+  before and after reload. This covers the ordinary well path only.
+- AI stationary purchases use table 0x2CEF00 (two four-dword entries
+  2/41/86/0 and 3/61/87/0). At 0x29DBD, after the delay and allowance
+  checks, R14 is payer times 0x583C. The MOVSXD at 0x29DC6 loads the
+  equipment index. Indices 0 and 1 call 0x17FEF0 at 0x29E27. At 0x29E2C
+  EAX is the unit slot. The path stores slot and global ID before calling
+  0xC8A90 at 0x29E8E. Index >= 2 takes the distinct branch to 0x2A13A.
+  0x2A0E6 continues the selection loop while R15 still holds the table
+  pointer. After 0x29DEA it holds the unit base. 0x2A1E1 instead resets
+  the purchase delay then exits through 0x2A0A7.

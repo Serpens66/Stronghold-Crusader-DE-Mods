@@ -8,7 +8,7 @@ Buildbezogene Abläufe und Prüfungslisten in diesen Anweisungen sind Empfehlung
 
 Allgemeine Richtlinie: [Auftrag und begründete Entscheidungen](<D:/CDesktopLink/Unterlagen/AI Agent Tools/Richtlinien/allgemeines-arbeiten.md>). Die SHCDE-Ergänzungen dieser Datei bleiben maßgeblich.
 
-**Beispiel Client-Wächter:** Auf ausdrücklichen Stoppbefehl muss der Wächter den eindeutig identifizierten SHCDE-Spielprozess auch dann beenden können, wenn er ihn nicht selbst gestartet hat. Der Startweg spielt dabei keine Rolle. Zielprozess und Autorisierung des Stoppbefehls prüfen, damit keine unbeteiligten Prozesse beendet werden. Die automatische Bereinigung eines Testlaufs bleibt auf dessen eigene Prozesse begrenzt.
+**Beispiel Client-Wächter:** Auf ausdrücklichen Stoppbefehl muss der Wächter den eindeutig identifizierten SHCDE-Spielprozess auch dann beenden können, wenn er ihn nicht selbst gestartet hat. Der Startweg spielt dabei keine Rolle. Zielprozess und Autorisierung des Stoppbefehls prüfen, damit keine unbeteiligten Prozesse beendet werden. Der Nutzer erlaubt und verlangt ausdrücklich, dass der Client-Wächter SHCDE auch unabhängig vom Startweg beendet, wenn kein anderer Chat das Spiel verwendet. Vorher die Belegung über Tests.ps1 und bekannte parallele Arbeiten prüfen. Beim Paarlauf zuerst den laufgebundenen Stopp nutzen, bei Bedarf den pfadgeprüften Stopp mit `-AnyInstance`. Keine erneute Freigabe nötig. Andere Programme bleiben unberührt.
 
 ## 1. Themendateien: Pflichtlektüre nach Auslöser
 

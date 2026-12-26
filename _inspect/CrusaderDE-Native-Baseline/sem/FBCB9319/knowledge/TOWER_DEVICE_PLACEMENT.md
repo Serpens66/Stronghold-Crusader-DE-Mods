@@ -79,6 +79,21 @@ eviction of present units was found on this path.
 at `0x29E27`, at the AIV tile. It requires the same two tower types (`0x29D41`)
 and has no occupancy read either.
 
+The AI call at `0x2AEE4` passes the policy pointer and player. With player
+offset `P = player * 0x583C`, entry requires a lord at `P + 0x379D0D0`,
+a positive slot at `P + 0x379AFCC` whose structure is `0x18` (Engineers'
+Guild), and a nonzero plan flag at `P + 0x379E744`. The table at `0x2CEF00`
+maps its first two entries to AIV groups 2 and 3, unit types 41 and 61,
+and price rows 86 and 87. The gold test at `0x29D7B..0x29D9D` includes the
+lord's credit. The delay test follows before tile conversion at `0x29DBD`.
+The native payment call at `0x29E8E` follows unit creation and slot assignment.
+
+Single-player evidence in `.work/t/ingame/268` (ConstructionCostsTest,
+costs-registered-base, APIShared 0.110.0) exercised the real routine with
+a fixed one-target plan, actual AI guild/towers, zero credit and delay.
+Both device types were created for their AI owner at the configured price.
+The fixture bypasses normal scheduling and does not establish AI strategy.
+
 ## Crew
 
 Both weapons use the same crew search (Mangonel handler `0x1547F0`, Ballista

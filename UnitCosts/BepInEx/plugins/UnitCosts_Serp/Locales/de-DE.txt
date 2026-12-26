@@ -54,7 +54,7 @@ UnitCosts.Help=Gold -1 lässt aktuelle Kosten unverändert. Explizite Goldwerte 
 UnitCosts.NoWeapons=Keine Waffen
 UnitCosts.NoWeaponsHelp={0}: Entfernt alle vier Waffen- und Pferdeanforderungen für menschliche Spieler und KI. Abwählen nimmt nur eigene Änderungen zurück; spätere Änderungen anderer Mods bleiben erhalten.
 UnitCosts.ExtraTitle=Zusatzkosten (nur Mensch)
-UnitCosts.ExtraHelp=0 = keine Zusatzkosten. Positive Werte werden zusätzlich abgezogen; negatives Gold wird bis maximal zu den aktuellen Goldkosten erstattet. Ein gesetztes Pferd reserviert für die rekrutierte Einheit ein verfügbares Stallpferd. KI-Spieler ignorieren diese Tabelle.
+UnitCosts.ExtraHelp=0 = keine Zusatzkosten. Bei der Rekrutierung erhöht oder senkt der Goldwert den Preis vor vorübergehenden Boni. Der Preis sinkt höchstens auf null. Ein gesetztes Pferd reserviert für die rekrutierte Einheit ein verfügbares Stallpferd. KI-Spieler ignorieren diese Tabelle.
 UnitCosts.UnitHeader=Einheit
 UnitCosts.Slot1Header=Platz 1
 UnitCosts.Slot2Header=Platz 2
@@ -80,3 +80,7 @@ Common.ModSettingsSearchClearHelp=Leert den Einstellungsfilter.
 Common.ModSettingsSearchNoResults=Keine passenden Einstellungen gefunden.
 Common.SettingsSourceHelp=Setzt die Einstellungen dieser Mod auf die gewählte Quelle zurück. Eigene Presets bleiben unverändert. Im Mehrspieler kann nur der Host die Host-Einstellungen zurücksetzen.
 Common.PresetLoadFailedTitle=Preset konnte nicht geladen werden
+Costs.Profiles=Preise nach Spieler
+Costs.Human=Mensch
+Costs.AI=KI
+Costs.ProfileHelp=Leer übernimmt den Grundpreis. 0 setzt den Preis auf null. In ± den Auf- oder Abschlag eingeben, z. B. -4. Danach gelten Boni.

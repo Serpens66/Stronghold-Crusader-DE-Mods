@@ -5,6 +5,8 @@
     "EconomyAcceptance"
   ],
   "actions": [
+    "Purchases.Configure",
+    "Purchases.Check",
     "Paired.Effects",
     "AiWallIsolated.Arm",
     "AiWallIsolated.Observe",
@@ -176,6 +178,7 @@
     "PendingRescue.ReadArchive",
     "PendingRescue.WaitSaveWindow",
     "PooledWorkshop.Build",
+    "PooledWorkshop.Drift",
     "PooledWorkshop.ExpectDelivery",
     "PooledWorkshop.ExpectRestored",
     "PooledWorkshop.ExpectRestoredDelivery",
@@ -550,6 +553,16 @@
     {
       "id": "MP-mod-drift-client",
       "role": "client"
+    },
+    {
+      "id": "MP-player-costs-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-player-costs-host",
+      "role": "host",
+      "client": "MP-player-costs-client.json",
+      "mods": ["BuildingCosts", "UnitCosts"]
     },
     {
       "id": "MP-mod-drift-host",

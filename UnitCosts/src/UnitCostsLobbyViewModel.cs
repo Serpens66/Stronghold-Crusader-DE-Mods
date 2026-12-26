@@ -14,13 +14,13 @@ using System.Text;
 
 namespace UnitCosts
 {
-    public sealed class UnitCostsLobbyViewModel : APIShared.ModSettings.PresetLobbyModSettingsViewModel
+    public sealed class UnitCostsLobbyViewModel : APIShared.ModSettings.PresetLobbyModSettingsViewModel, IModSettingsStoredSnapshotMigration
     {
         public event Action<string> SettingChanged;
 
         private bool enableMod = true;
         private string unitCosts = CreateDefaultUnitCosts();
-        private string humanExtraUnitCosts = CreateDefaultHumanExtraUnitCosts();
+        private string humanExtraUnitCosts = Shared.CostProfiles.Prefix;
         private bool updatingEntries;
         private const string HorseSerializedKey = "HORSE";
 
@@ -115,7 +115,7 @@ namespace UnitCosts
                     if (!rows.Exists(row => row.Key == order.Key))
                         rows.Add(new ExtraCostEntryViewModel(order.Key, order.ToString(), eChimps.CHIMP_TYPE_NULL,
                             null, saved.TryGetValue(order.Key, out var value) ? value : CreateEmptyExtraCosts(),
-                            () => CanMutateSetting(nameof(HumanExtraUnitCosts)), OnExtraEntryChanged));
+                            () => CanMutateSetting(nameof(HumanExtraUnitCosts)), publish: OnExtraEntryChanged));
                 }
                 variantRows = catalog.Count;
                 return extraCostEntries;
@@ -160,7 +160,7 @@ namespace UnitCosts
                 ApplySerializedCostsToEntries(value);
                 SettingChanged?.Invoke(nameof(UnitCosts));
                 OnPropertyChanged(nameof(UnitCosts));
-                NormalizeExtraCostsAfterNativeGoldChange();
+                RefreshExtraCostsAfterNativeGoldChange();
             }
         }
 
@@ -173,13 +173,136 @@ namespace UnitCosts
                 if (!CanMutateSetting(nameof(HumanExtraUnitCosts)))
                     return;
 
+                var next = ConvertChanges(value);
+                value = next.ToString();
                 if (Equals(humanExtraUnitCosts, value))
                     return;
 
+                adjustments = next;
                 humanExtraUnitCosts = value;
+                OnPropertyChanged(nameof(ProfileOption));
+                OnPropertyChanged(nameof(ProfileCells));
                 ApplySerializedExtraCostsToEntries(value);
                 SettingChanged?.Invoke(nameof(HumanExtraUnitCosts));
                 OnPropertyChanged(nameof(HumanExtraUnitCosts));
+            }
+        }
+
+        private static Shared.CostProfiles ConvertChanges(string value)
+        {
+            if (value?.StartsWith(Shared.CostProfiles.Prefix, StringComparison.Ordinal) == true)
+                return new Shared.CostProfiles(value, true);
+            var next = new Shared.CostProfiles(changes: true);
+            foreach (var row in ParseSerializedExtraCosts(value))
+            {
+                string key = Enum.TryParse(row.Key, true, out eChimps unit) ? unit.ToString() : row.Key;
+                foreach (var item in row.Value.Costs) next.Import(key, item.Key.ToString(), item.Value);
+                if (row.Value.RequiresHorse) next.Import(key, Shared.CostProfiles.Horse, 1);
+            }
+            return next;
+        }
+
+        public Dictionary<string, byte[]> System_MigrateStoredSnapshot(Dictionary<string, byte[]> snapshot)
+        {
+            var result = new Dictionary<string, byte[]>(snapshot, snapshot.Comparer);
+            if (snapshot.TryGetValue(nameof(HumanExtraUnitCosts), out byte[] bytes))
+            {
+                string raw = bytes == null ? null : MessagePack.MessagePackSerializer.Deserialize<string>(bytes);
+                result[nameof(HumanExtraUnitCosts)] = MessagePack.MessagePackSerializer.Serialize(ConvertChanges(raw).ToString());
+            }
+            return result;
+        }
+
+        private string SelectedTarget => ExtraCostEntries[priceTarget].Key;
+        public Visibility ProfileOptionVisible => Enum.TryParse(SelectedTarget, out eChimps unit) && IsHorseCostSupported(unit)
+            ? Visibility.Visible : Visibility.Collapsed;
+        public bool ProfileOption
+        {
+            get => adjustments.Read(SelectedTarget, false, Shared.CostProfiles.Horse) == "1";
+            set
+            {
+                if (ProfileOptionVisible == Visibility.Visible)
+                    HumanExtraUnitCosts = adjustments.Edit(SelectedTarget, false, Shared.CostProfiles.Horse, value ? "1" : "");
+            }
+        }
+
+        private volatile Shared.CostProfiles profiles = new Shared.CostProfiles();
+        private int priceTarget;
+        internal Shared.CostProfiles Profiles => profiles;
+        private volatile Shared.CostProfiles adjustments = new Shared.CostProfiles(changes: true);
+        internal Shared.CostProfiles Adjustments => adjustments;
+
+        [SyncHostOnly]
+        public string PlayerCosts
+        {
+            get => profiles.ToString();
+            set
+            {
+                if (!CanMutateSetting(nameof(PlayerCosts)) || value == PlayerCosts) return;
+                profiles = new Shared.CostProfiles(value);
+                SettingChanged?.Invoke(nameof(PlayerCosts));
+                OnPropertyChanged(nameof(PlayerCosts));
+                OnPropertyChanged(nameof(ProfileCells));
+            }
+        }
+
+        public string ProfileHumanChange => ProfileHuman + " ±";
+        public string ProfileAIChange => ProfileAI + " ±";
+        public string ProfileTitle => SerpLocalization.Get("Costs.Profiles");
+        public string ProfileHelp => SerpLocalization.Get("Costs.ProfileHelp");
+        public string ProfileHuman => SerpLocalization.Get("Costs.Human");
+        public string ProfileAI => SerpLocalization.Get("Costs.AI");
+        public IReadOnlyList<string> ProfileTargets
+        {
+            get
+            {
+                var names = new List<string>();
+                foreach (var row in ExtraCostEntries) names.Add(row.DisplayName ?? row.Key);
+                return names;
+            }
+        }
+
+        public int ProfileIndex
+        {
+            get => priceTarget;
+            set
+            {
+                if (value < 0 || value >= ExtraCostEntries.Count || value == priceTarget) return;
+                priceTarget = value;
+                OnPropertyChanged(nameof(ProfileOptionVisible));
+                OnPropertyChanged(nameof(ProfileOption));
+                OnPropertyChanged(nameof(ProfileIndex));
+                OnPropertyChanged(nameof(ProfileCells));
+            }
+        }
+
+        public IReadOnlyList<Shared.CostProfileCell> ProfileCells
+        {
+            get
+            {
+                var cells = new List<Shared.CostProfileCell>();
+                var rows = ExtraCostEntries;
+                if (priceTarget >= rows.Count) return cells;
+                string key = rows[priceTarget].Key;
+                string Read(bool ai, string good) => profiles.Read(key, ai, good);
+                string Change(bool ai, string good) => adjustments.Read(key, ai, good);
+                void EditChange(bool ai, string good, string amount)
+                {
+                    if (!CanMutateSetting(nameof(HumanExtraUnitCosts))) return;
+                    string result = adjustments.Edit(key, ai, good, amount);
+                    if (result != null) HumanExtraUnitCosts = result;
+                }
+                void Write(bool ai, string good, string amount)
+                {
+                    if (!CanMutateSetting(nameof(PlayerCosts))) return;
+                    string result = profiles.Edit(key, ai, good, amount);
+                    if (result != null) PlayerCosts = result;
+                }
+                foreach (var good in HumanExtraCostGoods)
+                    cells.Add(new Shared.CostProfileCell(GetGoodOptionDisplayName(good), good.ToString(), ProfileHelp, Read, Write, Change, EditChange));
+                foreach (var good in APIShared.Costs.PurchaseCosts.Goods)
+                    cells.Add(new Shared.CostProfileCell(good.DisplayName, good.Key, good.Key + " · " + ProfileHelp, Read, Write, Change, EditChange));
+                return cells;
             }
         }
 
@@ -189,6 +312,7 @@ namespace UnitCosts
                 return;
 
             EnableMod = true;
+            PlayerCosts = string.Empty;
             UnitCosts = CreateDefaultUnitCosts();
             HumanExtraUnitCosts = CreateDefaultHumanExtraUnitCosts();
         }
@@ -383,7 +507,7 @@ namespace UnitCosts
                     null,
                     value,
                     () => CanMutateSetting(nameof(HumanExtraUnitCosts)),
-                    OnExtraEntryChanged));
+                    publish: OnExtraEntryChanged));
             }
 
             return entries;
@@ -432,6 +556,18 @@ namespace UnitCosts
         internal static Dictionary<string, UnitExtraCostValues> ParseSerializedExtraCosts(string text)
         {
             Dictionary<string, UnitExtraCostValues> result = new Dictionary<string, UnitExtraCostValues>(StringComparer.OrdinalIgnoreCase);
+            if (text?.StartsWith(Shared.CostProfiles.Prefix, StringComparison.Ordinal) == true)
+            {
+                var changes = new Shared.CostProfiles(text, true);
+                foreach (string key in changes.HumanTargets)
+                {
+                    var amounts = new Dictionary<eGoods, int>();
+                    foreach (var item in changes.HumanValues(key))
+                        if (Enum.TryParse(item.Key, out eGoods good) && item.Value > 0) amounts[good] = item.Value;
+                    result[key] = new UnitExtraCostValues(amounts, changes.Read(key, false, Shared.CostProfiles.Horse) == "1");
+                }
+                return result;
+            }
             if (string.IsNullOrWhiteSpace(text))
                 return result;
 
@@ -536,17 +672,13 @@ namespace UnitCosts
             unitCosts = BuildSerializedCosts();
             SettingChanged?.Invoke(nameof(UnitCosts));
             OnPropertyChanged(nameof(UnitCosts));
-            NormalizeExtraCostsAfterNativeGoldChange();
+            RefreshExtraCostsAfterNativeGoldChange();
         }
 
-        private void OnExtraEntryChanged()
+        private void OnExtraEntryChanged(string target, string good, int amount)
         {
-            if (updatingEntries)
-                return;
-
-            humanExtraUnitCosts = BuildSerializedExtraCosts();
-            SettingChanged?.Invoke(nameof(HumanExtraUnitCosts));
-            OnPropertyChanged(nameof(HumanExtraUnitCosts));
+            if (!updatingEntries)
+                HumanExtraUnitCosts = adjustments.Edit(target, false, good, amount.ToString(System.Globalization.CultureInfo.InvariantCulture));
         }
 
         private string BuildSerializedCosts()
@@ -565,52 +697,11 @@ namespace UnitCosts
             return builder.ToString();
         }
 
-        internal void NormalizeExtraCostsAfterNativeGoldChange()
-        {
+        // A synchronized snapshot must stay byte-stable throughout lobby admission.
+        // Gold changes may clamp the editor view, but only a user edit publishes
+        // a new serialized extras row. Runtime prices clamp the final gold to zero.
+        internal void RefreshExtraCostsAfterNativeGoldChange() =>
             ApplySerializedExtraCostsToEntries(humanExtraUnitCosts);
-            string normalized = BuildSerializedExtraCosts();
-            if (humanExtraUnitCosts == normalized)
-                return;
-
-            System_RefreshSettingsAccess();
-            if (!CanEditHostSettings || !CanMutateSetting(nameof(HumanExtraUnitCosts)))
-                return;
-
-            humanExtraUnitCosts = normalized;
-            SettingChanged?.Invoke(nameof(HumanExtraUnitCosts));
-            OnPropertyChanged(nameof(HumanExtraUnitCosts));
-        }
-
-        private string BuildSerializedExtraCosts()
-        {
-            StringBuilder builder = new StringBuilder("# 0 = no extra cost; order is ");
-            AppendExtraCostHeaderComment(builder);
-            var retained = ParseSerializedExtraCosts(humanExtraUnitCosts);
-            foreach (ExtraCostEntryViewModel entry in ExtraCostEntries)
-            {
-                retained.Remove(entry.Key);
-                builder.AppendLine();
-                builder.Append(entry.Key);
-                builder.Append('=');
-                for (int i = 0; i < entry.CostCells.Count; i++)
-                {
-                    if (i > 0)
-                        builder.Append(',');
-                    builder.Append(entry.CostCells[i].Amount);
-                }
-                builder.Append(',');
-                builder.Append(entry.RequiresHorse ? '1' : '0');
-            }
-            foreach (var pair in retained)
-            {
-                if (!pair.Key.StartsWith("uv.", StringComparison.Ordinal)) continue;
-                builder.AppendLine().Append(pair.Key).Append('=');
-                foreach (var good in HumanExtraCostGoods) builder.Append(pair.Value.GetCost(good)).Append(',');
-                builder.Append('0');
-            }
-
-            return builder.ToString();
-        }
 
         private static void AppendExtraCostHeaderComment(StringBuilder builder)
         {
@@ -970,23 +1061,35 @@ namespace UnitCosts
                 ImageSource iconImage,
                 UnitExtraCostValues values,
                 Func<bool> canEdit = null,
-                Action changed = null)
+                Action changed = null, Action<string, string, int> publish = null)
             {
                 Key = key;
                 this.unitType = unitType;
                 this.displayName = displayName;
                 toolTip = key;
                 this.canEdit = canEdit;
-                this.changed = changed;
+                this.changed = () =>
+                {
+                    publish?.Invoke(key, Shared.CostProfiles.Horse, requiresHorse ? 1 : 0);
+                    changed?.Invoke();
+                };
                 HorseCostSupported = IsHorseCostSupported(unitType);
                 requiresHorse = HorseCostSupported && values.RequiresHorse;
                 CostCells = new ObservableCollection<ExtraCostCellViewModel>();
                 foreach (eGoods good in HumanExtraCostGoods)
-                    CostCells.Add(new ExtraCostCellViewModel(
+                {
+                    ExtraCostCellViewModel cell = null;
+                    cell = new ExtraCostCellViewModel(
                         good,
                         values.GetCost(good),
                         canEdit,
-                        OnCellChanged, key.StartsWith("uv.", StringComparison.Ordinal)));
+                        () =>
+                        {
+                            publish?.Invoke(key, good.ToString(), cell.Amount);
+                            changed?.Invoke();
+                        }, key.StartsWith("uv.", StringComparison.Ordinal));
+                    CostCells.Add(cell);
+                }
             }
 
             public string Key { get; }
@@ -1055,11 +1158,6 @@ namespace UnitCosts
                     requiresHorse = normalizedHorse;
                     OnPropertyChanged(nameof(RequiresHorse));
                 }
-            }
-
-            private void OnCellChanged()
-            {
-                changed?.Invoke();
             }
 
             private void OnPropertyChanged([CallerMemberName] string propertyName = null)
