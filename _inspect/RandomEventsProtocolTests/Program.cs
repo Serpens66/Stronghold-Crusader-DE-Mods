@@ -1,6 +1,7 @@
 using MessagePack;
 using SHCDESE.API;
 using SHCDESE.Interop;
+using SHCDESE.Interop.Enums;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -30,6 +31,7 @@ namespace RandomEvents
             TestKeepAnchorGeometry();
             TestSignpostAnchorSelection();
             TestSignpostEventPolicy();
+            TestSpawnCapacity();
             TestSignpostInitializationReport();
             TestSignpostSelection();
             TestBanditTargetEligibility();
@@ -627,6 +629,71 @@ namespace RandomEvents
                     false, 0, 0,
                     out _, out _, out _),
                 "missing Keep and Lord anchors fail closed");
+        }
+
+        private static void TestSpawnCapacity()
+        {
+            var units = new GameUnit[9999];
+            var tribes = new GameTribe[4500];
+            Assert(Marshal.OffsetOf<GamePlayerResources>("r_SoldiersAmount").ToInt32() == 0x53C &&
+                Marshal.OffsetOf<GamePlayerResources>("r_UnitsTransitioningIntoSoldiers").ToInt32() == 0x3904 &&
+                Marshal.OffsetOf<GameTribe>("r_AliveState").ToInt32() == 0x16 &&
+                Marshal.OffsetOf<GameUnit>("r_AliveState").ToInt32() == 0x88, "Unexpected Extender counter layout.");
+            foreach (int bound in new[] { 3000, 10000 })
+            {
+                Array.Clear(units, 0, units.Length);
+                Array.Clear(tribes, 0, tribes.Length);
+                int Fit(RandomEventKind kind, int requested = 10, uint soldiers = 0, uint transitioning = 0, int pending = 0)
+                {
+                    Assert(EventSpawnCapacity.RequiresUnits(kind) &&
+                        !RandomEventsSignpostPolicy.StartsCooldownOnRoll(RandomEventDefinitions.Get(kind)),
+                        kind + " must check capacity before cooldown.");
+                    return EventSpawnCapacity.TryFit(kind, ref requested, bound, units, tribes, pending,
+                        2, 100, soldiers, transitioning, 500, out _) ? requested : -1;
+                }
+
+                Assert(Fit(RandomEventKind.Archers) == 10 && Fit(RandomEventKind.Archers, 10, 89) == 10 &&
+                    Fit(RandomEventKind.Archers, 10, 94, 1) == 4 && Fit(RandomEventKind.Archers, 10, 98) == 1 &&
+                    Fit(RandomEventKind.Archers, 10, 99) == -1 && Fit(RandomEventKind.Archers, 10, 100) == -1 &&
+                    Fit(RandomEventKind.Archers, 10, 101) == -1, "Personal quota including monk and pending recruits.");
+                units[0].r_AliveState = AliveState.NeedsInit;
+                units[0].r_ControllableForPlayerId = 2;
+                Assert(Fit(RandomEventKind.Archers, 10, 98) == -1, "Previous arrivals still initializing.");
+                units[0].r_AliveState = AliveState.IsAlive;
+                units[0].r_CreationTickStamp = 500;
+                units[0].r_UnitChimp = eChimps.CHIMP_TYPE_MONK;
+                Assert(Fit(RandomEventKind.Archers, 10, 98) == -1, "Case 148 already activated the monk.");
+                units[0].r_UnitChimp = eChimps.CHIMP_TYPE_ARCHER;
+                Assert(Fit(RandomEventKind.Archers, 10, 98) == -1, "Case 148 already activated the archers.");
+                units[0].r_CreationTickStamp--;
+                Assert(Fit(RandomEventKind.Archers, 10, 98) == 1, "Do not double-count older units.");
+                units[0].r_AliveState = AliveState.NeedsInit;
+                units[0].r_ControllableForPlayerId = 1;
+                Assert(Fit(RandomEventKind.Archers, 10, 98) == 1, "Other player's quota.");
+                for (int i = 1; i < bound - 1; i++)
+                    units[i].r_AliveState = AliveState.MarkedForDeletion;
+                foreach (var kind in new[] { RandomEventKind.Archers, RandomEventKind.Fair, RandomEventKind.Bandits,
+                    RandomEventKind.LionAttack, RandomEventKind.Rabbits })
+                    Assert(Fit(kind) == -1, kind + " must respect the active bound.");
+                for (int free = 1; free <= 21; free++)
+                {
+                    units[bound - 1 - free] = default;
+                    Assert(Fit(RandomEventKind.Archers) == (free == 1 ? -1 : Math.Min(10, free - 1)), "Archer capacity.");
+                    Assert(Fit(RandomEventKind.Bandits) == Math.Min(10, free), "Bandit capacity.");
+                    Assert(Fit(RandomEventKind.Fair, 0) == (free >= 5 ? 0 : -1), "Fair capacity.");
+                    Assert(Fit(RandomEventKind.Rabbits, 0) == (free >= 21 ? 0 : -1), "Rabbit capacity.");
+                    Assert(Fit(RandomEventKind.LionAttack) == (free < 4 ? -1 : free / 4), "Whole lion groups.");
+                }
+                for (int i = 1; i < tribes.Length; i++)
+                    tribes[i].r_AliveState = AliveState.IsAlive;
+                Assert(Fit(RandomEventKind.Bandits) == -1 && Fit(RandomEventKind.Fair, 0) == 0, "Reserved tribe zero.");
+                tribes[4499] = default;
+                Assert(Fit(RandomEventKind.Archers) == -1 && Fit(RandomEventKind.LionAttack) == 1 &&
+                    Fit(RandomEventKind.Rabbits, 0, pending: 1) == -1, "Last usable tribe and delayed bandits.");
+                tribes[1] = default;
+                Assert(Fit(RandomEventKind.Archers) == 10 && Fit(RandomEventKind.Archers, pending: 1) == -1,
+                    "Two tribes required for archers.");
+            }
         }
 
         private static void TestSignpostEventPolicy()

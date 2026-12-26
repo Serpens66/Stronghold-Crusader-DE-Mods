@@ -65,7 +65,8 @@ namespace RandomEvents
             definition.RequiresSignpost && !signpostsInitialized;
 
         public static bool StartsCooldownOnRoll(RandomEventDefinition definition) =>
-            definition.DispatchKind == RandomEventDispatchKind.GameAction && !definition.RequiresSignpost;
+            definition.DispatchKind == RandomEventDispatchKind.GameAction && !definition.RequiresSignpost &&
+            definition.Kind != RandomEventKind.Fair;
     }
 
     internal enum SignpostInitializationSeverity { Info, Warning, Error }

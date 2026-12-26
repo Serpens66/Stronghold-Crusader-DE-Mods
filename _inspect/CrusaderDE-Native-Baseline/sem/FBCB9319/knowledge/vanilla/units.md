@@ -461,3 +461,5 @@ Offsets are given as native anchor offset (manager + id*stride) and, where known
 
 - Before chore 31, local gold comparisons at `0xD6A09`, `0xD6B00` and `0xD6B97` precede final execution. The predicates read the view player's balance and independently enforce equipment or peasant requirements. [confirmed static, 2026-12-25] ([audit](../RECRUIT_TRANSFORMATION.md#local-recruitment-affordability-before-chore-31))
 - Gold comparisons and successful debits share R14D for Europeans and EBX for other recruits. The managed GUI computes the hovered maximum and checks batch prices separately. [confirmed static, 2026-12-25] ([audit](../RECRUIT_TRANSFORMATION.md#gold-operands-and-hud-quantities))
+
+- Event 148 creates two tribes and immediately sets archers and monk to state 2 before the next soldier recount. Creation tick and occupancy therefore matter for same-tick capacity. Fair needs five slots, lions 3–4 and rabbits 14–21 per tribe. [confirmed static] ([event allocation](../EXTREME_TROOPS.md#event-allocation-and-same-tick-reinforcement-accounting-2026-12-27))
