@@ -132,3 +132,17 @@ Evidence from x64 disassembly and xrefs.jsonl on the SHA-256 above.
 - 9C100 also enters 9C120 but bypasses 99937. 9C450 and 9DCF0 can
   create fires independently. The initial spawning paths must be
   distinguished from neighbor attempts made by an existing fire.
+
+## Water throw cooldown (FBCB9319)
+
+Construction sets the initial protection to 400 or 2000 at B4BF9.
+The only direct calls to C3C80 in the audited code are 15A2AF (verified
+target after the fireman animation), 15A31A (live same-key compound parts)
+and C660C (independent building update). C3C80 pushes RSI and subtracts
+0x50, leaving the return address at RSP+58. C3C95 skips non-burning
+targets. At C3CDE EDX retains the building slot, R13W clears the fire
+counter and AX stores 2000 to manager + slot * 32C + 320 (GameBuilding
++2C4). C66D9..C66E9 decrements a nonzero word. C4D89 rejects ignition
+during cooldown, but the jump table C4F5C directs type IDs 33h, 35h and
+37h..3Bh straight to C4D93. Protection is specific to the ignition path.
+See FIREMAN_TARGETING.md for selection and reservation semantics.

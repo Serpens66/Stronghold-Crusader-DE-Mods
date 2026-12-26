@@ -37,6 +37,7 @@ namespace InGameTestFramework
                     if (!GameplayEffects.TryEnable(EffectCatalog.HealingGiven, out error) ||
                         !GameplayEffects.TryEnable(EffectCatalog.HealingReceived, out error) ||
                         !GameplayEffects.TryEnable(EffectCatalog.DamageFor(HitKind.Trap, true), out error) ||
+                        !GameplayEffects.TryEnable(EffectCatalog.FireProtection, out error) ||
                         !GameplayEffects.TryEnable(EffectCatalog.FireSpread, out error) ||
                         !GameplayEffects.TryEnable(EffectCatalog.RunSpeedBonus, out error) ||
                         !GameplayEffects.TryEnable(EffectCatalog.RangedAccuracy, out error) ||
@@ -149,6 +150,9 @@ namespace InGameTestFramework
                                 type: GameEffects.Building(eStructs.STRUCT_KILLING_PIT))
                                 .WithContext(new EffectContext(EffectAxis.Opponent, EffectCategories.Infantry, true)),
                             client ? 2m : .5m)) throw new InvalidOperationException("Cannot seed pit.");
+                        if (!handle.TryApply("water", EffectCatalog.FireProtection,
+                            new EffectTarget(domain: EffectDomain.Building, owner: subject.Owner),
+                            client ? 0m : 2m)) throw new InvalidOperationException("Cannot seed fire protection.");
                         if (!handle.TryApply("rain", EffectCatalog.FireSpread, new EffectTarget(EffectSubject.Player(subject.Owner)),
                             client ? 0m : .25m)) throw new InvalidOperationException("Cannot seed fire spread.");
                         if (!handle.TryApply("run", EffectCatalog.RunSpeedBonus, new EffectTarget(subject), client ? 0m : 1.5m))
@@ -189,6 +193,12 @@ namespace InGameTestFramework
                     if (TrapLoss() != 9000 || !handle.TryRemove("pit") || TrapLoss() != 18000)
                         throw new InvalidOperationException("Pit specialization not repaired.");
                     AcceptLog.Info("EFFECT_TRAP restored=9000 removed=18000");
+                    var house = new EffectSubject(EffectDomain.Building, 1, 1, 1,
+                        GameEffects.Building(eStructs.STRUCT_HOVEL), subject.Owner);
+                    if (current.Evaluate(house, EffectCatalog.FireProtection, 2000) != 4000 ||
+                        !handle.TryRemove("water") || current.Evaluate(house, EffectCatalog.FireProtection, 2000) != 2000)
+                        throw new InvalidOperationException("Fire protection not repaired.");
+                    AcceptLog.Info("EFFECT_WATER restored=4000 removed=2000");
                     var fireSource = EffectSubject.Player(subject.Owner);
                     if (!current.TryInspect(fireSource, EffectCatalog.FireSpread, out var spreadRate) ||
                         spreadRate.Calculated != 250 || !handle.TryRemove("rain") ||
