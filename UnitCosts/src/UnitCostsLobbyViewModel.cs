@@ -160,7 +160,7 @@ namespace UnitCosts
                 ApplySerializedCostsToEntries(value);
                 SettingChanged?.Invoke(nameof(UnitCosts));
                 OnPropertyChanged(nameof(UnitCosts));
-                NormalizeExtraCostsAfterNativeGoldChange();
+                RefreshExtraCostsAfterNativeGoldChange();
             }
         }
 
@@ -536,7 +536,7 @@ namespace UnitCosts
             unitCosts = BuildSerializedCosts();
             SettingChanged?.Invoke(nameof(UnitCosts));
             OnPropertyChanged(nameof(UnitCosts));
-            NormalizeExtraCostsAfterNativeGoldChange();
+            RefreshExtraCostsAfterNativeGoldChange();
         }
 
         private void OnExtraEntryChanged()
@@ -565,20 +565,10 @@ namespace UnitCosts
             return builder.ToString();
         }
 
-        internal void NormalizeExtraCostsAfterNativeGoldChange()
+        internal void RefreshExtraCostsAfterNativeGoldChange()
         {
             ApplySerializedExtraCostsToEntries(humanExtraUnitCosts);
-            string normalized = BuildSerializedExtraCosts();
-            if (humanExtraUnitCosts == normalized)
-                return;
-
-            System_RefreshSettingsAccess();
-            if (!CanEditHostSettings || !CanMutateSetting(nameof(HumanExtraUnitCosts)))
-                return;
-
-            humanExtraUnitCosts = normalized;
-            SettingChanged?.Invoke(nameof(HumanExtraUnitCosts));
-            OnPropertyChanged(nameof(HumanExtraUnitCosts));
+            // Only explicit edits publish a new synchronized extras snapshot.
         }
 
         private string BuildSerializedExtraCosts()

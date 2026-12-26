@@ -5,6 +5,9 @@ using SHCDESE.API.LowLevel;
 using System;
 using System.Threading;
 
+[assembly: System.Reflection.AssemblyVersion(UnitCosts.UnitCostsPlugin.PluginVersion + ".0")]
+[assembly: System.Reflection.AssemblyFileVersion(UnitCosts.UnitCostsPlugin.PluginVersion + ".0")]
+
 namespace UnitCosts
 {
     [BepInDependency(ScriptExtenderGuid, "2.10.4")]
@@ -21,7 +24,7 @@ namespace UnitCosts
 
         public const string PluginGuid = "UnitCosts_Serp";
         public const string PluginName = "Unit Costs";
-        public const string PluginVersion = "1.0.45";
+        public const string PluginVersion = "1.0.50";
 
         private UnitCostsRuntime runtime;
         private static UnitCostsRuntime activeRuntime;

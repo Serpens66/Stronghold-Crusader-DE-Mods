@@ -14,13 +14,15 @@ namespace BugfixesAndQoL.AreaConstruction
     internal sealed class NativePlacementFeedback
     {
         private const string Feature = "Area construction feedback";
-        private const int Sound = 0x2940, SpatialSound = 0x2960, Engineer = 0x3770;
+        private const int SoundSwitch = 0x92163, SpatialSound = 0x2960, Engineer = 0x3770;
 
         // Mapper input 0x90CD0 after Chore 28. The positional block starts before
         // the argument loads, so the silent branch at 0x92224 still lands outside it.
         private static readonly (int Start, int Call, int Target, string Hex)[] Sites =
         {
-            (0x921A8, 0x921A8, Sound, "E89307F7FF8B05A9B201060550FFFFFF"),
+            // The silent case jumps to 0x921AD, inside a 14-byte hook at the sound call.
+            // Replace the selector instead. Keep both the call and its continuation intact.
+            (SoundSwitch, 0, 0, "8B05F3B20106488D1D90DEF6FF83C0AF83F842"),
             (0x9220B, 0x9221F, SpatialSound, "448B0592B20106488D0D772243068B1581B20106E83C07F7FF"),
             (0x9226B, 0x9226B, Engineer, "E80015F7FF488D0D89617506E8943E0F00"),
             (0x922AA, 0x922AA, Engineer, "E8C114F7FF488D0D4A617506E8553E0F00"),
@@ -29,23 +31,24 @@ namespace BugfixesAndQoL.AreaConstruction
         };
 
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate int SoundSelector(int mapper);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         private delegate void Cue(IntPtr manager, int kind);
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         private delegate void SpatialCue(IntPtr manager, int x, int y, int kind);
 
         // Keep callbacks and published executable storage rooted until process exit.
         private readonly X64InlineHook[] hooks = new X64InlineHook[Sites.Length];
-        private readonly Cue sound, engineer;
+        private readonly SoundSelector selectSound = PlacementFeedback.SelectSound;
+        private readonly Cue engineer;
         private readonly SpatialCue spatial;
         private Func<bool> intact;
         private static NativePlacementFeedback failedRollback;
 
         private NativePlacementFeedback(IntPtr image)
         {
-            var vanillaSound = Marshal.GetDelegateForFunctionPointer<Cue>(IntPtr.Add(image, Sound));
             var vanillaSpatial = Marshal.GetDelegateForFunctionPointer<SpatialCue>(IntPtr.Add(image, SpatialSound));
             var vanillaEngineer = Marshal.GetDelegateForFunctionPointer<Cue>(IntPtr.Add(image, Engineer));
-            sound = (manager, kind) => { if (PlacementFeedback.AllowSound()) vanillaSound(manager, kind); };
             spatial = (manager, x, y, kind) => { if (PlacementFeedback.AllowSound()) vanillaSpatial(manager, x, y, kind); };
             engineer = (manager, kind) => { if (PlacementFeedback.AllowVoice()) vanillaEngineer(manager, kind); };
         }
@@ -84,6 +87,13 @@ namespace BugfixesAndQoL.AreaConstruction
         private void Publish(CrusaderLibraryLoadContext context)
         {
             ulong image = unchecked((ulong)context.ModuleHandle.ToInt64());
+            // Guard the native skip target and table entry as well as the displaced bytes.
+            int silentCase = 0x92D54 + (int)SHCDESE.Interop.eMappers.MAPPER_PITCH_DITCH - 0x51;
+            if (context.Memory[silentCase] != 1 ||
+                !context.Memory.Slice(0x92D48, 4).SequenceEqual(new byte[] { 0xAD, 0x21, 0x09, 0 }) ||
+                !context.Memory.Slice(0x921AD, 6).SequenceEqual(new byte[] { 0x8B, 0x05, 0xA9, 0xB2, 0x01, 0x06 }))
+                throw new InvalidOperationException("Placement sound skip path changed at RVA 0x921AD.");
+
             for (int i = 0; i < Sites.Length; i++)
             {
                 var site = Sites[i];
@@ -97,7 +107,7 @@ namespace BugfixesAndQoL.AreaConstruction
                 var hook = hooks[i] = new X64InlineHook(start, expected.Length, name: name);
                 if (hook.DisplacedByteCount != expected.Length || hook.IsInstalled)
                     throw new InvalidOperationException("Unexpected instruction span for " + name);
-                Delegate callback = site.Target == Sound ? (Delegate)sound :
+                Delegate callback = site.Start == SoundSwitch ? (Delegate)selectSound :
                     site.Target == SpatialSound ? spatial : engineer;
                 ulong pointer = unchecked((ulong)Marshal.GetFunctionPointerForDelegate(callback).ToInt64());
                 hook.Generate((asm, original, resume) =>
@@ -105,6 +115,20 @@ namespace BugfixesAndQoL.AreaConstruction
                     ulong call = image + (uint)site.Call;
                     if (resume != start + (uint)expected.Length)
                         throw new InvalidOperationException("Unexpected continuation for " + name);
+                    if (site.Start == SoundSwitch)
+                    {
+                        // Immediately after the Chore call: same stack alignment and shadow
+                        // space, no volatile registers live. Replay LEA, ADD and CMP so RBX
+                        // and the flags at the original JA match the selected sound case.
+                        asm.AddInstruction(original[0]);
+                        asm.mov(ecx, eax);
+                        asm.mov(rax, pointer);
+                        asm.call(rax);
+                        asm.AddInstruction(original[1]);
+                        asm.AddInstruction(original[2]);
+                        asm.AddInstruction(original[3]);
+                        return;
+                    }
                     bool replaced = false;
                     foreach (var instruction in original)
                     {

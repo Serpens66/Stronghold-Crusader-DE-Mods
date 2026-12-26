@@ -1,4 +1,4 @@
-// Feature: Own the shared native movement-speed and animation-cadence hooks.
+// Feature: Own speed adjustments and prepare movement cadence through APIShared.
 using BepInEx.Logging;
 using Iced.Intel;
 using SHCDESE.API;
@@ -28,7 +28,7 @@ namespace Pathfinding
     }
 
     /// <summary>
-    /// Provides the native speed and cadence hooks shared by recruit rally
+    /// Provides native speed adjustments and cadence preparation shared by recruit rally
     /// movement and mixed-group synchronization.
     /// </summary>
     internal sealed unsafe class SynchronizedMovementCadencePatch : IDisposable
@@ -105,12 +105,6 @@ namespace Pathfinding
         private const string UnitTypeUpdateDispatchPattern =
             "41 FF 94 C6 ?? ?? ?? ?? 8B 15 ?? ?? ?? ?? 48 63 C2 48 69 C8 90 04 00 00";
 
-        // Common movement cadence:
-        // movsx eax, word ptr [r8+916h] ; movement sub-step bonus
-        // movsx ecx, word ptr [r8+9A2h] ; effective speed delay
-        // mov r10d, dword ptr [r8+9A8h]
-        private const string MovementCadencePattern =
-            "41 0F BF 80 16 09 00 00 41 0F BF 88 A2 09 00 00 45 8B 90 A8 09 00 00";
         private const string SpearmanMovementDecisionPattern =
             "66 42 39 BC 3B 14 09 00 00 75 2D " +
             "66 42 39 BC 3B 9E 09 00 00 " +
@@ -128,7 +122,6 @@ namespace Pathfinding
             0x66, 0x46, 0x39, 0xBC, 0x31, 0x8C, 0x6C, 0xCC, 0x07, 0x75, 0x1E,
             0x42, 0x0F, 0xB7, 0x84, 0x31, 0x98, 0x6C, 0xCC, 0x07 };
         private const int UnitTypeUpdateDispatchRva = 0x18410C;
-        private const int MovementCadenceRva = 0x184203;
         private const int TerrainSnapshotSize = 16;
         private const int TerrainGlobalIdOffset = 0;
         private const int TerrainTypeOffset = 4;
@@ -156,7 +149,7 @@ namespace Pathfinding
         private readonly ulong currentUnitIdAddress;
         private readonly ulong improvedSpearmanFlagAddress;
         private readonly HookHandle<X64InlineHook> movementSpeedAdjustmentHook = new HookHandle<X64InlineHook>();
-        private readonly HookHandle<X64InlineHook> movementCadenceHook = new HookHandle<X64InlineHook>();
+        private static SynchronizedMovementCadencePatch processRoot;
         private readonly HookHandle<X64InlineHook> flatGroupSpeedHook = new HookHandle<X64InlineHook>();
         internal bool HasFlatMarchPace { get; private set; }
         private bool published;
@@ -195,13 +188,6 @@ namespace Pathfinding
                 referenceHashMatches,
                 "unit-type update dispatch",
                 log).Rva;
-            int cadenceRva = Shared.NativePatternResolver.ResolveUnique(
-                memory,
-                MovementCadencePattern,
-                MovementCadenceRva,
-                referenceHashMatches,
-                "movement cadence",
-                log).Rva;
             currentUnitIdAddress = ResolveCurrentUnitIdAddress(
                 memory,
                 libraryBase,
@@ -222,10 +208,6 @@ namespace Pathfinding
                 memory,
                 libraryBase,
                 movementSpeedAdjustmentRva);
-            ValidateMovementCadenceHook(
-                memory,
-                libraryBase,
-                cadenceRva);
             animationTransitionsByType = MovementCadenceNativeDiscovery.DiscoverRunningAnimationTransitions(
                 memory,
                 libraryBase,
@@ -275,36 +257,30 @@ namespace Pathfinding
                             returnAddress),
                     hookSize: PreTerrainSpeedAdjustmentHookLength);
 
-                transaction.AddInline(
-                    movementCadenceHook,
-                    HookTarget.FromAddress(
-                        libraryBase + unchecked((ulong)cadenceRva)),
-                    (assembler, instructions, returnAddress) =>
-                        GenerateCadenceFastPath(
-                            assembler,
-                            instructions,
-                            returnAddress),
-                    hookSize: MovementCadencePattern.Split(' ').Length);
-
                 CommitResult commitResult = Shared.NativePatchGuard.Commit(transaction, "Synchronized movement cadence");
 
-                if (!commitResult.IsCompleteSuccess ||
-                    !movementSpeedAdjustmentHook.Success ||
-                    !movementCadenceHook.Success ||
-                    movementSpeedAdjustmentHook.Hook.DisplacedByteCount != PreTerrainSpeedAdjustmentHookLength ||
-                    movementCadenceHook.Hook.DisplacedByteCount != 23)
-                {
-                    throw new InvalidOperationException(
-                        "The native movement-speed adjustment or movement " +
-                        "cadence was not found.");
-                }
+                if (!commitResult.IsCompleteSuccess)
+                    throw new InvalidOperationException("The native movement-speed adjustment was not installed.");
 
+                // Commit has enabled the speed hook. Keep its disabled tables alive even
+                // if a post-check fails or the shared preparation stage is occupied.
                 published = true;
+                processRoot = this;
+                if (!movementSpeedAdjustmentHook.Success ||
+                    movementSpeedAdjustmentHook.Hook.DisplacedByteCount != PreTerrainSpeedAdjustmentHookLength)
+                    throw new InvalidOperationException("Unexpected movement-speed adjustment span.");
+
+                if (!APIShared.Units.MovementCadence.TryRegisterPreparation(
+                    PathfindingPlugin.PluginGuid, "synchronized-movement", GenerateCadenceFastPath, out string reason))
+                    throw new InvalidOperationException("Movement preparation unavailable: " + reason);
             }
             catch
             {
-                transaction?.Dispose();
-                FreeUnpublishedTables();
+                if (!published)
+                {
+                    transaction?.Dispose();
+                    FreeUnpublishedTables();
+                }
                 throw;
             }
 
@@ -462,7 +438,7 @@ namespace Pathfinding
         {
             Label done = assembler.CreateLabel();
             // RAX/RCX/R10 are overwritten by the displaced cadence instructions.
-            // Flags have already been saved by GenerateCadenceFastPath.
+            // Flags have already been saved by APIShared.
             assembler.mov(rax, currentUnitIdAddress);
             assembler.mov(eax, __dword_ptr[rax]);
             assembler.cmp(eax, 1);
@@ -917,17 +893,9 @@ namespace Pathfinding
             assembler.jne(missing);
         }
 
-        private void GenerateCadenceFastPath(
-            Assembler assembler,
-            ReadOnlySpan<Instruction> overwrittenInstructions,
-            ulong returnAddress)
+        // APIShared owns the entry, saves flags and reads all three fields after this leaf returns.
+        private void GenerateCadenceFastPath(Assembler assembler)
         {
-            if (overwrittenInstructions.Length != 3 || returnAddress == 0)
-            {
-                throw new InvalidOperationException(
-                    "Unexpected common movement-cadence hook boundary.");
-            }
-
             Label replayVanilla = assembler.CreateLabel("cadenceReplayVanilla");
             Label trySynchronization =
                 assembler.CreateLabel("cadenceTrySynchronization");
@@ -962,7 +930,6 @@ namespace Pathfinding
             // RAX, RCX and R10 are safe scratch registers: the three exact
             // displaced Vanilla instructions overwrite EAX, ECX and R10D.
             // No other register, stack value or incoming flag is changed.
-            assembler.pushfq();
             EmitTerrainRestore(assembler);
             // Match the former managed callback's outer gate exactly:
             // transitional or deleted units reach neither rally tracking nor
@@ -1138,9 +1105,7 @@ namespace Pathfinding
             assembler.jmp(replayVanilla);
 
             assembler.Label(ref replayVanilla);
-            assembler.popfq();
-            foreach (Instruction instruction in overwrittenInstructions)
-                assembler.AddInstruction(instruction);
+            assembler.nop();
         }
 
         private void EmitProfileAddress(
@@ -1566,58 +1531,6 @@ namespace Pathfinding
                 }
             }
 
-        }
-
-        private static void ValidateMovementCadenceHook(
-            ReadOnlySpan<byte> memory,
-            ulong libraryBase,
-            int hookRva)
-        {
-            const int hookLength = 23;
-            if (hookRva < 0 || hookRva + hookLength > memory.Length)
-            {
-                throw new InvalidOperationException(
-                    "The movement-cadence hook is outside the game module.");
-            }
-
-            var decoder = Decoder.Create(
-                64,
-                new ByteArrayCodeReader(
-                    memory.Slice(hookRva, hookLength).ToArray()));
-            decoder.IP = libraryBase + unchecked((ulong)hookRva);
-            var instructions = new List<Instruction>(3);
-            int decodedLength = 0;
-            while (decodedLength < hookLength)
-            {
-                Instruction instruction = decoder.Decode();
-                if (instruction.IsInvalid)
-                {
-                    throw new InvalidOperationException(
-                        "The movement-cadence hook contains an invalid instruction.");
-                }
-                instructions.Add(instruction);
-                decodedLength += instruction.Length;
-            }
-
-            bool valid = decodedLength == hookLength &&
-                instructions.Count == 3 &&
-                instructions[0].Mnemonic == Mnemonic.Movsx &&
-                NormalizeRegister(instructions[0].Op0Register) == Register.RAX &&
-                NormalizeRegister(instructions[0].MemoryBase) == Register.R8 &&
-                instructions[0].MemoryDisplacement64 == UnitSpeedBonusOffset &&
-                instructions[1].Mnemonic == Mnemonic.Movsx &&
-                NormalizeRegister(instructions[1].Op0Register) == Register.RCX &&
-                NormalizeRegister(instructions[1].MemoryBase) == Register.R8 &&
-                instructions[1].MemoryDisplacement64 == UnitCurrentSpeed2ManagerOffset &&
-                instructions[2].Mnemonic == Mnemonic.Mov &&
-                NormalizeRegister(instructions[2].Op0Register) == Register.R10 &&
-                NormalizeRegister(instructions[2].MemoryBase) == Register.R8 &&
-                instructions[2].MemoryDisplacement64 == 0x9A8;
-            if (!valid)
-            {
-                throw new InvalidOperationException(
-                    "The movement-cadence hook no longer matches its audited register and field contract.");
-            }
         }
 
         private static bool IsNearBranch(OpKind kind)

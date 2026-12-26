@@ -149,6 +149,7 @@ namespace BugfixesAndQoL
         public SettingsOptionPresentation EnableSiegeCrewDuplicationFix => options["EnableSiegeCrewDuplicationFix"];
         public SettingsOptionPresentation EnableSiegeCrewFireLossFix => options["EnableSiegeCrewFireLossFix"];
         public SettingsOptionPresentation EnableTunnelPlacementDistanceFix => options["EnableTunnelPlacementDistanceFix"];
+        public SettingsOptionPresentation EnableTowerWeaponsOnOccupiedTowers => options["EnableTowerWeaponsOnOccupiedTowers"];
         public SettingsOptionPresentation EnableCenteredGatehouseDistanceFix => options["EnableCenteredGatehouseDistanceFix"];
         public SettingsOptionPresentation EnableFairSiegeAmmoRestock => options["EnableFairSiegeAmmoRestock"];
         public SettingsOptionPresentation EnableAssassinCapturedGateProtectionFix => options["EnableAssassinCapturedGateProtectionFix"];
@@ -301,6 +302,7 @@ namespace BugfixesAndQoL
             AddOption("AlignExistingCrenelsOnSaveLoad", "bugfixes.align-existing-crenels-on-save-load", SettingsCategory.Fixes, HostSiege);
             AddOption("AlignExistingCrenelsOnMapStart", "bugfixes.align-existing-crenels-on-map-start", SettingsCategory.Fixes, HostSiege);
             AddOption("EnableTunnelPlacementDistanceFix", "bugfixes.enable-tunnel-placement-distance-fix", SettingsCategory.Fixes, HostSiege);
+            AddOption("EnableTowerWeaponsOnOccupiedTowers", "bugfixes.tower-weapons-on-occupied-towers", SettingsCategory.Fixes, HostSiege);
             AddOption("EnableCenteredGatehouseDistanceFix", "bugfixes.centered-gatehouse-distance", SettingsCategory.Qol, HostSiege);
             AddOption("EnableFairSiegeAmmoRestock", "bugfixes.enable-fair-siege-ammo-restock", SettingsCategory.Qol, HostSiege);
             AddOption("EnableAssassinCapturedGateProtectionFix", "bugfixes.enable-assassin-captured-gate-protection-fix", SettingsCategory.Possible, HostSiege);

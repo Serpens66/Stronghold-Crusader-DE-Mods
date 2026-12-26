@@ -143,6 +143,7 @@ namespace BugfixesAndQoL
             options["EnableSiegeCrewDuplicationFix"].SetApprovedRecommendation(SettingsRecommendationKind.Recommended, "BugfixesAndQoL.SettingsRework.Reason.EnableSiegeCrewDuplicationFix");
             options["EnableSiegeCrewFireLossFix"].SetApprovedRecommendation(SettingsRecommendationKind.Recommended, "BugfixesAndQoL.SettingsRework.Reason.EnableSiegeCrewFireLossFix");
             options["EnableTunnelPlacementDistanceFix"].SetApprovedRecommendation(SettingsRecommendationKind.Recommended, "BugfixesAndQoL.SettingsRework.Reason.EnableTunnelPlacementDistanceFix");
+            options["EnableTowerWeaponsOnOccupiedTowers"].SetApprovedRecommendation(SettingsRecommendationKind.Recommended, "BugfixesAndQoL.SettingsRework.Reason.EnableTowerWeaponsOnOccupiedTowers");
             options["EnableCenteredGatehouseDistanceFix"].SetApprovedRecommendation(SettingsRecommendationKind.Preference, "BugfixesAndQoL.SettingsRework.Reason.EnableCenteredGatehouseDistanceFix");
             options["EnableFairSiegeAmmoRestock"].SetApprovedRecommendation(SettingsRecommendationKind.Preference, "BugfixesAndQoL.SettingsRework.Reason.EnableFairSiegeAmmoRestock");
             options["EnableAssassinCapturedGateProtectionFix"].SetApprovedRecommendation(SettingsRecommendationKind.Preference, "BugfixesAndQoL.SettingsRework.Reason.EnableAssassinCapturedGateProtectionFix");

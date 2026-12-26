@@ -22,6 +22,8 @@ namespace RandomEvents
         private const double MaximumRandomOffset = 100.0;
         private const int CenterFallbackRadius = 50;
         private const int NaturePlayerId = 0;
+        // Lets the game choose the picture. Other values shift it with the camera direction.
+        private const int AutomaticSpriteVariation = 0x0F;
 
         private readonly ManualLogSource log;
         private readonly ScenarioSignpostRegistry registry;
@@ -423,7 +425,7 @@ namespace RandomEvents
                 // Nature (player 0) is not a valid player-placement owner. The caller already
                 // validates bounds, occupancy, flat terrain, and participant path connectivity.
                 result = GameBuildingManagerAPI.Instance.CreatePrefab(
-                    NaturePlayerId, x, y, eMappers.MAPPER_SIGNPOST, 2, 0, true, true);
+                    NaturePlayerId, x, y, eMappers.MAPPER_SIGNPOST, 2, AutomaticSpriteVariation, true, true);
             }
             finally
             {

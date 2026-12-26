@@ -25,6 +25,34 @@ internal static class Program
 
     private static int checks;
 
+    private static void VerifyLadderPlaces()
+    {
+        const int offset = 0x1B344, stride = 12, end = offset + 500 * stride;
+        var type = Assembly.LoadFrom(Path.Combine(AppContext.BaseDirectory, "Pathfinding.dll"))
+            .GetType("Pathfinding.UnitCommands.UnitCommandPathRuntime", true);
+        var clear = type.GetMethod("ClearLadderPlaces", BindingFlags.Static | BindingFlags.NonPublic)
+            .CreateDelegate<Action<IntPtr, bool, bool, bool>>();
+        IntPtr manager = Marshal.AllocHGlobal(end + 1);
+        try
+        {
+            var bytes = new byte[end + 1];
+            Array.Fill(bytes, (byte)0x55);
+            Marshal.Copy(bytes, 0, manager, bytes.Length);
+            clear(manager, true, true, true);
+            clear(manager, false, false, true);
+            clear(manager, false, true, false);
+            Marshal.Copy(manager, bytes, 0, bytes.Length);
+            Require(Array.TrueForAll(bytes, b => b == 0x55), "Cancelled or invalid order touched results");
+            clear(manager, false, true, true);
+            Marshal.Copy(manager, bytes, 0, bytes.Length);
+            Require(bytes[offset - 1] == 0x55 && bytes[end] == 0x55, "Ladder reset crossed result bounds");
+            Require(bytes.AsSpan(offset, end - offset).IndexOfAnyExcept((byte)0) < 0, "Empty search retained old results");
+            for (int i = 0; i < 50; i++) Marshal.WriteInt32(manager, offset + i * stride, i + 1);
+            Require(Marshal.ReadInt32(manager, offset + 50 * stride) == 0, "Full 50-place search lacks terminator");
+        }
+        finally { Marshal.FreeHGlobal(manager); }
+    }
+
     private static void Main(string[] args)
     {
         string dll = args.Length > 0 ? args[0] :
@@ -33,6 +61,7 @@ internal static class Program
         Require(Convert.ToHexString(SHA256.HashData(image)) == NativeHash, "Wrong native image");
         Require(BytesAt(image, Span, AuditedSpan.Length).AsSpan().SequenceEqual(AuditedSpan), "Defence span bytes changed");
         Require(BytesAt(image, Call, AuditedContinuation.Length).AsSpan().SequenceEqual(AuditedContinuation), "Defence continuation changed");
+        VerifyLadderPlaces();
         VerifyStub(image);
         Console.WriteLine($"PASS ladder defence stub: {checks} checks (stock portal, slotless rejected, slotless accepted, registers)");
     }

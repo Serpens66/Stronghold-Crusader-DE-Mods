@@ -5,6 +5,9 @@ using SHCDESE.API;
 using SHCDESE.API.LowLevel;
 using System;
 
+[assembly: System.Reflection.AssemblyVersion(RandomEvents.RandomEventsPlugin.PluginVersion + ".0")]
+[assembly: System.Reflection.AssemblyFileVersion(RandomEvents.RandomEventsPlugin.PluginVersion + ".0")]
+
 namespace RandomEvents
 {
     [BepInDependency(ScriptExtenderGuid, "2.14.0")]
@@ -16,7 +19,7 @@ namespace RandomEvents
         private const string ScriptExtenderGuid = "000shcdese";
         public const string PluginGuid = "RandomEvents_Serp";
         public const string PluginName = "Random Events";
-        public const string PluginVersion = "1.0.66";
+        public const string PluginVersion = "1.0.67";
 
         private RandomEventsRuntime runtime;
         // Process-lived late foreign-patch check of the native detours; rooted by the mission publisher.

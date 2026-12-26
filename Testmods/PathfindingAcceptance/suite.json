@@ -380,6 +380,9 @@
       ]
     },
     {
+      "id": "SP-pathfinding-assassin-slots", "role": "sp", "mods": ["Pathfinding"]
+    },
+    {
       "id": "SP-active-economy",
       "role": "sp",
       "mods": [

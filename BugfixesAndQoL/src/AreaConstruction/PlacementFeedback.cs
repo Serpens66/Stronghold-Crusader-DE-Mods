@@ -1,4 +1,5 @@
 using System;
+using SHCDESE.Interop;
 
 namespace BugfixesAndQoL.AreaConstruction
 {
@@ -13,6 +14,14 @@ namespace BugfixesAndQoL.AreaConstruction
             var scope = new Scope(active);
             active = gesture;
             return scope;
+        }
+
+        // Only EAX in the local sound switch sees this selector. Vanilla reloads the
+        // actual mapper from memory at 0x921AD before positional sound and speech.
+        internal static int SelectSound(int mapper)
+        {
+            const int silent = (int)eMappers.MAPPER_PITCH_DITCH;
+            return mapper == silent || AllowSound() ? mapper : silent;
         }
 
         internal static bool AllowSound()

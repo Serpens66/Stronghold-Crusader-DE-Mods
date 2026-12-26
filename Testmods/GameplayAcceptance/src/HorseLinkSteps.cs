@@ -32,6 +32,7 @@ namespace InGameTestFramework
 
         internal static void Register()
         {
+            Runner.Register("UnitCosts.GoldRefresh", _ => GameSteps.Do(CheckGoldRefresh));
             Runner.Register("HorseLink.Settings", s => GameSteps.Do(() => Configure(s.Arg(0, "") == "delay" ? 15 : 0)));
             Runner.Register("HorseLink.Pending", s => AwaitPending(s.Arg(0) == "loaded"));
             Runner.Register("HorseLink.Arm", s => GameSteps.Do(() => Arm(s.Int(0), s.Arg(1, "") == "last")));
@@ -56,6 +57,30 @@ namespace InGameTestFramework
         {
             target.GetType().GetProperty(name).SetValue(target, value);
             Runner.Require(Equals(Get(target, name), value), $"setting rejected {name}={value}, observed {Get(target, name)}");
+        }
+
+        private static void CheckGoldRefresh()
+        {
+            object settings = Get(Plugin("UnitCosts_Serp"), "Settings");
+            string gold = (string)Get(settings, "UnitCosts");
+            string extras = (string)Get(settings, "HumanExtraUnitCosts");
+            int count = ((Array)settings.GetType().GetField("HumanExtraCostGoods",
+                BindingFlags.Static | BindingFlags.NonPublic).GetValue(null)).Length;
+            string row = "CHIMP_TYPE_SWORDSMAN=" + string.Concat(System.Linq.Enumerable.Repeat("0,", count)) + "1";
+            try
+            {
+                Put(settings, "HumanExtraUnitCosts", row);
+                Put(settings, "UnitCosts", "CHIMP_TYPE_SWORDSMAN=23,0");
+                Runner.Require((string)Get(settings, "HumanExtraUnitCosts") == row, "Gold refresh rewrote sparse extra costs");
+                Put(settings, "UnitCosts", gold);
+                Runner.Require((string)Get(settings, "HumanExtraUnitCosts") == row, "Restoring gold rewrote extra costs");
+                Put(settings, "HumanExtraUnitCosts", row.Replace("SWORDSMAN", "ARCHER"));
+            }
+            finally
+            {
+                Put(settings, "UnitCosts", gold);
+                Put(settings, "HumanExtraUnitCosts", extras);
+            }
         }
 
         private static void Configure(int delay)

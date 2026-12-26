@@ -9,6 +9,11 @@
     "ArcherStart.RabbitAttack",
     "ArcherStart.RabbitCheck",
     "ArcherStart.RabbitFixture",
+    "PitchDitch.Arm",
+    "PitchDitch.Paired",
+    "PitchDitch.Click",
+    "AreaQuarry.Pictures",
+    "AreaQuarry.Signpost",
     "AssassinClimb.Arm",
     "AssassinClimb.EnemyTeams",
     "AssassinClimb.ExpectArrival",
@@ -33,6 +38,7 @@
     "HorseLink.Mount",
     "HorseLink.Pending",
     "HorseLink.SaveSingle",
+    "UnitCosts.GoldRefresh",
     "HorseLink.Settings",
     "HorseLink.StopRestored",
     "LongMap.AssertLoaded",
@@ -49,6 +55,15 @@
     "SiegeAmmo.Arm",
     "SiegeAmmo.Expect",
     "SiegeAmmo.Refill",
+    "TowerWeapons.AfterLoad",
+    "TowerWeapons.Arm",
+    "TowerWeapons.CheckSetting",
+    "TowerWeapons.Editor",
+    "TowerWeapons.Pictures",
+    "TowerWeapons.Place",
+    "TowerWeapons.PlacePaired",
+    "TowerWeapons.Play",
+    "TowerWeapons.SaveReload",
     "Workload.Minute",
     "Events.Calendar"
   ],
@@ -140,6 +155,62 @@
     {
       "id": "SP-tick-lifecycle",
       "role": "sp"
+    },
+    {
+      "id": "MP-pitch-ditch-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-pitch-ditch-host",
+      "role": "host",
+      "client": "MP-pitch-ditch-client.json",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "MP-tower-weapons-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-tower-weapons-host",
+      "role": "host",
+      "client": "MP-tower-weapons-client.json",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "SP-unit-cost-gold-refresh",
+      "role": "sp",
+      "mods": ["UnitCosts"]
+    },
+    {
+      "id": "SP-tower-weapons-play",
+      "role": "sp",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "SP-tower-weapons",
+      "role": "sp",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "SP-pitch-ditch",
+      "role": "sp",
+      "mods": ["BugfixesAndQoL"]
+    },
+    {
+      "id": "SP-area-quarry",
+      "role": "sp",
+      "mods": [
+        "BugfixesAndQoL",
+        "RandomEvents"
+      ]
     }
   ]
 }

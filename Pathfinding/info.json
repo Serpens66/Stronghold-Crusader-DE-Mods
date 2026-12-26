@@ -3,14 +3,14 @@
   "Author": "Serpens66",
   "Name": "Pathfinding",
   "Description": "Faster and smarter unit movement: shared group routes, better commands, gate routing, Assassin climbing, formations, command queue and synchronized troop movement.",
-  "Version": "0.1.38",
+  "Version": "0.1.45",
   "Website": "https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/tree/main",
   "MinimumScriptExtenderVersion": "2.14.3",
   "MaximumScriptExtenderVersion": "",
   "Dependencies": [
     {
       "GUID": "APIShared_Serp",
-      "MinimumVersion": "0.100.3"
+      "MinimumVersion": "0.102.8"
     }
   ],
   "Manifest": 1,
@@ -19,6 +19,19 @@
     "2.8.0.2"
   ],
   "SerpChangelog": [
+    {
+      "Version": "0.1.45",
+      "Changes": [
+        "Use APIShared for group movement timing to prevent conflicting changes to the same game code. All players need matching versions."
+      ]
+    },
+    {
+      "Version": "0.1.44",
+      "Changes": [
+        "Discard stale ladder positions on a new order.",
+        "Use free wall positions for larger Assassin groups and keep surplus units on separate reachable ground tiles."
+      ]
+    },
     {
       "Version": "0.1.38",
       "Changes": [

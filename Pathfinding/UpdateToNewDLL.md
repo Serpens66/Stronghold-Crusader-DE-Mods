@@ -393,7 +393,7 @@ testing. Multiplayer/gameplay acceptance still requires an actual game session.
 
 The independent default-enabled `EnableRallyTerrainSlowdownFix` captures
 effective movement delay before the type handler and restores it at the
-common cadence hook. Full audit and hook contracts:
+shared APIShared.Units.MovementCadence preparation stage. APIShared owns the entry and replays all three loads. Register once at LibraryLoaded even when initially disabled. The UnitCommands check uses only the original load snapshot. Full audit and hook contracts:
 `../_inspect/CrusaderDE-Native-Baseline/sem/FBCB9319/knowledge/RALLY_TERRAIN_SLOWDOWN.md`.
 
 APIShared owns the seven rally placement patch spans. Pathfinding registers a
@@ -1300,7 +1300,7 @@ Names follow the source constants; they are not an independent proof of native p
 | DirectFillApproachRegionPairCallRva | `0xE81EB` | src/UnitCommands/Runtime/UnitCommandPathRuntime.State.cs |
 | DirectFillApproachCommandCallRva | `0x120E9D` | src/UnitCommands/Runtime/UnitCommandPathRuntime.State.cs |
 | MovementTerrainPhaseRva | `0x19B506` | src/UnitCommands/Runtime/UnitCommandPathRuntime.State.cs |
-| MovementCadenceRva | `0x184203` | src/TroopMovement/SynchronizedMovementCadencePatch.cs, src/UnitCommands/Runtime/UnitCommandPathRuntime.State.cs |
+| MovementCadenceRva | `0x184203` | src/UnitCommands/Runtime/UnitCommandPathRuntime.State.cs |
 | MovementSubstepRva | `0x1855A0` | src/UnitCommands/Runtime/UnitCommandPathRuntime.State.cs |
 | MovementAdditionalSubstepsRva | `0x1857AA` | src/UnitCommands/Runtime/UnitCommandPathRuntime.State.cs |
 | MoatPathConsumptionReadRva | `0x185934` | src/UnitCommands/Runtime/UnitCommandPathRuntime.State.cs |
@@ -2090,3 +2090,12 @@ layouts above. Facts: baseline `knowledge/CRENELATED_WALLS.md`, section on siege
   `0x5759230`, plan bits `0x53AD4B0`, exclusion list `0x2E93E8C/0x2E97D0C`, owner/height layers `0x4E79D90`,
   `0x4DDD350`, `0x4E2B870`) and calls `0xE7530` (entry `40 53 55 56 57 48 83 EC 28`) for spacing. Update checks:
   the tower block `0x10E9CD..0x10EC3B`, consumers `0x111F20`/`0x122B40` case 0x414 and these layouts.
+
+## Ladder search scratch (0.1.44)
+
+FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2 only.
+At tribe target Pre, before 11E960 case 18 runs DC900, clear exactly 500 triples
+at path manager 60AD660 + 1B344 (12 bytes each, exclusive end 1CAB4).
+DC900 may emit clamp(2 * laddermen, 50, 500) records without a terminal zero.
+123090 reads until a zero tile. Recheck the capacity, stride, adjacent direction queue
+and event timing before accepting another image. No change to ordering or permissions.

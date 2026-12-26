@@ -1,0 +1,31 @@
+{
+  "enabled": true,
+  "series": "SP-unit-cost-gold-refresh",
+  "role": "sp",
+  "quitWhenDone": true,
+  "steps": [
+    {
+      "id": "menu",
+      "do": "WaitMainMenu",
+      "timeoutMs": 180000,
+      "stopOnFail": true
+    },
+    {
+      "id": "defaults",
+      "do": "ModSettingsDefaults",
+      "args": [
+        "000shcdese",
+        "APIShared_Serp",
+        "InGameTestFramework_Serp"
+      ],
+      "timeoutMs": 90000,
+      "stopOnFail": true
+    },
+    {
+      "id": "options",
+      "do": "UnitCosts.GoldRefresh",
+      "timeoutMs": 90000,
+      "stopOnFail": true
+    }
+  ]
+}
