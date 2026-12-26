@@ -1524,3 +1524,10 @@ origin. Recheck the caller whitelist in both mods. Save rows keep the same
 layout. Package, goal and material cost must agree, including non-ten prices.
 Fair recharge sends permanent settings and global IDs. Resolve live quotes
 on each peer after authenticating the operation and before spending stone.
+
+## Gate and drawbridge damage
+
+Since 1.0.279 the mod registers DrawbridgeProtection (namespace
+APIShared.Modifiers) during library load. Only host activation and confirmation
+remain here. Never patch 7EE6B. See APIShared UpdateToNewDLL, 7EE5E.
+Run EffectAcceptance.gate alone and EffectAcceptance.gate-bridge with this mod.

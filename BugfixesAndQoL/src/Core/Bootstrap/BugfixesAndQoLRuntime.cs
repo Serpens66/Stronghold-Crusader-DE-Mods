@@ -464,7 +464,7 @@ namespace BugfixesAndQoL
                 if (drawbridgeDestructionFixInitializationAttempted) return;
                 drawbridgeDestructionFixInitializationAttempted = true;
                 processDrawbridgeDestructionFixRuntime = new DrawbridgeDestructionFix.FixRuntime(log);
-                processDrawbridgeDestructionFixRuntime.Install(context, settings.EnableMod, settings.EnableDrawbridgeDestructionFix);
+                processDrawbridgeDestructionFixRuntime.Install(settings.EnableMod, settings.EnableDrawbridgeDestructionFix);
             });
             TryInitializePersistentFeature("gatehouse living capture", () =>
             {

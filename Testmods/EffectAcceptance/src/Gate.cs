@@ -39,8 +39,9 @@ namespace EffectAcceptance
             return b->r_CapturedByPlayerId == player;
         }
 
-        private static IEnumerable<AutomationWait> CaptureGate(AutomationRun run, ManualLogSource log)
+        private static IEnumerable<AutomationWait> CaptureGate(AutomationRun run, ManualLogSource log, bool shared)
         {
+            Require(string.IsNullOrEmpty(failure), failure);
             var mission = run.CurrentMission;
             int player = PlayerPerspectiveAPI.GetControlledPlayerId();
             int owner = run.InSimulation(mission, () =>
@@ -100,7 +101,7 @@ namespace EffectAcceptance
             log.LogInfo($"Gate {gate.Id} owner={gate.Owner} occupier={player} HP {baseline}/{actual}/{baseline}");
             int bridge = run.InSimulation(mission, () => PlaceBridge(gate));
             yield return run.WaitForTicks(mission, 8);
-            run.InSimulation(mission, () => BridgeDamage(gate, bridge, player, log));
+            run.InSimulation(mission, () => BridgeDamage(gate, bridge, player, log, shared));
         }
 
         private static unsafe int PlaceBridge(EffectSubject gate)
@@ -132,30 +133,45 @@ namespace EffectAcceptance
             throw new InvalidOperationException("No adjacent drawbridge. Size " + size);
         }
 
-        private static unsafe bool BridgeDamage(EffectSubject gate, int bridge, int player, ManualLogSource log)
+        private static unsafe bool BridgeDamage(EffectSubject gate, int bridge, int player, ManualLogSource log, bool shared)
         {
             var api = GameBuildingManagerAPI.Instance;
             Require(api.TryGetBuildingById(gate.Id, out var b) && b != null && b->r_GlobalId == gate.GlobalId, "Missing gate.");
             Require(api.TryGetBuildingById(bridge, out var d) && d != null && d->r_BuildingType == eStructs.STRUCT_DRAWBRIDGE &&
                 d->r_AliveState == AliveState.IsAlive && d->r_PlayerIdOwner == gate.Owner, "No live bridge.");
             uint global = d->r_GlobalId;
-            int before = b->r_CurrentHealth;
             var handle = GameEffects.Current.For(A);
             Require(handle.TryApply("protect", EffectCatalog.Incoming, new EffectTarget(gate), 0), "Gate protection failed.");
-            for (int attempt = 0; attempt < 2; attempt++)
+            for (int attempt = 0; attempt < (shared ? 3 : 2); attempt++)
             {
-                last = null;
-                // The public Damage helper uses attack mode 0. Only mode 1 runs the drawbridge branch.
-                SHCDESE.Detours.BulkBuildingDetours.c_game_buildingtile_take_damage_hook_impl(
-                    GameTileManagerAPI.Instance.GetTileManager(), (int)b->r_TileIdBegin, b->r_TilePositionXBegin,
-                    b->r_TilePositionYBegin, 20, 0, player, 1, 0);
+                int hp = b->r_CurrentHealth;
+                HitDecision direct = null;
+                int contacts = 0;
+                void Observe(HitDecision hit)
+                {
+                    if (hit.Attack.Kind == HitKind.BuildingDirect && hit.Target.Domain == EffectDomain.Building &&
+                        hit.Target.Id == gate.Id && hit.Target.GlobalId == gate.GlobalId)
+                    { direct = hit; ++contacts; }
+                }
+                // A collapse can report another victim before the direct call returns.
+                DamageModifiers.Applied += Observe;
+                try
+                {
+                    // The public Damage helper uses attack mode 0. Only mode 1 runs the drawbridge branch.
+                    SHCDESE.Detours.BulkBuildingDetours.c_game_buildingtile_take_damage_hook_impl(
+                        GameTileManagerAPI.Instance.GetTileManager(), (int)b->r_TileIdBegin, b->r_TilePositionXBegin,
+                        b->r_TilePositionYBegin, attempt == 2 ? 30000 : 20, 0, player, 1, 0);
+                }
+                finally { DamageModifiers.Applied -= Observe; }
                 bool present = d->r_GlobalId == global && d->r_AliveState == AliveState.IsAlive;
-                int loss = before - b->r_CurrentHealth;
-                log.LogInfo($"Bridge {bridge} gate={gate.Id} attempt={attempt} present={present} loss={loss} hit={last?.Original}");
-                Require(last != null && last.Target.Id == gate.Id && last.HealthLost == loss, "Missing gate hit.");
+                int loss = hp - Math.Max(0, (int)b->r_CurrentHealth);
+                log.LogInfo($"Bridge {bridge} gate={gate.Id} attempt={attempt} present={present} loss={loss} direct={direct?.Original} contacts={contacts} last={last?.Attack.Kind}");
+                Require(contacts == 1 && direct.HealthLost == loss, "Missing gate hit.");
                 if (attempt == 0)
-                    Require(present && loss == 0 && last.Prevented && handle.TryRemove("protect"), "Gate protection failed.");
-                else Require(!present && loss > 0, "Control did not demolish the adjacent drawbridge.");
+                    Require(present && loss == 0 && direct.Prevented && handle.TryRemove("protect"), "Gate protection failed.");
+                else if (attempt == 1)
+                    Require(present == shared && loss > 0 && loss < hp, "Wrong bridge state on surviving gate.");
+                else Require(!present && loss == hp, "Bridge survived lethal gate hit.");
             }
             return true;
         }

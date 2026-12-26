@@ -8,8 +8,8 @@
     <OutputType>Library</OutputType>
     <RootNamespace>BugfixesAndQoL</RootNamespace>
     <AssemblyName>BugfixesAndQoL</AssemblyName>
-    <AssemblyVersion>1.0.278.0</AssemblyVersion>
-    <FileVersion>1.0.278.0</FileVersion>
+    <AssemblyVersion>1.0.279.0</AssemblyVersion>
+    <FileVersion>1.0.279.0</FileVersion>
     <TargetFrameworkVersion>v4.8.1</TargetFrameworkVersion>
     <LangVersion>latest</LangVersion>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
@@ -97,7 +97,7 @@
     <Compile Include="src\Crenels\CrenelRuntime.cs" />
     <Compile Include="src\WallDeposits\DepositHooks.cs" />
     <Compile Include="src\WallDeposits\DepositRestoration.cs" />
-    <Compile Include="src\DrawbridgeDestructionFix\NativeContract.cs" />
+    <Compile Include="src\DrawbridgeDestructionFix\BridgePolicy.cs" />
     <Compile Include="src\DrawbridgeDestructionFix\FixRuntime.cs" />
     <Compile Include="src\SiegeCrew\NativeContract.cs" />
     <Compile Include="src\SiegeCrew\AiCrewReadinessPatch.cs" />

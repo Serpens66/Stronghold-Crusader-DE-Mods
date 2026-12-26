@@ -3,6 +3,7 @@
   "kind": "api",
   "guid": "EffectAcceptance_Serp",
   "tests": [
+    { "id": "EffectAcceptance.detection", "scenario": "detection", "role": "sp" },
     { "id": "EffectAcceptance.melee", "scenario": "melee", "role": "sp" },
     { "id": "EffectAcceptance.cycle", "scenario": "cycle", "role": "sp" },
     { "id": "EffectAcceptance.interval", "scenario": "interval", "role": "sp" },
@@ -26,6 +27,7 @@
     { "id": "EffectAcceptance.endurance", "scenario": "endurance", "role": "sp" },
     { "id": "EffectAcceptance.control", "scenario": "control", "role": "sp" },
     { "id": "EffectAcceptance.flight", "scenario": "flight", "role": "sp" },
+    { "id": "EffectAcceptance.gate-bridge", "scenario": "gate-bridge", "role": "sp" },
     { "id": "EffectAcceptance.gate", "scenario": "gate", "role": "sp" },
     { "id": "EffectAcceptance.trap", "scenario": "trap", "role": "sp" },
     { "id": "EffectAcceptance.absent", "scenario": "absent", "role": "sp" },

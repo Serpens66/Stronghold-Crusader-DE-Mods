@@ -34,7 +34,9 @@ calls are bound to the exact game hash in Combat.cs.
 | camp-only | Scaled campfire reset and expiry without registering damage callbacks. |
 | atomic | Overwrites only the fresh test save with seven 1 MiB contributions plus metadata. Requires refusal and byte-for-byte preservation, then loads the previous save twice. The deliberate capture failure produces an expected error log. Checks 1 HP through a halved maximum and expiry. |
 | flight | Saves a targeted arrow in the air after its launch buff expires. Watches for a natural hit after reload. |
-| gate | Places a stone gate near the enemy keep. A maceman occupies the roof. Only the builder's category applies. Places an adjacent drawbridge using the fixture bypass and compares protected and unprotected direct attacks. |
+| gate-bridge | Add BugfixesAndQoL 1.0.279+ to the isolated layout with the mod and drawbridge fix enabled. Require all 17 gameplay adapters (including incoming fire) and damage registration. Exercise the same gate as the control, accepting exactly one direct hit per call and tracking secondary collapse separately. A surviving gate must keep the bridge. A lethal hit must remove it. |
+| detection | Reload a variant rule and mark one of two observers. Compare the raw and adjusted minima for an assassin and an ambusher at 4x, 2x and 1x. Each pair must correspond to the same sampled positions within that phase. |
+| gate | Without BugfixesAndQoL. Places a stone gate near the enemy keep. A maceman occupies the roof. Only the builder's category applies. Places an adjacent drawbridge using the fixture bypass and compares protected and unprotected direct attacks. |
 | providers | Uses two independent BepInEx assemblies, verifies group stacking, 60% HP and native bar fields over 100 cycles. |
 | control, endurance | Samples 512 tick intervals for each of five series. Control omits registrations. Endurance uses 0, 1, 3, 5 and 50 HP factors. The window between simulation callbacks at 499 and 501 includes event dispatch and HP reconciliation. It excludes the rest of the tick. |
 | extreme | Invokes both native volley signatures against adjacent recipients and checks independent factors. |
@@ -180,3 +182,42 @@ blocked on both sides. Count real post-damage events per direction over
 removing haste first and 40 after removing the remaining slow effect.
 The opposite direction must stay at 40. MP-effects-host checks a
 divergent factor on a swordsman, restoration to 1500 and removal to 1000.
+
+## Compatibility review on 26 December 2026
+
+Working trees based on APIShared 4d199837005555439e2dc845a612b3c3b7e06b3c
+and mods 54a0fd87827c9d8dc992e668d7cb3950091e2775, including the uncommitted
+detection and shared damage changes. Built APIShared 0.118.0 and
+BugfixesAndQoL 1.0.279 using full workspace builds without installation.
+
+- 311 reproduced an overlap at 7EE6B inside the 17-byte direct damage span.
+  The consumer must no longer install an inline hook at this location.
+- 318, gate control. Owner 2, occupier 1, HP 1000/500/1000. A blocked
+  direct hit kept the bridge. An ordinary 20 HP loss removed it.
+- 319, values. Saved scalars, local repair, monthly tax 10 to 15,
+  four 1.25 batches yielding five units, Slinger preview and payment of 6.
+- 320 exposed a test assumption. The final callback after destroying an
+  occupied gate can be Collapse. Filter direct damage by kind and lifetime.
+- 321, gate-bridge. Registration succeeded. Blocked hit, 20 HP loss
+  and final 980 HP loss each reported one direct contact. The bridge
+  survived the first two hits. The final event was Collapse.
+- 322, paired 505, MP-effects-host with the gate-bridge layout. Host 13/13,
+  client 6/6. Both reported APIShared as the owner. Repair at tick 617,
+  projectile 150 to 300 damage, shield 30001 and health fraction 1/10000,
+  detection 2000 to 1000, melee 1500 to 1000, interval 12 and reload 3.
+  Both healer pairs agreed. Both plugin inventories restored and verified.
+
+### Coverage limits
+
+Registration checks catch conflicting hooks but cannot prove every combination
+of active rules. The live gate fixture covers one small stone gate with one
+attached bridge. Both stone gate types, mode filtering, request counts, signed
+lethal thresholds and callback interaction are also exercised by the executable
+SDK fixture DirectDamageSharesOneBranchWithDrawbridgeProtection.
+This is not a two-bridge, manual demolition or area-damage playthrough.
+The multiplayer effect repair scenario checks synchronized state and damage
+with both mods present, without attacking a bridge. The compatibility run
+uses the installed Extender in isolation from the external fixes package.
+The SDK suite skips the optional friend assembly scan when no external
+consumer paths are provided. See APIShared docs/EFFECTS.md for each value's
+sampling time, ownership, rounding, saturation, exclusions and removal behavior.

@@ -32,6 +32,27 @@ namespace EffectAcceptance
             CrusaderLibrary.Instance.LibraryLoaded += context =>
             {
                 image = context.ModuleHandle;
+                // Keep the isolated price test independent. This combination must install the
+                // fire damage adapter that previously failed with the consumer already present.
+                if (scenario == "gate-bridge")
+                {
+                    foreach (var value in new[] { EffectCatalog.DamageFor(HitKind.Fire, false),
+                        EffectCatalog.TaxIncome, EffectCatalog.MovementSpeed, EffectCatalog.RecruitmentGold,
+                        EffectCatalog.Production, EffectCatalog.MarketPrice, EffectCatalog.SiegeAmmoCost,
+                        EffectCatalog.SiegeAmmoAmount, EffectCatalog.HealingGiven, EffectCatalog.HealingReceived,
+                        EffectCatalog.MaximumShieldHealth, EffectCatalog.RangedAttackCycleInterval,
+                        EffectCatalog.RangedReloadFrameInterval, EffectCatalog.RangedAimFrameInterval,
+                        EffectCatalog.RangedAttackFrameInterval, EffectCatalog.MeleeAttackRate, EffectCatalog.DetectionRange })
+                        if (!GameplayEffects.TryEnable(value, out failure))
+                        { failure = value + " unavailable: " + failure; return; }
+                    log.LogInfo("Gate compatibility adapters enabled.");
+                }
+                if (scenario == "detection" &&
+                    (!GameplayEffects.TryEnable(EffectCatalog.DetectionRange, out failure) ||
+                     !api.UnitIdentities.TryRegisterVariant("scout", (int)eChimps.CHIMP_TYPE_SWORDSMAN,
+                         out timedVariant, out failure) ||
+                     !APIShared.Simulation.SimulationTickEvents.TryRegister(Guid, "detection",
+                         tick => intervalTick?.Invoke(tick), out failure, 900))) return;
                 if (scenario == "melee" &&
                     (!GameplayEffects.TryEnable(EffectCatalog.MeleeAttackRate, out failure) ||
                      !api.UnitIdentities.TryRegisterVariant("melee-sword", (int)eChimps.CHIMP_TYPE_SWORDSMAN,
@@ -63,12 +84,6 @@ namespace EffectAcceptance
                         if (!GameplayEffects.TryEnable(value, out failure))
                         { failure = value + " unavailable: " + failure; return; }
                 }
-                if (scenario == "trap" && !APIShared.Simulation.SimulationTickEvents.TryRegister(Guid, "occupied-pit",
-                    tick => checkOccupant?.Invoke(), out failure, 900)) return;
-                if ((scenario == "control" || scenario == "endurance") && !InstallTimer()) return;
-                if (scenario == "absent" || scenario == "baseline" || scenario == "control") return;
-                if (scenario == "camp-only")
-                {
                 // The price scenario also runs with BugfixesAndQoL. It needs no damage hooks.
                 if (scenario == "prices")
                 {
@@ -77,6 +92,12 @@ namespace EffectAcceptance
                     return;
                 }
                 if (scenario == "values" && !GameplayEffects.TryEnable(EffectCatalog.DamageFor(HitKind.Fire, false), out failure)) return;
+                if (scenario == "trap" && !APIShared.Simulation.SimulationTickEvents.TryRegister(Guid, "occupied-pit",
+                    tick => checkOccupant?.Invoke(), out failure, 900)) return;
+                if ((scenario == "control" || scenario == "endurance") && !InstallTimer()) return;
+                if (scenario == "absent" || scenario == "baseline" || scenario == "control") return;
+                if (scenario == "camp-only")
+                {
                     if (!GameEffects.Catalog.TryRegisterEffect(A)) failure = "HP-only provider failed.";
                     return;
                 }
@@ -107,7 +128,7 @@ namespace EffectAcceptance
 
         private static readonly HashSet<string> Scenarios = new HashSet<string>(StringComparer.Ordinal)
         {
-            Scenario,"melee","cycle","interval","shield","healing","ammo","market","foundations","prices","values","editor","absent","return","area","blaze","flight","endurance","control","atomic","camp-only","providers","gate","tower","extreme","trap","cara","baseline","perf"
+            Scenario,"detection","melee","cycle","interval","shield","healing","ammo","market","foundations","prices","values","editor","absent","return","area","blaze","flight","endurance","control","atomic","camp-only","providers","gate","gate-bridge","tower","extreme","trap","cara","baseline","perf"
         };
 
         private static bool TryReadRequest(string request, out System.Guid runId, out string scenario)
@@ -158,8 +179,9 @@ namespace EffectAcceptance
                 case "providers":
                     steps.Add(new AutomationStep("providers", TimeSpan.FromSeconds(150), run => Providers(run, log), true));
                     break;
+                case "gate-bridge":
                 case "gate":
-                    steps.Add(new AutomationStep("gate", timeout, run => CaptureGate(run, log), true));
+                    steps.Add(new AutomationStep("gate", timeout, run => CaptureGate(run, log, scenario == "gate-bridge"), true));
                     break;
                 case "tower":
                     steps.Add(new AutomationStep("tower", TimeSpan.FromSeconds(145), run => Tower(run, log), true));
@@ -193,6 +215,11 @@ namespace EffectAcceptance
                     steps.Add(new AutomationStep("save-prices", timeout, run => Save(run, runId, values: true), true));
                     steps.Add(new AutomationStep("load-prices", TimeSpan.FromSeconds(110), Reload));
                     steps.Add(new AutomationStep("prices", TimeSpan.FromSeconds(150), run => Prices(run, log), true));
+                    break;
+                case "detection":
+                    steps.Add(new AutomationStep("save-detection", timeout, run => Save(run, runId, detection: true), true));
+                    steps.Add(new AutomationStep("load-detection", TimeSpan.FromSeconds(110), Reload));
+                    steps.Add(new AutomationStep("detection", timeout, run => Detection(run, log), true));
                     break;
                 case "melee":
                     steps.Add(new AutomationStep("save-melee", timeout, run => Save(run, runId, melee: true), true));

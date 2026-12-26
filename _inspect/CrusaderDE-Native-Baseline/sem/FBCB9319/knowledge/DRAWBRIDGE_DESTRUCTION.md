@@ -65,3 +65,13 @@ Main-mod and multiplayer acceptance remain separate pending gates.
 Main-mod integration build completed 2026-10-13 17:29:59 with exit 0: 150 native decision/ABI cases and host/client/preset/Trail checks passed, followed by the existing main regressions. Installed/local main DLL identity and feature/setting were verified; version remains 1.0.187. Standalone test package/source are retired and historical evidence retained under _inspect/DrawbridgeDestructionIntegration. Main-mod in-game and multiplayer acceptance remain pending.
 
 User reports successful thorough main-mod in-game testing and authorizes the final patch bump and README entry (2026-10-13). Main-mod acceptance is confirmed by that report; specific scenario coverage and multiplayer acceptance were not separately specified. Final patch version: 1.0.188. Native contract and runtime behavior remain unchanged.
+
+## Shared implementation, 26 December 2026 [Scope: mod integration]
+
+The standalone patch described above is historical. Since APIShared 0.118.0
+and BugfixesAndQoL 1.0.279 a single APIShared hook owns [7EE5E,7EE6F).
+The consumer registers DrawbridgeProtection instead of patching 7EE6B.
+The original CMP result is preserved unless a blocked hit or protected
+surviving stone gate clears ZF before JNE 7EE6F. The branch targets 7EF87.
+The updated audit checks the installed image and incoming edges across the
+combined sequence. See EffectAcceptance.gate and gate-bridge (318, 321).

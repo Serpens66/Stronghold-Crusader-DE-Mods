@@ -74,7 +74,7 @@ namespace EffectAcceptance
             }
             finally { u->r_CurrentHealth = health; }
         }
-        private static IEnumerable<AutomationWait> Save(AutomationRun run, System.Guid id, bool aimed = false, bool fraction = false, bool values = false, bool foundations = false, bool market = false, bool ammo = false, bool healing = false, bool shield = false, bool interval = false, bool cycle = false, bool melee = false)
+        private static IEnumerable<AutomationWait> Save(AutomationRun run, System.Guid id, bool aimed = false, bool fraction = false, bool values = false, bool foundations = false, bool market = false, bool ammo = false, bool healing = false, bool shield = false, bool interval = false, bool cycle = false, bool melee = false, bool detection = false)
         {
             Require(string.IsNullOrEmpty(failure), failure);
             var mission = run.CurrentMission;
@@ -97,6 +97,9 @@ namespace EffectAcceptance
                 previous = GameEffects.Current.For(A);
                 if (values) ApplyValues(previous, saved);
                 if (foundations) SeedGroup(previous);
+                if (detection) Require(previous.TryApply("scouting", EffectCatalog.DetectionRange,
+                    new EffectTarget(domain: EffectDomain.Unit, type: GameEffects.UnitVariant(Guid, "scout"),
+                        owner: player), 4m), "Save detection rule.");
                 if (melee) Require(previous.TryApply("haste", EffectCatalog.MeleeAttackRate,
                     new EffectTarget(domain: EffectDomain.Unit, type: GameEffects.UnitVariant(Guid, "melee-sword"),
                         owner: player), 1.5m), "Save melee rule.");
@@ -125,11 +128,11 @@ namespace EffectAcceptance
             {
                 if (shield) CheckShield(20000, 15001);
                 if (fraction) CheckArcher(originalArcher / 2);
+                // Prices run without the combat hooks. The values and flight scenarios still test projectile persistence.
+                if (priceVariant != null) return 0u;
                 arrow = LaunchArrow(GameEffects.Current, archer, 1024, aimed ? saved.Id : 0);
                 return ArrowSerial();
             });
-                // Prices run without the combat hooks. The values and flight scenarios still test projectile persistence.
-                if (priceVariant != null) return 0u;
             WriteSave(id);
         }
 

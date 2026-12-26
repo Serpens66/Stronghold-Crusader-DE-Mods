@@ -36,6 +36,7 @@ namespace InGameTestFramework
                         throw new InvalidOperationException(error);
                     if (!GameplayEffects.TryEnable(EffectCatalog.HealingGiven, out error) ||
                         !GameplayEffects.TryEnable(EffectCatalog.HealingReceived, out error) ||
+                        !GameplayEffects.TryEnable(EffectCatalog.DetectionRange, out error) ||
                         !GameplayEffects.TryEnable(EffectCatalog.MeleeAttackRate, out error) ||
                         !GameplayEffects.TryEnable(EffectCatalog.RangedAttackCycleInterval, out error) ||
                         !GameplayEffects.TryEnable(EffectCatalog.RangedReloadFrameInterval, out error) ||
@@ -138,7 +139,8 @@ namespace InGameTestFramework
                                 new EffectTarget(domain: EffectDomain.Unit, owner: subject.Owner,
                                     type: GameEffects.Unit(eChimps.CHIMP_TYPE_SWORDSMAN)), client ? 0m : .75m))
                             throw new InvalidOperationException("Cannot seed healing rates.");
-                        if (!handle.TryApply("melee", EffectCatalog.MeleeAttackRate, new EffectTarget(subject), client ? .5m : 1.5m) ||
+                        if (!handle.TryApply("scout", EffectCatalog.DetectionRange, new EffectTarget(subject), client ? .5m : 2m) ||
+                            !handle.TryApply("melee", EffectCatalog.MeleeAttackRate, new EffectTarget(subject), client ? .5m : 1.5m) ||
                             !handle.TryApply("cycle", EffectCatalog.RangedAttackCycleInterval, new EffectTarget(source), client ? 1m : 2m) ||
                             !handle.TryApply("reload", EffectCatalog.RangedReloadFrameInterval, new EffectTarget(source), client ? 2m : .5m) ||
                             !handle.TryApply("interval", EffectCatalog.RangedAttackFrameInterval,
@@ -162,6 +164,11 @@ namespace InGameTestFramework
                 if (repaired == null)
                 {
                     repaired = current; repairedAt = tick;
+                    if (!current.TryInspect(subject, EffectCatalog.DetectionRange, out var sight) ||
+                        sight.Calculated != 2000 || !handle.TryRemove("scout") ||
+                        !current.TryInspect(subject, EffectCatalog.DetectionRange, out var normalSight) ||
+                        normalSight.Calculated != 1000) throw new InvalidOperationException("Detection range not repaired.");
+                    AcceptLog.Info("EFFECT_DETECTION restored=" + sight.Calculated + " removed=" + normalSight.Calculated);
                     if (!current.TryInspect(subject, EffectCatalog.MeleeAttackRate, out var rate) ||
                         rate.Calculated != 1500 || !handle.TryRemove("melee") ||
                         !current.TryInspect(subject, EffectCatalog.MeleeAttackRate, out var plain) ||
