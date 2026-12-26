@@ -113,12 +113,6 @@ namespace Pathfinding.UnitCommands
         // charged here, so a far member is decided like a near one, in any member order (GRP-01).
         internal const int MemberMoatRouteBudget = 32768;
 
-        // G18: exact native probes that move climbing Assassins from the clicked tile to their own slot,
-        // per command in dispatch order. A climbing route has no stored path to extend; the bound keeps a
-        // large Assassin group from repeating a map-wide climb search per member. Later climbers keep the
-        // clicked tile, which their admission already proved.
-        internal const int MemberSlotClimbProofs = 32;
-
         internal static bool Has(this MoveMemberTraits traits, MoveMemberTraits flag) => (traits & flag) == flag;
 
         // Patrol split (GRP-01, user decision 12.12.2026, option A): excluded living members of the tribe that

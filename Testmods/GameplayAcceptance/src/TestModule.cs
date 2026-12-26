@@ -17,6 +17,9 @@ namespace InGameTestFramework
             LocalAutosaveSteps.Register();
             LongMapSteps.Register();
             MarketSelectionSteps.Register();
+            TowerWeaponSteps.Register();
+            AreaQuarrySteps.Register();
+            PitchDitchSteps.Register();
         }
     }
 }

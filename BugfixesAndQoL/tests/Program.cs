@@ -112,6 +112,7 @@ namespace BugfixesAndQoL
                 TestAiDefensePatrolIntegration();
                 TestAiStoneReserveIntegration();
                 TestAiWallTargetingIntegration();
+                TestTowerWeaponPlacementIntegration();
                 CorruptLordDataSpawnTests.Run(Check);
                 SkirmishGameOptionsTests.RunSettingsUiChecks(Check);
                 Console.WriteLine("Settings UI integration checks: failures=" + failures);
@@ -148,6 +149,7 @@ namespace BugfixesAndQoL
             TestQuarryKeepCenterPolicy();
             TestNativeBuildingCompoundGroup();
             TestAiWallTargetingIntegration();
+            TestTowerWeaponPlacementIntegration();
             TestSingleBuildingPauseOverrideStore();
             TestSingleBuildingPausePolicy();
             TestSingleBuildingPauseUiIlContract();
@@ -4698,6 +4700,33 @@ namespace BugfixesAndQoL
                     !runtime.Contains("AI Keep occupied-tile footprint is invalid") &&
                     !runtime.Contains("GameBuildingFootprint.TryGetBounds(keep"),
                 "AI quarry runtime retries only an uninitialized Keep and no longer reads its truncated footprint");
+        }
+
+        private static void TestTowerWeaponPlacementIntegration()
+        {
+            string projectDirectory = FindProjectDirectory();
+            string patch = File.ReadAllText(Path.Combine(projectDirectory, "src", "Buildings/TowerWeaponPlacementPatch.cs"));
+            string runtime = File.ReadAllText(Path.Combine(projectDirectory, "src", "Core/Bootstrap/BugfixesAndQoLRuntime.cs"));
+            string viewModel = File.ReadAllText(Path.Combine(projectDirectory, "src", "Settings/BugfixesAndQoLViewModel.cs"));
+            string xaml = File.ReadAllText(Path.Combine(
+                projectDirectory, "Override", "ScriptExtenderUI", "BugfixesAndQoLSettings.xaml"));
+
+            Check(patch.Contains("0x90DF0") && patch.Contains("0x90E8D") &&
+                    patch.Contains("0x90FFB") && patch.Contains("0x91098") &&
+                    patch.Contains("PermanentInstructionSkipPatch") &&
+                    patch.Contains("if (!referenceHashMatches)"),
+                "tower weapon placement covers hover and click of both weapons through hash-bound permanent hooks");
+            Check(runtime.Contains("settings.EnableMod && settings.EnableTowerWeaponsOnOccupiedTowers") &&
+                    runtime.Split(new[] { "EnsureTowerWeaponPlacementPatch);" }, StringSplitOptions.None).Length == 3,
+                "tower weapon placement is initialized and reconciled with its setting");
+            Check(viewModel.Contains("private bool enableTowerWeaponsOnOccupiedTowers = true;") &&
+                    viewModel.Contains("                EnableTowerWeaponsOnOccupiedTowers = true;") &&
+                    System.Text.RegularExpressions.Regex.IsMatch(viewModel,
+                        @"\[SyncHostOnly\]\s+public bool EnableTowerWeaponsOnOccupiedTowers\b"),
+                "tower weapon placement is a host setting that defaults and resets to enabled");
+            Check(xaml.Contains("bugfixes.tower-weapons-on-occupied-towers") &&
+                    xaml.Contains("IsChecked=\"{Binding EnableTowerWeaponsOnOccupiedTowers, Mode=TwoWay}\""),
+                "tower weapon placement is searchable and bound in XAML");
         }
 
         private static void TestAiWallTargetingIntegration()

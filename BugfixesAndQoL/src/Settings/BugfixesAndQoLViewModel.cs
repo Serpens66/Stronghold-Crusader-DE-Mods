@@ -141,6 +141,7 @@ namespace BugfixesAndQoL
         private bool enableTanneryAnimationFix = true;
         private bool enableCorruptLordDataSpawnFix = true;
         private bool enableTunnelPlacementDistanceFix = true;
+        private bool enableTowerWeaponsOnOccupiedTowers = true;
         private bool enableFairSiegeAmmoRestock = true;
         private bool enableSurrenderAndStatistics = true;
         private bool enableLordUnitControls = true;
@@ -738,6 +739,8 @@ namespace BugfixesAndQoL
         public string EnableSnake2StockpileAivFixHelpText => SerpLocalization.Get("BugfixesAndQoL.EnableSnake2StockpileAivFixHelp");
         public string EnableTunnelPlacementDistanceFixText => SerpLocalization.Get("BugfixesAndQoL.EnableTunnelPlacementDistanceFix");
         public string EnableTunnelPlacementDistanceFixHelpText => SerpLocalization.Get("BugfixesAndQoL.EnableTunnelPlacementDistanceFixHelp");
+        public string EnableTowerWeaponsOnOccupiedTowersText => SerpLocalization.Get("BugfixesAndQoL.EnableTowerWeaponsOnOccupiedTowers");
+        public string EnableTowerWeaponsOnOccupiedTowersHelpText => SerpLocalization.Get("BugfixesAndQoL.EnableTowerWeaponsOnOccupiedTowersHelp");
         public string EnableFairSiegeAmmoRestockText => SerpLocalization.Get("BugfixesAndQoL.EnableFairSiegeAmmoRestock");
         public string EnableFairSiegeAmmoRestockHelpText => SerpLocalization.Get("BugfixesAndQoL.EnableFairSiegeAmmoRestockHelp");
         public string EnableSurrenderAndStatisticsText => SerpLocalization.Get("BugfixesAndQoL.EnableSurrenderAndStatistics");
@@ -1810,6 +1813,13 @@ namespace BugfixesAndQoL
         }
 
         [SyncHostOnly]
+        public bool EnableTowerWeaponsOnOccupiedTowers
+        {
+            get => enableTowerWeaponsOnOccupiedTowers;
+            set => SetSetting(ref enableTowerWeaponsOnOccupiedTowers, value, nameof(EnableTowerWeaponsOnOccupiedTowers));
+        }
+
+        [SyncHostOnly]
         public bool EnableFairSiegeAmmoRestock
         {
             get => enableFairSiegeAmmoRestock;
@@ -2034,6 +2044,7 @@ namespace BugfixesAndQoL
                 EnablePrebuiltAiStorageFix = true;
                 EnableSnake2StockpileAivFix = true;
                 EnableTunnelPlacementDistanceFix = true;
+                EnableTowerWeaponsOnOccupiedTowers = true;
                 EnableFairSiegeAmmoRestock = true;
                 EnableSurrenderAndStatistics = true;
                 EnableLordUnitControls = true;

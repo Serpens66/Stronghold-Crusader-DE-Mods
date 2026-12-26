@@ -71,7 +71,8 @@ namespace Pathfinding.UnitCommands
                 ? FormationRuntime.TraceGroundSlotSuffixes(batch.X, batch.Y, Array.ConvertAll(dry, slot => slot.TileId)) : null;
             var routes = batch.MoatRoutes as Dictionary<int, PlanScope>;
             var dryUsed = new bool[dry.Length];
-            int firstDry = 0, firstFree = 0, unusedClimbProofs = 0;
+            int firstDry = 0, firstFree = 0;
+            HashSet<int> unusedClimbProofs = null;
             if (dry.Length != 0)
             {
                 // Reserve dry slots for members that have no water alternative before

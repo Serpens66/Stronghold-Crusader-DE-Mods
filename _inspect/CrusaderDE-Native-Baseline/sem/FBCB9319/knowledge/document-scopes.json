@@ -170,6 +170,12 @@
       "integrationSections": ["APIShared adapter", "Unfinished control backend", "Player-view identity and spectator input control", "Audit limits"]
     },
     {
+      "file": "PLACEMENT_AUDIO.md",
+      "scope": "vanilla",
+      "components": [],
+      "integrationSections": []
+    },
+    {
       "file": "PITCH_STAIRS_HEIGHT.md",
       "scope": "vanilla+integration",
       "components": ["BugfixesAndQoL", "PitchStairsTest"],

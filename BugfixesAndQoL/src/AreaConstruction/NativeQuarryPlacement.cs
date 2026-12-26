@@ -18,6 +18,8 @@ namespace BugfixesAndQoL.AreaConstruction
     internal sealed unsafe class NativeQuarryPlacement
     {
         internal const int QuarrySize = 6;
+        // Vanilla's click passes this value as well. Any other one shifts the picture with the camera direction.
+        private const int AutomaticSpriteVariation = 0x0F;
         private const int BuildingManagerRva = 0x64CCBB0;
         private const int TileManagerRva = 0x405EDB0;
         private const int SkipValidationRva = 0x60AD4A8;
@@ -135,7 +137,7 @@ namespace BugfixesAndQoL.AreaConstruction
                 Write(SkipValidationRva, 0);
                 return QuarryPilePlacement.TryWithInitialCandidateFilter(actor, pileCorner.X, pileCorner.Y, () =>
                 {
-                    GameBuildingManagerAPI.Instance.CreatePrefab(actor, quarry.X, quarry.Y, mapper, QuarrySize, editor ? 15 : 0, false);
+                    GameBuildingManagerAPI.Instance.CreatePrefab(actor, quarry.X, quarry.Y, mapper, QuarrySize, AutomaticSpriteVariation, false);
                     return HasLinkedPile(actor, quarry, pileCorner);
                 });
             }

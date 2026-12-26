@@ -25,7 +25,8 @@ namespace CommandFixture
         private bool IsKeepMoveSurface(int tile) => keepMoveSurfaces.Contains(tile);
         private bool IsFortificationRoofDestination(int tile) => fortificationRoofSurfaces.Contains(tile);
         private static class MovementSurfacePolicy { internal static bool Allows(int profile, byte tile) => true; }
-        private int ResolveMovementSurface(GameUnit* unit) => 0;
+        private static class RouteSurfaceClass { internal const int Any = 0; }
+        private int ResolveMovementSurface(GameUnit* unit) => RouteSurfaceClass.Any;
         private byte ReadMovementSurfaceTile(int tile) => 0x80;
 
         // Seam double of PatrolMemberSplit.TrySplitExcludedPatrolMembers (the production split needs the native
@@ -251,6 +252,16 @@ namespace CommandFixture
                 // Counter-check: the former surface-class filter yields only the nine crest tiles, which 36 members reused.
                 Check(FormationRuntime.CaptureGroundSlots(20,20,36,1,false,movementTargetAvailability,CreateTargetSurfaceFilter(20,20)).Length<=9,
                     "Counter-check: the surface-class filter confines the slots to the crest");
+                // Occupied candidates may be crossed. Only the first free slot should be returned.
+                var orderedSlots=FormationRuntime.CaptureGroundSlots(20,20,36,1,false,movementTargetAvailability);
+                int inspectedSlots=0;
+                var freeSlot=FormationRuntime.CaptureGroundSlots(20,20,1,1,false,movementTargetAvailability,
+                    acceptSlot: (tile,x,y)=>++inspectedSlots>24);
+                Check(inspectedSlots==25 && freeSlot.Length==1 && freeSlot[0].TileId==orderedSlots[24].TileId,
+                    "Rally recovery traverses the occupied prefix and stops on the first free tile");
+                Check(FormationRuntime.CaptureGroundSlots(20,20,1,1,false,movementTargetAvailability,
+                    inspectionLimit:24,acceptSlot:(tile,x,y)=>false).Length==0,
+                    "A full search window cannot invent a rally destination");
                 EndManualGroupAdmission(scarcityParent);
                 for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++)tileFlags[(20+dy)*800+20+dx]=0;
                 Setup(40,4);var groundMove=new TribeIssueOrderMoveHereEventArgs();scarcityParent=BeginManualGroupAdmission(groundMove);

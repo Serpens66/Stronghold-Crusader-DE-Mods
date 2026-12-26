@@ -101,7 +101,7 @@ namespace UnitCosts
             }
 
             TryInitializeFeature("native gold costs", ApplyUnitCosts);
-            TryInitializeFeature("extra-cost normalization", settings.NormalizeExtraCostsAfterNativeGoldChange);
+            TryInitializeFeature("extra-cost display", settings.RefreshExtraCostsAfterNativeGoldChange);
             TryInitializeFeature("human extra costs", ApplyHumanExtraUnitCosts);
             callbacksEnabled = true;
         }
@@ -187,7 +187,7 @@ namespace UnitCosts
                     callbacksEnabled = false;
                     TryInitializeFeature("Vanilla gold-cost capture", CaptureVanillaGoldCosts);
                     TryInitializeFeature("native gold costs", ApplyUnitCosts);
-                    TryInitializeFeature("extra-cost normalization", settings.NormalizeExtraCostsAfterNativeGoldChange);
+                    TryInitializeFeature("extra-cost display", settings.RefreshExtraCostsAfterNativeGoldChange);
                     TryInitializeFeature("human extra costs", ApplyHumanExtraUnitCosts);
                     callbacksEnabled = true;
                 }
@@ -207,7 +207,7 @@ namespace UnitCosts
             if (propertyName == nameof(UnitCostsLobbyViewModel.UnitCosts))
             {
                 TryInitializeFeature("native gold costs", ApplyUnitCosts);
-                TryInitializeFeature("extra-cost normalization", settings.NormalizeExtraCostsAfterNativeGoldChange);
+                TryInitializeFeature("extra-cost display", settings.RefreshExtraCostsAfterNativeGoldChange);
                 TryInitializeFeature("human extra costs", ApplyHumanExtraUnitCosts);
             }
 
@@ -227,7 +227,7 @@ namespace UnitCosts
                 if (!EffectsEnabled)
                     return;
                 TryInitializeFeature("native gold costs", ApplyUnitCosts);
-                TryInitializeFeature("extra-cost normalization", settings.NormalizeExtraCostsAfterNativeGoldChange);
+                TryInitializeFeature("extra-cost display", settings.RefreshExtraCostsAfterNativeGoldChange);
                 TryInitializeFeature("human extra costs", ApplyHumanExtraUnitCosts);
             }
             catch (Exception ex)
@@ -252,7 +252,7 @@ namespace UnitCosts
                 callbacksEnabled = false;
                 TryInitializeFeature("Vanilla gold-cost capture", CaptureVanillaGoldCosts);
                 TryInitializeFeature("native gold costs", ApplyUnitCosts);
-                TryInitializeFeature("extra-cost normalization", settings.NormalizeExtraCostsAfterNativeGoldChange);
+                TryInitializeFeature("extra-cost display", settings.RefreshExtraCostsAfterNativeGoldChange);
                 TryInitializeFeature("human extra costs", ApplyHumanExtraUnitCosts);
                 callbacksEnabled = true;
             }

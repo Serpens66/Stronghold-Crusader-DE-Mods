@@ -194,7 +194,8 @@ namespace InGameTestFramework
                             int count = PendingAtArchiveTick();
                             Runner.Require(count >= 2, "no loaded climbing group before re-save");
                             yield return new Until("safe to re-save", () => Director.instance.SafeToSave());
-                            path = Path.ChangeExtension(path, "again.sav");
+                            path = Path.Combine(Path.GetDirectoryName(path),
+                                $"ProductionAcceptance-{AcceptLog.RunId}-{Guid.NewGuid().ToString("N").Substring(0, 8)}.sav");
                             Runner.Require(!File.Exists(path) && EngineInterface.SaveSaveGame(path, screen.x, screen.y, cx, cy, false, false, false)
                                 && PendingAtArchiveTick() == count, "re-save failed or consumed orders");
                             yield return new Until("second file", () => File.Exists(path) && new FileInfo(path).Length > 0);
@@ -730,7 +731,7 @@ namespace InGameTestFramework
         private struct MassMember
         {
             internal bool Arrived;
-            internal bool RallyCrossingLogged, RallyClimbed, IdleDisplacement;
+            internal bool RallyCrossingLogged, RallyClimbed, IdleDisplacement, VisitedMarker;
             internal int Id;
             internal uint Global;
             internal (int X, int Y) Spawn, Requested, Marker;
@@ -985,6 +986,13 @@ namespace InGameTestFramework
                 time.OnTick += onTick;
                 foreach (Wait wait in PerfHoverAndClick(label, target, () => CursorMatchesTile(target), tribe, hoverFrames, clickTicks, click, formationHold: PerfInt(args, "formationHold", -1))) yield return wait;
                 LogMassCost(label, click);
+                if (args.ContainsKey("dispatchOnly"))
+                {
+                    Runner.Require(click.Delivered && assignedAtPost != null, "benchmark needs a real move");
+                    AcceptLog.Info($"MASS_BENCH case={label} unique={assignedAtPost.Select(a => a.Marker).Distinct().Count()}");
+                    finished = true;
+                    yield break;
+                }
                 int clickTick = click.ClickTick;
                 lock (WorldActions.Engine())
                 {
@@ -1058,6 +1066,31 @@ namespace InGameTestFramework
                     final = LogMassSample(label, "final", Volatile.Read(ref FrameworkPlugin.Ticks) - clickTick, members, targetRegion);
                     if (expectFootOverflow)
                     {
+                        if (isolated)
+                        {
+                            var upper = assignedAtPost.Where(member => crestMembers.Contains(member.Id)).ToArray();
+                            var live = upper.Select(member => PathfindingShiftOrders.Tile(member.Id)).ToArray();
+                            AcceptLog.Info($"MASS_WALL_FINAL case={label} inDeck={live.Count(wallCells.Contains)} unique={live.Distinct().Count()} exact={upper.Count(member => PathfindingShiftOrders.Tile(member.Id) == member.Marker)}");
+                            if (assassins)
+                            {
+                                Runner.Require(upper.All(a => PathfindingShiftOrders.Tile(a.Id) == a.Marker),
+                                    $"{label}: at least one attacker stopped off its assigned wall tile");
+                                var ground = footDestinations.Select(a => PathfindingShiftOrders.Tile(a.Id)).ToArray();
+                                AcceptLog.Info($"MASS_GROUND_FINAL case={label} count={ground.Length} unique={ground.Distinct().Count()} " +
+                                    $"exact={footDestinations.Count(a => PathfindingShiftOrders.Tile(a.Id) == a.Marker)} " +
+                                    $"visited={footDestinations.Count(a => a.VisitedMarker)} " +
+                                    $"dry={ground.Count(a => MassSurface(a.X,a.Y) == 4 && RegressionRegion(a) == massRegion)}");
+                                AcceptLog.Info($"MASS_GROUND_TRACE case={label} " + string.Join(" ", footDestinations.Select(a =>
+                                {
+                                    var order = ReadRegressionOrder(a.Id,a.Global);
+                                    var liveMember = ReadMassMember(a.Id,a.Global,a.Spawn);
+                                    return $"{a.Id}:{a.Marker}>{order.Position}/{liveMember.Requested}/{liveMember.Marker}/{order.AIOrder}";
+                                })));
+                                Runner.Require(ground.Distinct().Count() == ground.Length && footDestinations.All(a => a.VisitedMarker),
+                                    $"{label}: duplicate final rally tile or a member never reached its own marker");
+                            }
+                            Runner.Require(live.All(wallCells.Contains), $"{label}: assigned upper member off the measured deck");
+                        }
                         reachedFoot = CountMassRallyArrivals(footDestinations, massRegion);
                         var misses = footDestinations
                             .Select(member => (Member: member, Position: PathfindingShiftOrders.Tile(member.Id)))
@@ -1107,7 +1140,7 @@ namespace InGameTestFramework
                 if (expectFootOverflow)
                 {
                     if (isolated)
-                        Runner.Require(final.InRegion == expectedCrest && final.Surfaces[0] == expectedCrest &&
+                        Runner.Require(final.InRegion == expectedCrest && final.Surfaces[0] + final.Surfaces[1] + final.Surfaces[2] == expectedCrest &&
                             final.Surfaces[4] == footDestinations.Length, $"{label}: wrong final wall/ground distribution");
                     int extraCrestArrivals = members.Count(member => member.Arrived && !crestMembers.Contains(member.Id));
                     int rallyClimbs = footDestinations.Count(member => member.RallyClimbed);
@@ -1158,6 +1191,7 @@ namespace InGameTestFramework
                     continue;
                 var position = ((int)unit->r_CurrentTilePositionX, (int)unit->r_CurrentTilePositionY);
                 var target = ((int)unit->r_TargetTilePositionX2, (int)unit->r_TargetTilePositionY2);
+                member.VisitedMarker |= position == member.Marker;
                 bool firstSide = MassDestinationInRegion(member.Marker, region);
                 int markerRegion = RegressionRegion(member.Marker);
                 member.RallyClimbed |= firstSide && unit->r_InterestingTodo1 == (ushort)PathConnectionClass.LadderClimb;
