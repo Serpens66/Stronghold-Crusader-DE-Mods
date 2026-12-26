@@ -134,3 +134,20 @@ market orders and earlier vanilla affordability checks remain separate.
 Run 326 (paired 507) repeated the purchase at zero free capacity and
 verified the same well and empty AI wax balance after loading the save.
 Both peers passed (32 host checks, 19 client checks).
+
+## Autonomous Rat skirmish
+
+Run 332 used APIShared 0.119.0, BuildingCosts 1.0.129 and BugfixesAndQoL
+1.0.279. Run ConstructionCostsTest.costs-autonomous-control followed by
+ConstructionCostsTest.costs-autonomous with these mods and the Script Extender.
+Both start separate skirmishes on 4spielerkarte.map with the shipped Rat 8
+castle, four storage pads, medium starting goods and no prebuilt castle.
+The Rat's own AIC lists metal armour in sell_all15. No buildings, gold or
+supplies are injected. The test mod registers virtual cloth with a buy offer.
+
+Both runs reached the end of the layout with two of three planned hovels,
+the stone gate and 86 built wall steps. With AI costs enabled, two hovels,
+two poleturners and two fletchers each spent 58 gold on metal armour and
+8 on two cloth. Both stocks stayed at zero across each purchase.
+Check the six individual payment deltas. The wallet at a later tick also
+reflects unrelated economic activity. This covers one AI and layout.
