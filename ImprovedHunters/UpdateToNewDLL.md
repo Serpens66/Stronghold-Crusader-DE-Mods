@@ -1472,18 +1472,11 @@ tests.
 
 ## Shared production receipt forwarding (2026-11-13)
 
-The existing permanent Tanner deposit owner at `0x13EF38` forwards both its meat
-and logical-disabled Vanilla paths through APIShared's native delivery adapter.
-No additional native span is introduced. The original seven-argument deposit ABI
-and result are retained; demand zero stays native. Confirmation occurs only after
-the complete Tanner native cohort has been permanently published. APIShared skips
-its standalone Tanner source when this plugin is discovered and rejects receipt
-availability if this external publication never confirms.
-
-Receipt integration is additive: if its shared adapter is unavailable, the existing
-Tanner cohort still publishes with its already resolved ordinary B6100 target.
-It does not confirm receipt support in that case, so required money observers fail
-closed independently of Tanner meat production. No second native owner is installed.
+APIShared owns the 16-byte deposit at `0x13EF38`. After publishing the four
+private gates disabled, register the emitter via `TryInstallTannerDelivery`.
+Both routes must use the supplied relay and preserve the seven-argument ABI.
+If registration fails, keep all published gates disabled and their data alive.
+Never install an independent fallback at this address.
 
 
 ## AI hunter economy integration (2026-11-21)

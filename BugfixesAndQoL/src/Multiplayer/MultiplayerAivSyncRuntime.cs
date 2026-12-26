@@ -29,7 +29,6 @@ namespace BugfixesAndQoL
         private delegate EngineInterface.LoadMapReturnData LoadMultiplayerMapDelegate(
             string mapName,
             bool multiplayerSave);
-        private delegate void FrontendUpdateDelegate(FRONT_Multiplayer self);
 
         private const int TimeoutSeconds = 60;
         private const string ChannelId = "multiplayer-aiv-sync";
@@ -42,11 +41,9 @@ namespace BugfixesAndQoL
         private Hook hostStartHook;
         private Hook startGameHook;
         private Hook loadMapHook;
-        private Hook updateHook;
         private HostStartGameDelegate hostStartTrampoline;
         private StartGameDelegate startGameTrampoline;
         private LoadMultiplayerMapDelegate loadMapTrampoline;
-        private FrontendUpdateDelegate updateTrampoline;
         private MultiplayerAivManifest confirmedManifest;
         private MultiplayerAivManifest activeStartManifest;
         private readonly MultiplayerAivMissionManifest missionManifest = new MultiplayerAivMissionManifest();
@@ -130,7 +127,6 @@ namespace BugfixesAndQoL
             Hook installedHostStart = null;
             Hook installedStartGame = null;
             Hook installedLoadMap = null;
-            Hook installedUpdate = null;
             try
             {
                 MethodInfo hostStart = FindMethod(
@@ -149,7 +145,6 @@ namespace BugfixesAndQoL
                     "loadMultiplayerMap",
                     typeof(string),
                     typeof(bool));
-                MethodInfo update = FindMethod(typeof(FRONT_Multiplayer), "Update", Type.EmptyTypes);
 
                 installedHostStart = new Hook(hostStart, (HostStartGameDelegate)HostStartGameHook);
                 hostStartTrampoline = installedHostStart.GenerateTrampoline<HostStartGameDelegate>();
@@ -157,12 +152,11 @@ namespace BugfixesAndQoL
                 startGameTrampoline = installedStartGame.GenerateTrampoline<StartGameDelegate>();
                 installedLoadMap = new Hook(loadMap, (LoadMultiplayerMapDelegate)LoadMultiplayerMapHook);
                 loadMapTrampoline = installedLoadMap.GenerateTrampoline<LoadMultiplayerMapDelegate>();
-                installedUpdate = new Hook(update, (FrontendUpdateDelegate)FrontendUpdateHook);
-                updateTrampoline = installedUpdate.GenerateTrampoline<FrontendUpdateDelegate>();
+                APIShared.Events.LobbyHooks.RegisterUpdate(BugfixesAndQoLPlugin.PluginGuid,
+                    "aiv-sync", FrontendUpdateHook, 100);
                 hostStartHook = installedHostStart;
                 startGameHook = installedStartGame;
                 loadMapHook = installedLoadMap;
-                updateHook = installedUpdate;
                 initialized = true;
                 // Coop start previews ask whether the host start transfers the complete candidate lists.
                 CoopCustomLordSelectionFeature.HostStartSynchronizesCandidates =
@@ -170,7 +164,6 @@ namespace BugfixesAndQoL
             }
             catch
             {
-                installedUpdate?.Dispose();
                 installedLoadMap?.Dispose();
                 installedStartGame?.Dispose();
                 installedHostStart?.Dispose();
@@ -756,7 +749,7 @@ namespace BugfixesAndQoL
             return loadMapTrampoline(mapName, multiplayerSave);
         }
 
-        private void FrontendUpdateHook(FRONT_Multiplayer self)
+        private void FrontendUpdateHook(Action<FRONT_Multiplayer> updateTrampoline, FRONT_Multiplayer self)
         {
             updateTrampoline(self);
             if (pendingClientManifest != null)

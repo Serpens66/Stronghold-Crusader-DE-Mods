@@ -32,8 +32,6 @@ namespace ExtraFeatures
 {
     internal sealed unsafe partial class GatehouseAutomationRuntime
     {
-        private delegate void BuildingHudActionDelegate(MainViewModel self);
-        private delegate void EditorPlayerActionDelegate(EditorDirector self, int playerId);
         private const string SaveDataIdentifier = "serp-extrafeatures-gatehouse-automation-v1";
         private const string AutomationIconAssetPath = "Assets/GUI/Sprites/ExtraFeatures_GatehouseAutomation.png";
         private const int ChoreProtocolVersion = 1;
@@ -72,10 +70,6 @@ namespace ExtraFeatures
         private bool iconLoadAttempted;
         private int failureLogs;
         private int nextOperationId;
-        private Hook buildingHudHook;
-        private BuildingHudActionDelegate buildingHudTrampoline;
-        private Hook editorPlayerHook;
-        private EditorPlayerActionDelegate editorPlayerTrampoline;
         private IDisposable buildingDeleteSubscription;
         private IDisposable buildingSpawnSubscription;
         private BuildingPanelSectionRegistration panelSection;
@@ -411,43 +405,19 @@ namespace ExtraFeatures
 
         private void InstallHudChangeHooks()
         {
-            Hook pendingHud = null;
-            Hook pendingEditor = null;
-            try
-            {
-                MethodInfo hudMethod = typeof(MainViewModel).GetMethod(
-                    nameof(MainViewModel.InBuildingGameAction), BindingFlags.Public | BindingFlags.Instance);
-                MethodInfo editorMethod = typeof(EditorDirector).GetMethod(
-                    nameof(EditorDirector.SetEditorPlayerID), BindingFlags.Public | BindingFlags.Instance,
-                    null, new[] { typeof(int) }, null);
-                if (hudMethod == null || editorMethod == null)
-                    throw new MissingMethodException("Gatehouse HUD change publisher is unavailable.");
-                pendingHud = new Hook(hudMethod, (BuildingHudActionDelegate)OnBuildingHudAction);
-                buildingHudTrampoline = pendingHud.GenerateTrampoline<BuildingHudActionDelegate>();
-                pendingEditor = new Hook(editorMethod, (EditorPlayerActionDelegate)OnEditorPlayerAction);
-                editorPlayerTrampoline = pendingEditor.GenerateTrampoline<EditorPlayerActionDelegate>();
-                buildingHudHook = pendingHud;
-                editorPlayerHook = pendingEditor;
-            }
-            catch
-            {
-                try { pendingEditor?.Undo(); } catch { }
-                try { pendingEditor?.Dispose(); } catch { }
-                try { pendingHud?.Undo(); } catch { }
-                try { pendingHud?.Dispose(); } catch { }
-                throw;
-            }
+            APIShared.Events.GameHooks.RegisterBuildingHud(ExtraFeaturesPlugin.PluginGuid, "gatehouse", OnBuildingHudAction);
+            APIShared.Events.GameHooks.RegisterEditorPlayer(ExtraFeaturesPlugin.PluginGuid, "gatehouse", OnEditorPlayerAction);
         }
 
-        private void OnBuildingHudAction(MainViewModel viewModel)
+        private void OnBuildingHudAction(Action<MainViewModel> next, MainViewModel viewModel)
         {
-            buildingHudTrampoline(viewModel);
+            next(viewModel);
             RefreshHudStateSafely();
         }
 
-        private void OnEditorPlayerAction(EditorDirector editor, int playerId)
+        private void OnEditorPlayerAction(Action<EditorDirector, int> next, EditorDirector editor, int playerId)
         {
-            editorPlayerTrampoline(editor, playerId);
+            next(editor, playerId);
             if (editorSessionActive)
                 RefreshHudStateSafely();
         }

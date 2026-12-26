@@ -73,16 +73,17 @@ namespace BugfixesAndQoL.AreaConstruction
                 Volatile.Write(ref native, new NativePlacement(context, log, storageLimit));
                 nativeFeedback = NativePlacementFeedback.Install(context, log);
                 MethodInfo update = typeof(EditorDirector).GetMethod("Update", BindingFlags.NonPublic | BindingFlags.Instance);
-                MethodInfo button = typeof(EditorDirector).GetMethod(nameof(EditorDirector.updateLeftMouseStateForEngine), new[] { typeof(int) });
-                MethodInfo place = typeof(EngineInterface).GetMethod(nameof(EngineInterface.PlaceMapperItem),
-                    new[] { typeof(int), typeof(int), typeof(int), typeof(int), typeof(int), typeof(bool), typeof(bool), typeof(int) });
-                if (update == null || button == null || place == null)
+                if (update == null)
                     throw new MissingMethodException("Vanilla construction/input boundary");
 
-                var harmony = new Harmony(BugfixesAndQoLPlugin.PluginGuid + ".AreaConstruction.Input");
-                harmony.Patch(button, prefix: new HarmonyMethod(typeof(PlacementInput), nameof(Primary)));
-                harmony.Patch(update, postfix: new HarmonyMethod(typeof(PlacementInput), nameof(AfterInput)));
-                harmony.Patch(place, prefix: new HarmonyMethod(typeof(PlacementInput), nameof(AllowCursor)));
+                APIShared.Events.GameHooks.RegisterPrimaryInput(BugfixesAndQoLPlugin.PluginGuid, "construction",
+                    (next, editor, state) => { if (Primary(editor, state)) next(editor, state); });
+                APIShared.Patching.GameEdits.Install(BugfixesAndQoLPlugin.PluginGuid, "construction", update, postfix: new HarmonyMethod(typeof(PlacementInput), nameof(AfterInput)));
+                APIShared.Events.GameHooks.RegisterPlacement(BugfixesAndQoLPlugin.PluginGuid, "construction",
+                    (next, item, x, y, size, player, game, preview, mouse) =>
+                    {
+                        if (AllowCursor(item, player, preview)) next(item, x, y, size, player, game, preview, mouse);
+                    }, 100);
                 Application.focusChanged += FocusChanged;
                 Volatile.Write(ref instance, this);
                 log.LogInfo(Stamp("Native placement bindings ready."));

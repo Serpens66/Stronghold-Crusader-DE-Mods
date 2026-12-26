@@ -19,7 +19,6 @@ namespace BugfixesAndQoL
     // Both patches stay installed; the setting and a shared fail-closed state switch them logically.
     internal static class TroopPanelPageCountFix
     {
-        private static readonly Harmony harmony = new Harmony("BugfixesAndQoL_Serp.TroopPanelPageCount");
         private static AccessTools.FieldRef<HUD_Troops, int> pagesField;
         private static BugfixesAndQoLViewModel settings;
         private static ManualLogSource log;
@@ -44,7 +43,7 @@ namespace BugfixesAndQoL
                 if (setup == null || setup.IsStatic || setup.ReturnType != typeof(void))
                     throw new MissingMethodException("HUD_Troops.SetupSelectedTroops signature differs from the audit.");
                 ValidatePageMarkers(PatchProcessor.GetOriginalInstructions(setup).ToList());
-                harmony.Patch(setup,
+                APIShared.Patching.GameEdits.Install(BugfixesAndQoLPlugin.PluginGuid, "troop-pages", setup,
                     prefix: new HarmonyMethod(typeof(TroopPanelPageCountFix), nameof(BeforeSetupSelectedTroops)),
                     transpiler: new HarmonyMethod(typeof(TroopPanelPageCountFix), nameof(TranspilePageMarkers)));
                 if (Volatile.Read(ref transpilerReady) == 0 || Volatile.Read(ref faulted) != 0)

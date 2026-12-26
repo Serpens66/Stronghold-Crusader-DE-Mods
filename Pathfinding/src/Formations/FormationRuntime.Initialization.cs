@@ -59,8 +59,6 @@ namespace Pathfinding.UnitCommands
             if (initialized)
                 return;
 
-            Hook pendingEngineRun = null;
-            Hook pendingCameraUpdate = null;
             IDisposable pendingKeyDown = null;
             IDisposable pendingKeyHeld = null;
             IDisposable pendingKeyUp = null;
@@ -93,28 +91,8 @@ namespace Pathfinding.UnitCommands
                 rightMouseUpField = RequireEditorField("rightUpForEngine", typeof(bool));
                 mouseStateReadField = RequireEditorField("stateRead", typeof(bool));
                 mouseUpPendingField = RequireEditorField("upPending", typeof(bool));
-                MethodInfo engineRun = typeof(EngineInterface).GetMethod(
-                    "run", BindingFlags.Static | BindingFlags.Public,
-                    null, new[] { typeof(bool) }, null) ??
-                    throw new MissingMethodException(typeof(EngineInterface).FullName, "run(bool)");
-                MethodInfo cameraUpdate = typeof(CameraControls2D).GetMethod(
-                    "Update", BindingFlags.Instance | BindingFlags.NonPublic) ??
-                    throw new MissingMethodException(typeof(CameraControls2D).FullName, "Update()");
-
-                pendingEngineRun = new Hook(engineRun, (EngineRunDelegate)EngineRunHook,
-                    new HookConfig { ManualApply = true, ID = "Pathfinding.Formation.Release" });
-                engineRunOriginal = pendingEngineRun.GenerateTrampoline<EngineRunDelegate>();
-                pendingCameraUpdate = new Hook(cameraUpdate, (CameraUpdateDelegate)CameraUpdateHook,
-                    new HookConfig { ManualApply = true, ID = "Pathfinding.Formation.Zoom" });
-                cameraUpdateOriginal =
-                    pendingCameraUpdate.GenerateTrampoline<CameraUpdateDelegate>();
-
-                engineRunHook = pendingEngineRun;
-                pendingEngineRun = null;
-                engineRunHook.Apply();
-                cameraUpdateHook = pendingCameraUpdate;
-                pendingCameraUpdate = null;
-                cameraUpdateHook.Apply();
+                APIShared.Events.GameHooks.RegisterEngineRun(PathfindingPlugin.PluginGuid, "formation-release", EngineRunHook);
+                APIShared.Events.GameHooks.RegisterCamera(PathfindingPlugin.PluginGuid, "formation-zoom", CameraUpdateHook);
 
                 // Keep the same packet type and registration order; APIShared verifies its native issuer.
                 packetChannel = APIShared.ApiShared.ForMod(PathfindingPlugin.PluginGuid).Network
@@ -152,8 +130,6 @@ namespace Pathfinding.UnitCommands
                 pendingKeyUp?.Dispose();
                 pendingKeyHeld?.Dispose();
                 pendingKeyDown?.Dispose();
-                pendingCameraUpdate?.Dispose();
-                pendingEngineRun?.Dispose();
                 throw;
             }
         }

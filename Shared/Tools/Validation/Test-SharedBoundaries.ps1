@@ -221,6 +221,11 @@ if ($needsUnitChecks) {
 if (!$IndependentRuntime) {
     & (Join-Path $PSScriptRoot 'Test-SaveContracts.ps1') -Workspace $Workspace -ModDirectory $ModDirectory -ConsumerOnly:$ConsumerOnly
 }
+$hookChecks = Join-Path $PSScriptRoot 'HookOwnershipChecks\HookOwnershipChecks.csproj'
+if (!$IndependentRuntime -and (!$modRoot -or (Test-Path -LiteralPath (Join-Path $modRoot 'src')))) {
+    & dotnet run --project $hookChecks --configuration Release --no-launch-profile -- $Workspace $ModDirectory
+    if ($LASTEXITCODE -ne 0) { throw 'Hook ownership check failed.' }
+}
 $preflightWatch.Stop()
 Write-Host ('[Preflight] Completed in {0:N1}s.' -f $preflightWatch.Elapsed.TotalSeconds)
 

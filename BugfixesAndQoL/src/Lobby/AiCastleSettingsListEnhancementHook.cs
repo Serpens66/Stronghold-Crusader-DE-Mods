@@ -23,7 +23,6 @@ namespace BugfixesAndQoL
             FRONT_Multiplayer.MPAIVInfo aivInfo,
             bool mpMode);
 
-        private delegate void ButtonClickedDelegate(FRONT_Multiplayer_AISettings self, string param);
         private delegate void AddSelectedDelegate(FRONT_Multiplayer_AISettings self);
 
         private enum SortField
@@ -53,10 +52,8 @@ namespace BugfixesAndQoL
         private readonly ObservableCollection<AicDropdownEntry> aicDropdownEntries =
             new ObservableCollection<AicDropdownEntry>();
         private readonly Hook showHook;
-        private readonly Hook buttonClickedHook;
         private readonly Hook addSelectedHook;
         private readonly ShowDelegate showTrampoline;
-        private readonly ButtonClickedDelegate buttonClickedTrampoline;
         private readonly AddSelectedDelegate addSelectedTrampoline;
         private readonly HashSet<FRONT_Multiplayer_AISettings> attachedViews =
             new HashSet<FRONT_Multiplayer_AISettings>();
@@ -131,40 +128,28 @@ namespace BugfixesAndQoL
                 null,
                 new[] { typeof(int), typeof(FRONT_Multiplayer.MPAIVInfo), typeof(bool) },
                 null);
-            MethodInfo buttonClickedMethod = typeof(FRONT_Multiplayer_AISettings).GetMethod(
-                "ButtonClicked",
-                BindingFlags.Instance | BindingFlags.Public,
-                null,
-                new[] { typeof(string) },
-                null);
             MethodInfo addSelectedMethod = typeof(FRONT_Multiplayer_AISettings).GetMethod(
                 "AddSelected",
                 BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-            if (showMethod == null || buttonClickedMethod == null || addSelectedMethod == null)
+            if (showMethod == null || addSelectedMethod == null)
                 throw new MissingMethodException("The Vanilla AI-settings dialog methods were not found.");
 
             Hook installedShow = null;
-            Hook installedButtonClicked = null;
             Hook installedAddSelected = null;
             try
             {
                 installedShow = new Hook(showMethod, (ShowDelegate)ShowHook);
                 showTrampoline = installedShow.GenerateTrampoline<ShowDelegate>();
-                installedButtonClicked = new Hook(
-                    buttonClickedMethod,
-                    (ButtonClickedDelegate)ButtonClickedHook);
-                buttonClickedTrampoline =
-                    installedButtonClicked.GenerateTrampoline<ButtonClickedDelegate>();
                 installedAddSelected = new Hook(addSelectedMethod, (AddSelectedDelegate)AddSelectedHook);
                 addSelectedTrampoline = installedAddSelected.GenerateTrampoline<AddSelectedDelegate>();
                 showHook = installedShow;
-                buttonClickedHook = installedButtonClicked;
+                APIShared.Events.LobbyHooks.RegisterAiButton(BugfixesAndQoLPlugin.PluginGuid,
+                    "castle-settings", ButtonClickedHook, 100);
                 addSelectedHook = installedAddSelected;
             }
             catch
             {
                 installedAddSelected?.Dispose();
-                installedButtonClicked?.Dispose();
                 installedShow?.Dispose();
                 throw;
             }
@@ -397,7 +382,7 @@ namespace BugfixesAndQoL
             AiSelectionSafety.ShowFailure(log, info?.lordName, playerId, failure);
         }
 
-        private void ButtonClickedHook(FRONT_Multiplayer_AISettings self, string param)
+        private void ButtonClickedHook(Action<FRONT_Multiplayer_AISettings, string> buttonClickedTrampoline, FRONT_Multiplayer_AISettings self, string param)
         {
             if (dialogFailed && settings.EnableMod) return;
             if (aicDropdownPopup?.IsOpen == true && string.Equals(param, "Back", StringComparison.Ordinal))

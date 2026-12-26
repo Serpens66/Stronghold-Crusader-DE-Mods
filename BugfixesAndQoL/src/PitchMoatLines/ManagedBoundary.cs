@@ -11,7 +11,6 @@ namespace BugfixesAndQoL.PitchMoatLines
 {
     internal static class ManagedBoundary
     {
-        private static readonly Harmony Harmony = new Harmony(BugfixesAndQoLPlugin.PluginGuid + ".Placement");
         private static ManualLogSource log;
         private static volatile bool inputReady, mapperReady, engineReady;
 
@@ -35,16 +34,16 @@ namespace BugfixesAndQoL.PitchMoatLines
             // Harmony composes these with the installed prefixes, postfixes and
             // transpilers before emitting the shared wrapper. Hooking the emitted
             // wrapper directly changes the IL shape and can fail on a repatch.
-            Patch(update, nameof(TransformInput));
-            Patch(mapper, nameof(TransformMapper));
-            Patch(run, nameof(TransformEngine));
+            RegisterEdit(update, nameof(TransformInput));
+            RegisterEdit(mapper, nameof(TransformMapper));
+            RegisterEdit(run, nameof(TransformEngine));
             if (!IsReady)
                 throw new InvalidOperationException("The managed placement boundaries did not all validate.");
             log.LogInfo(PitchMoatLinesFeature.Stamp("Verified mapper input and locked engine boundaries."));
         }
 
-        private static void Patch(MethodInfo target, string method) =>
-            Harmony.Patch(target, transpiler: new HarmonyMethod(typeof(ManagedBoundary), method) { priority = Priority.Last });
+        private static void RegisterEdit(MethodInfo target, string method) =>
+            APIShared.Patching.GameEdits.Install(BugfixesAndQoLPlugin.PluginGuid, "pitch-placement", target, transpiler: new HarmonyMethod(typeof(ManagedBoundary), method) { priority = Priority.Last });
 
         // Harmony reruns these on every patch change of the method; a failure keeps the original IL
         // and every other patch of it, and marks this boundary unavailable.

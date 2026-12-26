@@ -21,7 +21,6 @@ namespace BugfixesAndQoL.EditorRegions
         private readonly RefreshState state = new RefreshState();
         private readonly EditorMoatTaskRemoval moatRemoval = new EditorMoatTaskRemoval();
         private readonly List<IDisposable> subscriptions = new List<IDisposable>();
-        private readonly Harmony harmony = new Harmony("BugfixesAndQoL_Serp.EditorRegions");
         private readonly ManualLogSource log;
         private readonly BugfixesAndQoLViewModel settings;
         private readonly object engineGate;
@@ -50,8 +49,9 @@ namespace BugfixesAndQoL.EditorRegions
             instance = runtime; // All later failures retain the published patch and its disabled runtime.
             try
             {
-                runtime.harmony.Patch(before, postfix: new HarmonyMethod(typeof(EditorRegionRefreshRuntime), nameof(BeforeNativeCursor)));
-                runtime.harmony.Patch(input, prefix: new HarmonyMethod(typeof(EditorRegionRefreshRuntime), nameof(CapturePlacementInput)));
+                APIShared.Patching.GameEdits.AfterMapper(BugfixesAndQoLPlugin.PluginGuid, "regions",
+                    (ref int x, ref int y) => BeforeNativeCursor(), -100);
+                APIShared.Patching.GameEdits.Install(BugfixesAndQoLPlugin.PluginGuid, "regions", input, prefix: new HarmonyMethod(typeof(EditorRegionRefreshRuntime), nameof(CapturePlacementInput)));
                 UnityEngine.Application.focusChanged += FocusChanged;
                 runtime.Subscribe(MapEditorR3EventHooks.OnSetTileType);
                 runtime.Subscribe(MapEditorR3EventHooks.OnSetTileTypeToNone);

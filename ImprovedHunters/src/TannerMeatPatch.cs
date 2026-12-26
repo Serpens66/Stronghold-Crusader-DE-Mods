@@ -54,8 +54,6 @@ namespace ImprovedHunters
             "48 63 1D ?? ?? ?? ?? 48 69 CB 90 04 00 00 66 42 FF 8C 21 E0 09 00 00 " +
             "42 38 BC 21 A6 0A 00 00 0F 85 ?? ?? ?? ?? 46 0F BF 84 21 1E 07 00 00 44 8D 4F 27 " +
             "42 0F BF 94 21 1C 07 00 00 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ??";
-        private const int DepositDisplaced = 16;
-        private const int DepositCallOperand = 0xC;
         private const int DepositStatsManagerOperand = 0x40;
         private const int DepositStatsCallOperand = 0x45;
         private const int DepositDoneOperand = 0x6A;
@@ -130,7 +128,6 @@ namespace ImprovedHunters
                 GranaryFind = Relative(memory, imageBase, hunterFind + HunterFindCallOperand),
                 GranaryMissingWarning = Relative(memory, imageBase, hunterFind + HunterWarningOperand),
                 GranaryAccept = Relative(memory, imageBase, hunterAccept + HunterAcceptCallOperand),
-                Deposit = Relative(memory, imageBase, deposit + DepositCallOperand),
                 StatsManager = Relative(memory, imageBase, deposit + DepositStatsManagerOperand),
                 StatsAdd = Relative(memory, imageBase, deposit + DepositStatsCallOperand),
                 SoundManager = Relative(memory, imageBase, deposit + DepositSoundManagerOperand),
@@ -143,14 +140,6 @@ namespace ImprovedHunters
                 RunTable = table
             };
 
-            // Both the meat and logical-disabled Vanilla branch enter the shared
-            // receipt relay; it stays entirely native when no observer is active.
-            bool hasReceiptAdapter = APIShared.Economy.ProductionGoodsReceived.TryGetNativeDeliveryAdapter(out ulong receiptAdapter, out string receiptDiagnostic);
-            if (hasReceiptAdapter)
-                addresses.Deposit = receiptAdapter;
-            else
-                Shared.DebugLogHelper.LogError(log, "Tanner production receipts unavailable; the independent Tanner meat path retains its normal deposit: " + receiptDiagnostic);
-
             ulong yieldHelper = Relative(memory, imageBase, yield + YieldCallOperand);
             int meat = (int)eGoods.STORED_FOOD_MEAT;
             IntPtr candidateAmount = Marshal.AllocHGlobal(sizeof(int));
@@ -158,6 +147,7 @@ namespace ImprovedHunters
             ulong amountAddress = unchecked((ulong)candidateAmount.ToInt64());
 
             PermanentNativeGate candidate = new PermanentNativeGate(region, imageBase, "tanner-meat");
+            bool retained = false;
             try
             {
                 ulong flag = candidate.FlagAddress;
@@ -167,19 +157,26 @@ namespace ImprovedHunters
                     (a, i) => HunterNativeStubs.EmitTannerFind(a, i, flag, addresses, meat));
                 candidate.AddSite(memory, accept + AcceptSiteOffset, AcceptDisplaced,
                     (a, i) => HunterNativeStubs.EmitTannerAccept(a, i, flag, addresses, meat));
-                candidate.AddSite(memory, deposit, DepositDisplaced,
-                    (a, i) => HunterNativeStubs.EmitTannerDeposit(a, i, flag, addresses, meat));
                 candidate.AddSite(memory, refind + RefindSiteOffset, RefindDisplaced,
                     (a, i) => HunterNativeStubs.EmitTannerRefind(a, i, flag, addresses, meat));
                 candidate.Publish();
+                // Publish the disabled private gates first. The shared source embeds their
+                // flag, so no failure after this point can free the flag or amount.
+                retained = true;
+                if (!APIShared.Economy.ProductionGoodsReceived.TryInstallTannerDelivery(
+                    ImprovedHuntersPlugin.PluginGuid, "meat", (a, instructions, relay) =>
+                    {
+                        addresses.Deposit = relay;
+                        HunterNativeStubs.EmitTannerDeposit(a, instructions, flag, addresses, meat);
+                    }, out string reason))
+                    throw new InvalidOperationException("Tanner delivery unavailable: " + reason);
                 gate = candidate;
                 meatAmount = candidateAmount;
-                if (hasReceiptAdapter) APIShared.Economy.ProductionGoodsReceived.ConfirmExternalTannerAdapter();
             }
             catch
             {
                 candidate.Dispose();
-                Marshal.FreeHGlobal(candidateAmount);
+                if (!retained) Marshal.FreeHGlobal(candidateAmount);
                 throw;
             }
 

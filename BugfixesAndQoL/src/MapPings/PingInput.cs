@@ -31,7 +31,7 @@ namespace BugfixesAndQoL.MapPings
             if (editor == null || keyboard == null) throw new MissingMethodException("Game mouse and keyboard boundaries");
             Edit(PatchProcessor.GetOriginalInstructions(editor));
             var harmony = new Harmony(BugfixesAndQoLPlugin.PluginGuid + ".MapPings.Input");
-            harmony.Patch(editor,
+            APIShared.Patching.GameEdits.Install(BugfixesAndQoLPlugin.PluginGuid, "map-pings", editor,
                 prefix: new HarmonyMethod(typeof(PingInput), nameof(BeforeEditor)) { priority = Priority.First },
                 postfix: new HarmonyMethod(typeof(PingInput), nameof(AfterEditor)) { priority = Priority.Last },
                 transpiler: new HarmonyMethod(typeof(PingInput), nameof(Transpile)) { priority = Priority.First });

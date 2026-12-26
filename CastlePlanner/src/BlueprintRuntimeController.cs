@@ -22,8 +22,6 @@ namespace CastlePlanner
 {
     internal sealed partial class BlueprintRuntimeController
     {
-        private delegate void CameraUpdateDelegate(CameraControls2D self);
-        private delegate void EditorPlayerActionDelegate(EditorDirector self, int playerId);
 
         private const float ViewSettleDelaySeconds = 0.5f;
         private readonly List<IDisposable> subscriptions =
@@ -57,10 +55,6 @@ namespace CastlePlanner
         private APIShared.Presentation.IUiFrameWorkRegistration frameWork;
         private MainViewModel observedHudViewModel;
         private APIShared.IHudExtrasButtonRegistration hudExtrasRegistration;
-        private Hook cameraUpdateHook;
-        private CameraUpdateDelegate cameraUpdateTrampoline;
-        private Hook editorPlayerHook;
-        private EditorPlayerActionDelegate editorPlayerTrampoline;
 
         public BlueprintHudViewModel Hud { get; private set; }
 
@@ -377,57 +371,24 @@ namespace CastlePlanner
 
         }
 
-        private void InstallEditorPlayerHook()
-        {
-            MethodInfo method = typeof(EditorDirector).GetMethod(
-                nameof(EditorDirector.SetEditorPlayerID), BindingFlags.Public | BindingFlags.Instance,
-                null, new[] { typeof(int) }, null) ??
-                throw new MissingMethodException("EditorDirector.SetEditorPlayerID");
-            Hook candidate = null;
-            try
-            {
-                candidate = new Hook(method, (EditorPlayerActionDelegate)OnEditorPlayerAction);
-                EditorPlayerActionDelegate trampoline =
-                    candidate.GenerateTrampoline<EditorPlayerActionDelegate>();
-                editorPlayerTrampoline = trampoline;
-                editorPlayerHook = candidate;
-            }
-            catch
-            {
-                try { candidate?.Undo(); } catch { }
-                try { candidate?.Dispose(); } catch { }
-                throw;
-            }
-        }
+        private void InstallEditorPlayerHook() =>
+            APIShared.Events.GameHooks.RegisterEditorPlayer(CastlePlannerPlugin.PluginGuid, "blueprint",
+                (next, editor, player) =>
+                {
+                    next(editor, player);
+                    if (editorSessionActive) RefreshEditorPlayer();
+                });
 
-        private void OnEditorPlayerAction(EditorDirector editor, int playerId)
-        {
-            editorPlayerTrampoline(editor, playerId);
-            if (editorSessionActive)
-                RefreshEditorPlayer();
-        }
-
-        private void InstallCameraWheelGuard()
-        {
-            MethodInfo update = typeof(CameraControls2D).GetMethod(
-                "Update",
-                BindingFlags.Instance | BindingFlags.NonPublic) ??
-                throw new MissingMethodException("CameraControls2D.Update");
-            cameraUpdateHook = new Hook(
-                update,
-                (CameraUpdateDelegate)CameraUpdateHook);
-            cameraUpdateTrampoline =
-                cameraUpdateHook.GenerateTrampoline<CameraUpdateDelegate>();
-        }
-
-        private void CameraUpdateHook(CameraControls2D camera)
-        {
-            if (Hud?.SettingsPanelVisible == true &&
-                Shared.GameplayModActivationGate.IsFeatureAllowed(CastlePlannerPlugin.PluginGuid, Shared.GameplayFeatureId.CastleBlueprints) &&
-                Hud?.ShouldSuppressMapZoom() == true)
-                camera.AllowZoom = false;
-            cameraUpdateTrampoline(camera);
-        }
+        private void InstallCameraWheelGuard() =>
+            APIShared.Events.GameHooks.RegisterCamera(CastlePlannerPlugin.PluginGuid, "blueprint",
+                (next, camera) =>
+                {
+                    if (Hud?.SettingsPanelVisible == true &&
+                        Shared.GameplayModActivationGate.IsFeatureAllowed(CastlePlannerPlugin.PluginGuid, Shared.GameplayFeatureId.CastleBlueprints) &&
+                        Hud?.ShouldSuppressMapZoom() == true)
+                        camera.AllowZoom = false;
+                    next(camera);
+                });
 
         private void OnStartMap(APIShared.MissionLifecycleNotification args)
         {

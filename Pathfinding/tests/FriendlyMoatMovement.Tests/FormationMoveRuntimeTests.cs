@@ -234,7 +234,7 @@ namespace Pathfinding.UnitCommands {
             *GamePlayerManagerAPI.Instance.Cursor=new GameCursorManager {r_IsCursorInGame=coherent?1u:0u,r_MouseTileX=(uint)x,r_MouseTileY=(uint)y};
         }
         private bool Render()=>markerRenderer.Authorization?.Invoke()??false;
-        private void Tick()=>EngineRunHook(false);
+        private void Tick()=>EngineRunHook(engineRunOriginal, false);
         private void Release() {var d=EditorDirector.instance;if(button==0)d.Left=3;else d.RightUp=true;OnKeyUp(new UnityInputEventArgs {Key=ToKeyCode(button)});Tick();}
         private static void Kill(int id,bool keepSnapshot=false,bool removed=false,bool animation=false) {
             if(animation)APIShared.UnitAccess.Units[id].DeathMarker=1;else APIShared.UnitAccess.Units[id].Alive=false;

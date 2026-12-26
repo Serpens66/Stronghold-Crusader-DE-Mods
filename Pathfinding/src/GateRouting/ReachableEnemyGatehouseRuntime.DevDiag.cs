@@ -72,7 +72,6 @@ namespace Pathfinding
 
     internal static class GatehouseDiagnosticRuntime
     {
-        private static readonly Harmony harmony = new Harmony("Pathfinding_Serp.GatehouseDiagnostic");
         private static Func<string> settings;
         private static int installed;
         [ThreadStatic] private static GatehouseDiagnosticTotals[] levels;
@@ -96,10 +95,10 @@ namespace Pathfinding
             if (Interlocked.Exchange(ref installed, 1) != 0) return;
             try
             {
-                harmony.Patch(AccessTools.Method(typeof(EngineInterface), nameof(EngineInterface.run), new[] { typeof(bool) }),
+                APIShared.Patching.GameEdits.Install(PathfindingPlugin.PluginGuid, "gatehouse-diagnostic", AccessTools.Method(typeof(EngineInterface), nameof(EngineInterface.run), new[] { typeof(bool) }),
                     prefix: new HarmonyMethod(typeof(GatehouseDiagnosticRuntime), nameof(Begin)),
                     postfix: new HarmonyMethod(typeof(GatehouseDiagnosticRuntime), nameof(End)),
-                    finalizer: new HarmonyMethod(typeof(GatehouseDiagnosticRuntime), nameof(Failed)), ilmanipulator: null);
+                    finalizer: new HarmonyMethod(typeof(GatehouseDiagnosticRuntime), nameof(Failed)));
                 Shared.DevDiag.Log(() => "BFQOL_GATE_DIAGNOSTIC_READY " + settings());
             }
             catch (Exception error) { Shared.DevDiag.Log(() => "BFQOL_GATE_DIAGNOSTIC unavailable: " + error.GetType().Name); }

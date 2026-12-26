@@ -16,42 +16,11 @@ namespace BuildingLimit
         private readonly Dictionary<TowerSiegeReservationKey, List<TowerSiegeReservation>> towerSiegeReservations =
             new Dictionary<TowerSiegeReservationKey, List<TowerSiegeReservation>>();
 
-        private delegate void PlaceMapperItemDelegate(
-            int item, int x, int y, int size, int player,
-            bool inGameNotEditor, bool constructingOnly, int mouseState);
+        private void InstallPlaceMapperItemHook() =>
+            APIShared.Events.GameHooks.RegisterPlacement(BuildingLimitPlugin.PluginGuid,
+                "tower-siege", PlaceMapperItemHookImpl, 200);
 
-        private void InstallPlaceMapperItemHook()
-        {
-            MethodInfo target = typeof(EngineInterface).GetMethod(
-                "PlaceMapperItem",
-                BindingFlags.Public | BindingFlags.Static,
-                null,
-                new[] { typeof(int), typeof(int), typeof(int), typeof(int), typeof(int),
-                    typeof(bool), typeof(bool), typeof(int) },
-                null);
-            if (target == null || target.ReturnType != typeof(void))
-                throw new MissingMethodException(typeof(EngineInterface).FullName, "PlaceMapperItem");
-
-            Hook candidate = new Hook(target, new PlaceMapperItemDelegate(PlaceMapperItemHookImpl));
-            try
-            {
-                PlaceMapperItemDelegate trampoline = candidate.GenerateTrampoline<PlaceMapperItemDelegate>();
-                placeMapperItemTrampoline = trampoline;
-                placeMapperItemHook = candidate;
-            }
-            catch
-            {
-                candidate.Dispose(); // Roll back only the unpublished initialization candidate.
-                throw;
-            }
-
-            {
-                if (Shared.DebugLogHelper.DiagnosticsEnabled)
-                    LogDebug("BuildingLimit/BuildingLimitRuntime.TowerSiege/InstallPlaceMapperItemHook", "EngineInterface.PlaceMapperItem tower-siege hook installed");
-            }
-        }
-
-        private void PlaceMapperItemHookImpl(
+        private void PlaceMapperItemHookImpl(APIShared.Events.GameHooks.Placement next,
             int item, int x, int y, int size, int player,
             bool inGameNotEditor, bool constructingOnly, int mouseState)
         {
@@ -101,7 +70,7 @@ namespace BuildingLimit
 
             try
             {
-                placeMapperItemTrampoline(item, x, y, size, player, inGameNotEditor, constructingOnly, mouseState);
+                next(item, x, y, size, player, inGameNotEditor, constructingOnly, mouseState);
             }
             catch
             {

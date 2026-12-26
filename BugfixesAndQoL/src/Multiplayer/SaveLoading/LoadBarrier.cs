@@ -37,10 +37,10 @@ namespace BugfixesAndQoL.Multiplayer.SaveLoading
                 throw new InvalidOperationException(reason);
             harmony = new Harmony(BugfixesAndQoLPlugin.PluginGuid + ".barrier");
             foreach (string method in new[] { "MyFixedUpdate", "forceEarlyEngine", "UpdateMultiplayer" })
-                harmony.Patch(AccessTools.Method(typeof(Director), method),
+                APIShared.Patching.GameEdits.Install(BugfixesAndQoLPlugin.PluginGuid, "load-barrier", AccessTools.Method(typeof(Director), method),
                     prefix: new HarmonyMethod(typeof(LoadBarrier), nameof(Enter)),
-                    finalizer: new HarmonyMethod(typeof(LoadBarrier), nameof(Leave)), ilmanipulator: null);
-            harmony.Patch(AccessTools.Method(typeof(Director), "startSimThread"),
+                    finalizer: new HarmonyMethod(typeof(LoadBarrier), nameof(Leave)));
+            APIShared.Patching.GameEdits.Install(BugfixesAndQoLPlugin.PluginGuid, "load-barrier", AccessTools.Method(typeof(Director), "startSimThread"),
                 new HarmonyMethod(typeof(LoadBarrier), nameof(Start)));
             harmony.Patch(AccessTools.Method(typeof(Director), "OnDestroy"),
                 new HarmonyMethod(typeof(LoadBarrier), nameof(Shutdown)));

@@ -216,17 +216,11 @@ namespace Spectator
                     nameof(AfterCanPlaceMapper), postfix: true, typeof(object));
                 Patch(candidate, typeof(MainViewModel), "ButtonBuild",
                     nameof(BeforeObserverButtonBuild), postfix: false, typeof(object));
-                Patch(candidate, typeof(EngineInterface), nameof(EngineInterface.StartMapperItem),
-                    nameof(BeforeObserverStartMapper), postfix: false, typeof(int));
-                Patch(candidate, typeof(EditorDirector), nameof(EditorDirector.SetEditorPlayerID),
-                    nameof(AfterEditorPlacementOwnerChanged), postfix: true, typeof(int));
+                RegisterSharedHooks();
                 Patch(candidate, typeof(GameData), nameof(GameData.setGameState), nameof(AfterToolsPlayState), true, typeof(EngineInterface.PlayState));
-                Patch(candidate, typeof(MainViewModel), nameof(MainViewModel.InBuildingGameAction), nameof(BeforeVanillaHudTransition), false);
                 Patch(candidate, typeof(MainViewModel), nameof(MainViewModel.TroopsSelectedGameAction), nameof(BeforeVanillaTroopTransition), false, typeof(bool));
                 Patch(candidate, typeof(MainViewModel), nameof(MainViewModel.DefaultGameUIGameAction), nameof(BeforeVanillaHudTransition), false, typeof(bool));
                 Patch(candidate, typeof(MainViewModel), nameof(MainViewModel.DefaultMapEditorUIGameAction), nameof(BeforeVanillaHudTransition), false);
-                Patch(candidate, typeof(MainViewModel), nameof(MainViewModel.setUpInbuilding),
-                    nameof(BeforeGatePanel), postfix: false, typeof(int), typeof(int));
                 Patch(candidate, typeof(MainViewModel), "ButtonGateControls", nameof(BeforeTestGateCommand), false, typeof(object));
                 Patch(candidate, typeof(MainViewModel), "ButtonDrawbridgeControls", nameof(BeforeTestBridgeCommand), false, typeof(object));
                 Patch(candidate, typeof(EditorDirector), nameof(EditorDirector.reportSubModeTabChange),
@@ -234,30 +228,11 @@ namespace Spectator
                 Patch(candidate, typeof(EditorDirector), "getMouseStateForEngine",
                     nameof(AfterGetMouseStateForEngine), postfix: true,
                     typeof(bool).MakeByRefType(), typeof(bool).MakeByRefType());
-                Patch(candidate, typeof(EditorDirector),
-                    nameof(EditorDirector.updateLeftMouseStateForEngine),
-                    nameof(BeforeUpdateLeftMouseStateForEngine), postfix: false, typeof(int));
                 Patch(candidate, typeof(EditorDirector), nameof(EditorDirector.clearMouseStateForEngine),
                     nameof(BeforeClearMouseStateForEngine), postfix: false);
-                Patch(candidate, typeof(EditorDirector), nameof(EditorDirector.preDLLCallActions),
-                    nameof(AfterPreDLLCallActions), postfix: true,
-                    typeof(int).MakeByRefType(), typeof(int).MakeByRefType());
-                Patch(candidate, typeof(EngineInterface), nameof(EngineInterface.PlaceMapperItem),
-                    nameof(BeforePlaceMapperItem), postfix: false,
-                    typeof(int), typeof(int), typeof(int), typeof(int), typeof(int),
-                    typeof(bool), typeof(bool), typeof(int));
                 Patch(candidate, typeof(EngineInterface), nameof(EngineInterface.DeleteBuilding),
                     nameof(BeforeDeleteBuilding), postfix: false,
                     typeof(int), typeof(int), typeof(int), typeof(bool), typeof(int));
-                Patch(candidate, typeof(EngineInterface), nameof(EngineInterface.PlaceMapperItem),
-                    nameof(AfterPlaceMapperItem), postfix: true,
-                    typeof(int), typeof(int), typeof(int), typeof(int), typeof(int),
-                    typeof(bool), typeof(bool), typeof(int));
-                MethodInfo placeMapper = AccessTools.Method(typeof(EngineInterface),
-                    nameof(EngineInterface.PlaceMapperItem), new[] { typeof(int), typeof(int),
-                    typeof(int), typeof(int), typeof(int), typeof(bool), typeof(bool), typeof(int) });
-                candidate.Patch(placeMapper, finalizer: new HarmonyMethod(AccessTools.Method(
-                    typeof(SpectatorRuntime), nameof(FinalizePlaceMapperItem))));
                 MethodInfo buildWall = AccessTools.Method(typeof(BulkBuildingDetours),
                     nameof(BulkBuildingDetours.c_game_build_wall_hook_impl));
                 if (buildWall == null) throw new MissingMethodException(
@@ -300,6 +275,54 @@ namespace Spectator
                 initialized = false;
                 log.LogError("SPECTATOR_EDITOR_INIT_FAILED: " + error);
             }
+        }
+
+        private static void RegisterSharedHooks()
+        {
+            APIShared.Events.GameHooks.RegisterMapperStart(Guid, "observer", (next, item) =>
+            {
+                int result = 0;
+                return BeforeObserverStartMapper(item, ref result) ? next(item) : result;
+            });
+            APIShared.Events.GameHooks.RegisterEditorPlayer(Guid, "observer", (next, editor, player) =>
+            {
+                next(editor, player);
+                AfterEditorPlacementOwnerChanged();
+            });
+            APIShared.Events.GameHooks.RegisterBuildingHud(Guid, "observer", (next, view) =>
+            {
+                BeforeVanillaHudTransition();
+                next(view);
+            });
+            APIShared.Events.GameHooks.RegisterBuildingPanel(Guid, "observer", (next, view, panel, type) =>
+            {
+                BeforeGatePanel(ref panel, ref type);
+                next(view, panel, type);
+            }, -100);
+            APIShared.Events.GameHooks.RegisterPrimaryInput(Guid, "observer", (next, editor, state) =>
+            {
+                BeforeUpdateLeftMouseStateForEngine(state);
+                next(editor, state);
+            }, -100);
+            APIShared.Patching.GameEdits.AfterMapper(Guid, "observer", AfterPreDLLCallActions);
+            APIShared.Events.GameHooks.RegisterPlacement(Guid, "observer", PlaceAsObserver, -100);
+        }
+
+        // Owner substitution encloses preview policy, limits and variant tracking. Cleanup
+        // also runs when a downstream policy declines or the original throws.
+        private static void PlaceAsObserver(APIShared.Events.GameHooks.Placement next,
+            int item, int x, int y, int size, int player, bool game, bool preview, int mouse)
+        {
+            MapperPlacementScope scope = null;
+            Exception failure = null;
+            try
+            {
+                if (BeforePlaceMapperItem(item, x, y, size, ref player, ref game, preview, mouse, out scope))
+                    next(item, x, y, size, player, game, preview, mouse);
+                AfterPlaceMapperItem(scope);
+            }
+            catch (Exception error) { failure = error; throw; }
+            finally { FinalizePlaceMapperItem(failure, scope); }
         }
 
         private static void Patch(Harmony candidate, Type targetType, string targetName,
