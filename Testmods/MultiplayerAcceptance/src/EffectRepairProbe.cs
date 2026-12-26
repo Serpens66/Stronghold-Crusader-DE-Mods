@@ -34,7 +34,9 @@ namespace InGameTestFramework
                     if (!DamageModifiers.TryEnable(out var error)) throw new InvalidOperationException(error);
                     if (!GameplayEffects.TryEnable(EffectCatalog.MaximumShieldHealth, out error))
                         throw new InvalidOperationException(error);
-                    if (!GameplayEffects.TryEnable(EffectCatalog.MeleeAttackRate, out error) ||
+                    if (!GameplayEffects.TryEnable(EffectCatalog.HealingGiven, out error) ||
+                        !GameplayEffects.TryEnable(EffectCatalog.HealingReceived, out error) ||
+                        !GameplayEffects.TryEnable(EffectCatalog.MeleeAttackRate, out error) ||
                         !GameplayEffects.TryEnable(EffectCatalog.RangedAttackCycleInterval, out error) ||
                         !GameplayEffects.TryEnable(EffectCatalog.RangedReloadFrameInterval, out error) ||
                         !GameplayEffects.TryEnable(EffectCatalog.RangedAttackFrameInterval, out error))
@@ -129,6 +131,13 @@ namespace InGameTestFramework
                             !GameUnitManagerAPI.Instance.TryGetUnitById(shooter, out var u) || u == null ||
                             !handle.TryApply("launch", EffectCatalog.Outgoing, new EffectTarget(source), 2))
                             throw new InvalidOperationException("Shooter not ready.");
+                        if (!handle.TryApply("heal-given", EffectCatalog.HealingGiven,
+                                new EffectTarget(domain: EffectDomain.Unit, owner: subject.Owner,
+                                    type: GameEffects.Unit(eChimps.CHIMP_TYPE_BEDOUIN_HEALER)), client ? .5m : 2m) ||
+                            !handle.TryApply("heal-received", EffectCatalog.HealingReceived,
+                                new EffectTarget(domain: EffectDomain.Unit, owner: subject.Owner,
+                                    type: GameEffects.Unit(eChimps.CHIMP_TYPE_SWORDSMAN)), client ? 0m : .75m))
+                            throw new InvalidOperationException("Cannot seed healing rates.");
                         if (!handle.TryApply("melee", EffectCatalog.MeleeAttackRate, new EffectTarget(subject), client ? .5m : 1.5m) ||
                             !handle.TryApply("cycle", EffectCatalog.RangedAttackCycleInterval, new EffectTarget(source), client ? 1m : 2m) ||
                             !handle.TryApply("reload", EffectCatalog.RangedReloadFrameInterval, new EffectTarget(source), client ? 2m : .5m) ||
@@ -196,6 +205,7 @@ namespace InGameTestFramework
                     AcceptLog.Info("EFFECT_FRACTION tick=" + tick + " restored=1/" + archerMax);
                 }
                 if (repaired != current) throw new InvalidOperationException("Repeated repair.");
+                CheckHealingPair(tick - repairedAt, handle);
                 if (removedAt == 0)
                 {
                     if (handle.GetState("shared")?[0] != 52) throw new InvalidOperationException("Missing host byte.");
@@ -208,6 +218,80 @@ namespace InGameTestFramework
                 else if (tick - removedAt >= 410) done = true;
             }
             catch (Exception ex) { failure = ex.ToString(); }
+        }
+
+        private static readonly int[] Patients = new int[2];
+        private static readonly int[] PreviousHealth = new int[2];
+        private static int parallel, permanent;
+
+        // Two adjacent pairs away from the original archer and shield fixtures.
+        // The divergent rules are repaired before their first live patients spawn.
+        private static void SpawnHealingPair()
+        {
+            var tiles = GameTileManagerAPI.Instance;
+            var units = GameUnitManagerAPI.Instance;
+            int center = tiles.GetCurrentMapSize() / 2;
+            for (int y = center + 12; y <= center + 24; ++y)
+                for (int x = center - 24; x <= center - 12; ++x)
+                {
+                    bool ok = true;
+                    for (int k = 0; k < 4; ++k)
+                    {
+                        int tx = x + k % 2, ty = y + k / 2;
+                        if (!tiles.IsTileInsideMapBounds(tx, ty) ||
+                            !tiles.IsTileWalkableAndUnoccupied(tiles.GetTileId(tx, ty))) ok = false;
+                    }
+                    if (!ok) continue;
+                    for (int k = 0; k < 4; ++k)
+                    {
+                        int tx = x + k % 2, ty = y + k / 2;
+                        int slot = checked((int)units.CreateUnitLocal(subject.Owner, subject.Owner, tx, ty,
+                            tiles.GetTileHeight(tiles.GetTileId(tx, ty)),
+                            k < 2 ? eChimps.CHIMP_TYPE_SWORDSMAN : eChimps.CHIMP_TYPE_BEDOUIN_HEALER));
+                        if (slot <= 0) throw new InvalidOperationException("Cannot spawn healing pair.");
+                        if (k < 2) Patients[k] = slot;
+                    }
+                    return;
+                }
+            throw new InvalidOperationException("Missing clear healing area.");
+        }
+
+        private static void CheckHealingPair(int elapsed, EffectHandle handle)
+        {
+            if (elapsed == 5) SpawnHealingPair();
+            if (elapsed < 10 || elapsed > 370) return;
+            var units = GameUnitManagerAPI.Instance;
+            if (elapsed == 10)
+            {
+                permanent = units.GetBedouinHeal(eChimps.CHIMP_TYPE_SWORDSMAN);
+                if (permanent != 10) throw new InvalidOperationException("Expected vanilla healing table.");
+                for (int i = 0; i < Patients.Length; ++i)
+                {
+                    int hp = units.GetMaxHealth(Patients[i]) - 8000;
+                    if (hp <= 0) throw new InvalidOperationException("Insufficient patient HP.");
+                    units.SetCurrentHealth(Patients[i], hp);
+                    PreviousHealth[i] = hp;
+                }
+                return;
+            }
+            int expected = elapsed <= 210 ? 15 : permanent;
+            bool both = true;
+            for (int i = 0; i < Patients.Length; ++i)
+            {
+                int hp = units.GetCurrentHealth(Patients[i]);
+                int delta = hp - PreviousHealth[i];
+                if (delta != 0 && delta != expected)
+                    throw new InvalidOperationException($"Patient {Patients[i]} at {elapsed} gained {delta}, expected {expected}.");
+                PreviousHealth[i] = hp;
+                both &= delta == expected;
+            }
+            if (both) parallel++;
+            if (elapsed != 210 && elapsed != 370) return;
+            AcceptLog.Info($"EFFECT_HEAL_PAIR amount={expected} parallel={parallel}");
+            if (parallel < 30) throw new InvalidOperationException("Insufficient simultaneous healing.");
+            parallel = 0;
+            if (elapsed == 210 && (!handle.TryRemove("heal-given") || !handle.TryRemove("heal-received")))
+                throw new InvalidOperationException("Cannot remove repaired healing rates.");
         }
 
         private static IEnumerable<Wait> Verify(Step step)

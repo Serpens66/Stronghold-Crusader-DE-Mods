@@ -28,3 +28,25 @@ The installed Extender replaces the ADD via BulkUnitDetours, reading the
 configured patient-type value and raising OnUnitHealByBedouinHealer Pre.
 The mutable Heal value enters the original sum. No additional event should
 write HP or alter the contact byte. The amount is not a target selector.
+
+## Concurrent contacts (FBCB9319)
+
+182B00 starts the first unit pass with slot 1 and clears the low byte at
+manager + slot * 490h + AB4h (182D18) for every occupied slot before the
+later AI dispatch pass. This is GameUnit + 458h, not the adjacent shield
+field. The initialization at 17FEF0 also clears this byte.
+
+18DE10 excludes marked patients during acquisition. In 174100, keeping a
+target requires a clear byte at 1748AE. Otherwise the healer searches again.
+A newly acquired target may already be reserved during a state change.
+17491D marks the patient independently of the amount from the Extender
+event at 17491A. A zero pulse therefore consumes contact. After a full heal,
+the healer can reserve another target without applying a second amount.
+Do not infer a pulse from a reservation or from changing HP alone.
+
+The ordinary HP initializers at 197EF0, 19A240 and 19C300 set both current
+and maximum HP independently of this path. The Extender SetCurrentHealth
+and the Tweaker ApothecaryHealing direct write bypass 17491A. Their amounts
+do not establish a Bedouin healer identity. Keep their attribution separate.
+EffectAcceptance.healing checks one blocked patient, two simultaneous
+patients and direct writes by observing the event and the actual HP delta.

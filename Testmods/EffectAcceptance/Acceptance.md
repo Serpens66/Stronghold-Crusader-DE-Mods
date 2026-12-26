@@ -111,10 +111,24 @@ cases require 7 (9 x 0.5 x 1.5, rounded once), 0 (blocked), 3 (only three
 points missing) and 5 (new table value after removal). The fixture restores
 the original type table even on failure. No manual pulse or synthetic event.
 
+The same scenario then adds a second healer and a second patient. With a
+base of 8 the two healers deliver 4 and 12. The first patient initially
+blocks recovery, then doubles it. Record every Pre event by map tick,
+healer and patient. Require unique contacts and reconcile each live HP
+delta, including a direct three-point write outside the pulse. Remove all
+three factors and require both patients to receive 8 on each contact.
+
 MP-mod-drift-host adds owner 2 healer and owner 1 patient rules. The client
 starts with different multipliers and later removes both. Check healGiven=5
 and healReceived=20 after each repair on both peers. This verifies the effect
-session with simulated subjects, not the timing of two actual MP healers.
+session with simulated subjects.
+
+MP-effects-host additionally seeds divergent healer and recipient rules
+before repair and spawns two actual healers and two injured swordsmen
+afterwards. Check the per-tick change for each patient. A positive delta
+must be 15 with repaired factors (10 x 2 x 0.75) and 10 after removal.
+EFFECT_HEAL_PAIR reports ticks in which both patients gained HP. Compare
+the two reports between host and client. Acquisition can delay first contact.
 
 ## Demolisher shields
 
