@@ -36,6 +36,7 @@ namespace InGameTestFramework
                         throw new InvalidOperationException(error);
                     if (!GameplayEffects.TryEnable(EffectCatalog.HealingGiven, out error) ||
                         !GameplayEffects.TryEnable(EffectCatalog.HealingReceived, out error) ||
+                        !GameplayEffects.TryEnable(EffectCatalog.RunSpeedBonus, out error) ||
                         !GameplayEffects.TryEnable(EffectCatalog.RangedAccuracy, out error) ||
                         !GameplayEffects.TryEnable(EffectCatalog.GroundAimScatter, out error) ||
                         !GameplayEffects.TryEnable(EffectCatalog.DetectionRange, out error) ||
@@ -141,6 +142,8 @@ namespace InGameTestFramework
                                 new EffectTarget(domain: EffectDomain.Unit, owner: subject.Owner,
                                     type: GameEffects.Unit(eChimps.CHIMP_TYPE_SWORDSMAN)), client ? 0m : .75m))
                             throw new InvalidOperationException("Cannot seed healing rates.");
+                        if (!handle.TryApply("run", EffectCatalog.RunSpeedBonus, new EffectTarget(subject), client ? 0m : 1.5m))
+                            throw new InvalidOperationException("Cannot seed running.");
                         if (!handle.TryApply("precision", EffectCatalog.RangedAccuracy, new EffectTarget(source), client ? .5m : 2m) ||
                             !handle.TryApply("scatter", EffectCatalog.GroundAimScatter, new EffectTarget(source), client ? 1m : .25m))
                             throw new InvalidOperationException("Cannot seed aim.");
@@ -169,6 +172,11 @@ namespace InGameTestFramework
                 if (repaired == null)
                 {
                     repaired = current; repairedAt = tick;
+                    if (!current.TryInspect(subject, EffectCatalog.RunSpeedBonus, out var running) ||
+                        running.Calculated != 1500 || !handle.TryRemove("run") ||
+                        !current.TryInspect(subject, EffectCatalog.RunSpeedBonus, out var normalRun) ||
+                        normalRun.Calculated != 1000) throw new InvalidOperationException("Running not repaired.");
+                    AcceptLog.Info("EFFECT_RUN restored=" + running.Calculated + " removed=" + normalRun.Calculated);
                     if (!GameEffects.TryGet(EffectDomain.Unit, shooter, out var marksman) ||
                         !current.TryInspect(marksman, EffectCatalog.RangedAccuracy, out var accuracy) ||
                         !current.TryInspect(marksman, EffectCatalog.GroundAimScatter, out var scatter) ||

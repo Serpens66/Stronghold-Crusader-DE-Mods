@@ -43,11 +43,17 @@ namespace EffectAcceptance
                         EffectCatalog.MaximumShieldHealth, EffectCatalog.RangedAttackCycleInterval,
                         EffectCatalog.RangedReloadFrameInterval, EffectCatalog.RangedAimFrameInterval,
                         EffectCatalog.RangedAttackFrameInterval, EffectCatalog.MeleeAttackRate, EffectCatalog.DetectionRange,
-                        EffectCatalog.RangedAccuracy, EffectCatalog.GroundAimScatter })
+                        EffectCatalog.RangedAccuracy, EffectCatalog.GroundAimScatter, EffectCatalog.RunSpeedBonus })
                         if (!GameplayEffects.TryEnable(value, out failure))
                         { failure = value + " unavailable: " + failure; return; }
                     log.LogInfo("Gate compatibility adapters enabled.");
                 }
+                if (scenario == "run" &&
+                    (!GameplayEffects.TryEnable(EffectCatalog.RunSpeedBonus, out failure) ||
+                     !api.UnitIdentities.TryRegisterVariant("charger", (int)eChimps.CHIMP_TYPE_KNIGHT,
+                         out timedVariant, out failure) ||
+                     !APIShared.Simulation.SimulationTickEvents.TryRegister(Guid, "run",
+                         tick => intervalTick?.Invoke(tick), out failure, 900))) return;
                 if (scenario == "aim" &&
                     (!GameplayEffects.TryEnable(EffectCatalog.RangedAccuracy, out failure) ||
                      !GameplayEffects.TryEnable(EffectCatalog.GroundAimScatter, out failure) ||
@@ -134,7 +140,7 @@ namespace EffectAcceptance
 
         private static readonly HashSet<string> Scenarios = new HashSet<string>(StringComparer.Ordinal)
         {
-            Scenario,"aim","detection","melee","cycle","interval","shield","healing","ammo","market","foundations","prices","values","editor","absent","return","area","blaze","flight","endurance","control","atomic","camp-only","providers","gate","gate-bridge","tower","extreme","trap","cara","baseline","perf"
+            Scenario,"run","aim","detection","melee","cycle","interval","shield","healing","ammo","market","foundations","prices","values","editor","absent","return","area","blaze","flight","endurance","control","atomic","camp-only","providers","gate","gate-bridge","tower","extreme","trap","cara","baseline","perf"
         };
 
         private static bool TryReadRequest(string request, out System.Guid runId, out string scenario)
@@ -221,6 +227,11 @@ namespace EffectAcceptance
                     steps.Add(new AutomationStep("save-prices", timeout, run => Save(run, runId, values: true), true));
                     steps.Add(new AutomationStep("load-prices", TimeSpan.FromSeconds(110), Reload));
                     steps.Add(new AutomationStep("prices", TimeSpan.FromSeconds(150), run => Prices(run, log), true));
+                    break;
+                case "run":
+                    steps.Add(new AutomationStep("save-run", timeout, run => Save(run, runId, runBonus: true), true));
+                    steps.Add(new AutomationStep("load-run", TimeSpan.FromSeconds(110), Reload));
+                    steps.Add(new AutomationStep("run", timeout, run => CheckRun(run, log), true));
                     break;
                 case "aim":
                     steps.Add(new AutomationStep("save-aim", timeout, run => Save(run, runId, aim: true), true));
