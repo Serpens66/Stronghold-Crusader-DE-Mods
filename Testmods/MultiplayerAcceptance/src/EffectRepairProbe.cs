@@ -34,7 +34,8 @@ namespace InGameTestFramework
                     if (!DamageModifiers.TryEnable(out var error)) throw new InvalidOperationException(error);
                     if (!GameplayEffects.TryEnable(EffectCatalog.MaximumShieldHealth, out error))
                         throw new InvalidOperationException(error);
-                    if (!GameplayEffects.TryEnable(EffectCatalog.RangedAttackCycleInterval, out error) ||
+                    if (!GameplayEffects.TryEnable(EffectCatalog.MeleeAttackRate, out error) ||
+                        !GameplayEffects.TryEnable(EffectCatalog.RangedAttackCycleInterval, out error) ||
                         !GameplayEffects.TryEnable(EffectCatalog.RangedReloadFrameInterval, out error) ||
                         !GameplayEffects.TryEnable(EffectCatalog.RangedAttackFrameInterval, out error))
                         throw new InvalidOperationException(error);
@@ -128,7 +129,8 @@ namespace InGameTestFramework
                             !GameUnitManagerAPI.Instance.TryGetUnitById(shooter, out var u) || u == null ||
                             !handle.TryApply("launch", EffectCatalog.Outgoing, new EffectTarget(source), 2))
                             throw new InvalidOperationException("Shooter not ready.");
-                        if (!handle.TryApply("cycle", EffectCatalog.RangedAttackCycleInterval, new EffectTarget(source), client ? 1m : 2m) ||
+                        if (!handle.TryApply("melee", EffectCatalog.MeleeAttackRate, new EffectTarget(subject), client ? .5m : 1.5m) ||
+                            !handle.TryApply("cycle", EffectCatalog.RangedAttackCycleInterval, new EffectTarget(source), client ? 1m : 2m) ||
                             !handle.TryApply("reload", EffectCatalog.RangedReloadFrameInterval, new EffectTarget(source), client ? 2m : .5m) ||
                             !handle.TryApply("interval", EffectCatalog.RangedAttackFrameInterval,
                             new EffectTarget(source), client ? .5m : 2m))
@@ -151,6 +153,11 @@ namespace InGameTestFramework
                 if (repaired == null)
                 {
                     repaired = current; repairedAt = tick;
+                    if (!current.TryInspect(subject, EffectCatalog.MeleeAttackRate, out var rate) ||
+                        rate.Calculated != 1500 || !handle.TryRemove("melee") ||
+                        !current.TryInspect(subject, EffectCatalog.MeleeAttackRate, out var plain) ||
+                        plain.Calculated != 1000) throw new InvalidOperationException("Melee rate not repaired.");
+                    AcceptLog.Info("EFFECT_MELEE restored=" + rate.Calculated + " removed=" + plain.Calculated);
                     if (!GameEffects.TryGet(EffectDomain.Unit, shooter, out var repairedShooter) ||
                         !current.TryInspect(repairedShooter, EffectCatalog.RangedAttackFrameInterval, out var timing) ||
                         timing.Calculated != 12 ||

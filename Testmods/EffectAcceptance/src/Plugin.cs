@@ -32,6 +32,12 @@ namespace EffectAcceptance
             CrusaderLibrary.Instance.LibraryLoaded += context =>
             {
                 image = context.ModuleHandle;
+                if (scenario == "melee" &&
+                    (!GameplayEffects.TryEnable(EffectCatalog.MeleeAttackRate, out failure) ||
+                     !api.UnitIdentities.TryRegisterVariant("melee-sword", (int)eChimps.CHIMP_TYPE_SWORDSMAN,
+                         out timedVariant, out failure) ||
+                     !APIShared.Simulation.SimulationTickEvents.TryRegister(Guid, "melee-rate",
+                         tick => intervalTick?.Invoke(tick), out failure, 900))) return;
                 if (scenario == "cycle" &&
                     (!GameplayEffects.TryEnable(EffectCatalog.RangedAttackCycleInterval, out failure) ||
                      !GameplayEffects.TryEnable(EffectCatalog.RangedReloadFrameInterval, out failure) ||
@@ -92,7 +98,7 @@ namespace EffectAcceptance
 
         private static readonly HashSet<string> Scenarios = new HashSet<string>(StringComparer.Ordinal)
         {
-            Scenario,"cycle","interval","shield","healing","ammo","market","foundations","values","editor","absent","return","area","blaze","flight","endurance","control","atomic","camp-only","providers","gate","tower","extreme","trap","cara","baseline","perf"
+            Scenario,"melee","cycle","interval","shield","healing","ammo","market","foundations","values","editor","absent","return","area","blaze","flight","endurance","control","atomic","camp-only","providers","gate","tower","extreme","trap","cara","baseline","perf"
         };
 
         private static bool TryReadRequest(string request, out System.Guid runId, out string scenario)
@@ -173,6 +179,11 @@ namespace EffectAcceptance
                     steps.Add(new AutomationStep("reject-oversize", timeout, run => Overflow(run, log), true));
                     steps.Add(new AutomationStep("reload-atomic", TimeSpan.FromSeconds(100), Reload));
                     steps.Add(new AutomationStep("reload-older-state", TimeSpan.FromSeconds(100), Reload));
+                    break;
+                case "melee":
+                    steps.Add(new AutomationStep("save-melee", timeout, run => Save(run, runId, melee: true), true));
+                    steps.Add(new AutomationStep("load-melee", TimeSpan.FromSeconds(110), Reload));
+                    steps.Add(new AutomationStep("melee", timeout, run => MeleeRate(run, log), true));
                     break;
                 case "cycle":
                     steps.Add(new AutomationStep("save-cycle", timeout, run => Save(run, runId, cycle: true), true));

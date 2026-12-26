@@ -155,3 +155,13 @@ MP-effects-host seeds different cycle, reload and firing factors on the
 real archer before repair. Both sides must report EFFECT_INTERVAL
 restored=12 reload=3 remaining=2 after removing the cycle first, remove
 the other factors and complete the existing hit, HP and shield checks.
+
+## Melee rate
+
+EffectAcceptance.melee saves a variant rate, reloads, marks a live
+swordsman and creates an adjacent enemy swordsman. Incoming damage is
+blocked on both sides. Count real post-damage events per direction over
+40 ticks each. Expect 60 with haste, 30 with both factors, 20 after
+removing haste first and 40 after removing the remaining slow effect.
+The opposite direction must stay at 40. MP-effects-host checks a
+divergent factor on a swordsman, restoration to 1500 and removal to 1000.
