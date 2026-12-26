@@ -257,6 +257,19 @@
       ]
     },
     {
+      "id": "MP-coop-veto-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-coop-veto-host",
+      "role": "host",
+      "client": "MP-coop-veto-client.json",
+      "mods": [
+        "BugfixesAndQoL",
+        "CastlePlanner"
+      ]
+    },
+    {
       "id": "MP-coop-extendeddata-repeat-client",
       "role": "client"
     },

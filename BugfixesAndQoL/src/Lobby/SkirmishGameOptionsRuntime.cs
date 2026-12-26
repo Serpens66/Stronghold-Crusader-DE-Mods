@@ -523,7 +523,7 @@ namespace BugfixesAndQoL
         }
 
         private bool AllowBuySell(MainViewModel self, object parameter) =>
-            !initialized || !ShouldBlockAutoTrading() ||
+            !ShouldBlockAutoTrading() ||
             !int.TryParse(Convert.ToString(parameter), out int command) ||
             (command != 100 && command != 101);
 
@@ -543,7 +543,9 @@ namespace BugfixesAndQoL
                 GameData.Instance?.lastGameState?.MP_No_Cows == true);
 
         private bool ShouldBlockAutoTrading() =>
-            Enabled && SkirmishGameOptionsPolicy.ShouldBlockAutoTrading(
+            // Shared UI registrations outlive a later failure in the hook group.
+            // Keep the command guard and panel in sync until the whole runtime is ready.
+            initialized && Enabled && SkirmishGameOptionsPolicy.ShouldBlockAutoTrading(
                 Director.instance != null && Director.instance.SkirmishModeGame,
                 GameData.Instance?.lastGameState?.MP_AllowAutoTrading == true);
 

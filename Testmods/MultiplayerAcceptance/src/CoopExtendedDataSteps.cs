@@ -46,6 +46,50 @@ namespace InGameTestFramework
             foreach (Wait wait in OpenAndCustomizeCoop(view, step.Int(2))) yield return wait;
         }
 
+        private static IEnumerable<Wait> RejectCoopStart(Step step)
+        {
+            yield return new Until("ready customized Coop lobby", LobbyReady);
+            Runner.Require(Lobby.currentLobby.isHost && HumanMembers() == 2, "Two-player host required");
+            CheckNoCoopLaunch();
+            const string owner = "MultiplayerAcceptance";
+            int rejected = 0, observed = 0;
+            bool armed = true;
+            bool registered = APIShared.Lobby.LobbyLaunchGuards.TryRegister(owner, "reject-once", context =>
+            {
+                if (!armed || context.Command != "Play" || context.Lobby != Lobby) return null;
+                rejected++;
+                return "Coop launch rejection fixture";
+            }, out string reason, int.MinValue);
+            Runner.Require(registered, reason);
+            registered = APIShared.Lobby.LobbyActionEvents.TryRegisterObserver(owner, "observe-rejection", action =>
+            {
+                if (armed && action.Command == "Play" && !action.OriginalInvoked) observed++;
+            }, out reason);
+            Runner.Require(registered, reason);
+            try { Lobby.ButtonClicked("Play"); }
+            finally { armed = false; }
+            Runner.Require(rejected == 1 && observed == 1, "Expected exactly one rejected Play without Vanilla");
+            CheckNoCoopLaunch();
+            AcceptLog.Info("COOP_REJECTED guard=" + rejected + " observed=" + observed);
+        }
+
+        private static IEnumerable<Wait> ExpectNoCoopLaunch(Step step)
+        {
+            // The partner has acknowledged the veto. Allow a misordered launch packet to arrive.
+            yield return new Delay(2500);
+            CheckNoCoopLaunch();
+        }
+
+        private static void CheckNoCoopLaunch()
+        {
+            const string root = "ExtendedData.TrailIntegration::runtime.";
+            var pending = (bool)GameSteps.ResolveStatic(root + "coopLaunchPending");
+            var preset = GameSteps.ResolveStatic(root + "missionSettingsCoordinator.missionPresetLifecycle.PendingLaunch");
+            Runner.Require(!pending && preset.ToString() == "None" && LobbyReady() && HumanMembers() == 2,
+                "Unexpected Coop launch pending=" + pending + " preset=" + preset);
+            AcceptLog.Info("COOP_NO_PENDING host=" + Lobby.currentLobby.isHost + " preset=" + preset);
+        }
+
         // Ready in the Steam lobby can precede the partner's report for the newly
         // selected mission. Use the same roster and status comparison as Play.
         private static IEnumerable<Wait> WaitPackageReady(Step step)

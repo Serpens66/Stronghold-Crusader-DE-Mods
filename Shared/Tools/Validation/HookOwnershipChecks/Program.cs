@@ -59,12 +59,40 @@ class Program
             foreach (var member in type.Members.Where(m => m is not TypeDeclarationSyntax))
             {
                 var nodes = member.DescendantNodes().ToArray();
-                var vars = fields.Concat(nodes.OfType<VariableDeclaratorSyntax>()).Where(v => v.Initializer != null)
-                    .ToLookup(v => v.Identifier.Text, v => v.Initializer.Value);
+                var declarations = fields.Concat(nodes.OfType<VariableDeclaratorSyntax>()).Distinct().ToArray();
+                var vars = declarations.Where(v => v.Initializer != null)
+                    .Select(v => (Key: v.Identifier.ValueText, Value: v.Initializer.Value))
+                    .Concat(nodes.OfType<AssignmentExpressionSyntax>()
+                        .Where(a => a.IsKind(SyntaxKind.SimpleAssignmentExpression) &&
+                            (a.Left is IdentifierNameSyntax || a.Left is MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax }))
+                        .Select(a => (Key: Simple(a.Left), Value: a.Right)))
+                    .Where(pair => !pair.Value.IsKind(SyntaxKind.NullLiteralExpression))
+                    .ToLookup(pair => pair.Key, pair => pair.Value);
+
+                // Target-typed new has no explicit type on the creation expression.
+                // Recover it from a local/field declaration or a direct assignment.
+                TypeSyntax CreationType(BaseObjectCreationExpressionSyntax creation)
+                {
+                    if (creation is ObjectCreationExpressionSyntax named) return named.Type;
+                    if (creation.Parent is EqualsValueClauseSyntax { Parent: VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax d } })
+                        return d.Type;
+                    if (creation.Parent is AssignmentExpressionSyntax assignment && assignment.Right == creation)
+                    {
+                        var matching = declarations.Where(v => v.Identifier.ValueText == Simple(assignment.Left))
+                            .Select(v => ((VariableDeclarationSyntax)v.Parent).Type).ToArray();
+                        if (matching.Length == 1) return matching[0];
+                    }
+                    return null;
+                }
                 ExpressionSyntax Resolve(ExpressionSyntax e)
                 {
-                    for (int i = 0; i < 6 && e is IdentifierNameSyntax id && vars[id.Identifier.Text].Count() == 1; i++)
-                        e = vars[id.Identifier.Text].First();
+                    for (int i = 0; i < 6 && e is IdentifierNameSyntax id; i++)
+                    {
+                        var candidates = vars[id.Identifier.ValueText].Where(x => x.SpanStart < id.SpanStart ||
+                            x.Ancestors().OfType<FieldDeclarationSyntax>().Any()).ToArray();
+                        if (candidates.Length != 1) break;
+                        e = candidates[0];
+                    }
                     return e;
                 }
                 string Method(ExpressionSyntax e)
@@ -98,17 +126,19 @@ class Program
                 }
                 foreach (var node in nodes)
                 {
-                    if (node is not (AttributeSyntax or InvocationExpressionSyntax or ObjectCreationExpressionSyntax)) continue;
+                    if (node is not (AttributeSyntax or InvocationExpressionSyntax or BaseObjectCreationExpressionSyntax)) continue;
                     string location = file + ":" + (node.GetLocation().GetLineSpan().StartLinePosition.Line + 1);
                     if (node is AttributeSyntax attr && Simple(attr.Name) == "HarmonyPatch" && attr.ArgumentList != null &&
                         Target(attr.ArgumentList.Arguments.Select(x => x.Expression).ToArray()) is string annotated)
                         sites.Add(new(owner, location, annotated));
-                    if (node is not InvocationExpressionSyntax && node is not ObjectCreationExpressionSyntax) continue;
+                    if (node is not InvocationExpressionSyntax && node is not BaseObjectCreationExpressionSyntax) continue;
                     var call = node as InvocationExpressionSyntax;
-                    var ctor = node as ObjectCreationExpressionSyntax;
+                    var ctor = node as BaseObjectCreationExpressionSyntax;
                     var args = call?.ArgumentList ?? ctor?.ArgumentList;
                     if (args == null || args.Arguments.Count == 0) continue;
-                    string name = Simple(call?.Expression ?? ctor.Type);
+                    var callee = call?.Expression ?? CreationType(ctor);
+                    if (callee == null) continue;
+                    string name = Simple(callee);
                     var a = args.Arguments.Select(x => x.Expression).ToArray();
                     if (name is "Hook" or "ILHook" or "Detour" or "Patch" or "InstallHook" or "PatchMethod" ||
                         name.StartsWith("Hook<", StringComparison.Ordinal) ||
@@ -173,6 +203,17 @@ class Program
             new Hook(ai, h);
         } }");
         if (lobby.Errors("").Count() != 4) throw new Exception("Private lobby hook fixture failed");
+        var inferred = new Program();
+        inferred.Scan("E", "e", @"class E { Hook field; void F() {
+            MethodInfo target = null;
+            target = typeof(FRONT_Multiplayer).GetMethod(""Update"");
+            new Hook(target, h);
+            Hook second = new(typeof(FRONT_Multiplayer).GetMethod(""ButtonClicked""), h);
+            this.field = new(target, h);
+            var unused = typeof(FRONT_Multiplayer).GetMethod(""StartSkirmishGame"");
+            Other harmless = new(unused, h);
+        } }");
+        if (inferred.Errors("").Count() != 3) throw new Exception("Assigned target or implicit construction fixture failed");
         var check = new Program();
         var root = Path.GetFullPath(args[0]);
         foreach (var dir in Directory.EnumerateDirectories(root).Order())

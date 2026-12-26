@@ -32,6 +32,8 @@ namespace InGameTestFramework
                     Lobby?.currentLobby == null || Lobby.currentLobby.isHost && HumanMembers() == 1)
             });
             Runner.Register("Coop.HostExtendedData", HostExtendedDataCoop);
+            Runner.Register("Coop.RejectStart", RejectCoopStart);
+            Runner.Register("Coop.ExpectNoLaunch", ExpectNoCoopLaunch);
             Runner.Register("Coop.WaitPackageReady", WaitPackageReady);
             Runner.Register("Coop.ExpectExtendedDataMission", ExpectExtendedDataCoopMission);
             RegisterCoopContinuation();
