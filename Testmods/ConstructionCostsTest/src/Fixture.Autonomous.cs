@@ -7,6 +7,7 @@ using APIShared.Costs;
 using APIShared.Economy;
 using APIShared.Goods;
 using BepInEx.Bootstrap;
+using BepInEx.Logging;
 using CrusaderDE;
 using R3;
 using SHCDESE.API;
@@ -21,6 +22,10 @@ namespace ConstructionCostsTest
     internal sealed partial class Fixture
     {
         private bool Control => scenario == "costs-autonomous-control";
+        private bool Unknown => scenario == "costs-ai-unknown";
+        private bool Notices => Unknown || scenario == "costs-ai-no-offer";
+        private string MissingKey => PurchaseCosts.KeyOf(new CustomGoodId(Plugin.Guid, "absent"));
+        private int requests;
         private int builtHouses;
         private const eGoods Rare = eGoods.STORED_METAL_ARMOUR;
         private int profile, quoteGold, marketPrice, paid, startStep, lastStep, following;
@@ -32,12 +37,14 @@ namespace ConstructionCostsTest
             stock = new CustomGoodsInventory().ForOwner(Plugin.Guid);
             Require(stock.TryRegister("cloth", 100, out clothId, out var why), why);
             cloth = PurchaseCosts.Find(PurchaseCosts.KeyOf(clothId));
-            Require(cloth != null && AiProcurement.TryOffer(clothId, _ => 4), "Missing cloth offer");
+            Require(cloth != null && (Notices || AiProcurement.TryOffer(clothId, _ => 4)), "Missing cloth offer");
             var rules = new List<string>();
             foreach (var m in new[] { eMappers.MAPPER_HOVEL, eMappers.MAPPER_POLETURNER, eMappers.MAPPER_FLETCHER })
             {
                 rules.Add($"A,{m},{Rare},1");
-                rules.Add($"A,{m},{Uri.EscapeDataString(cloth.Key)},2");
+                // The first hovel triggers one severity. Later workshops use the other.
+                bool missing = Notices && ((m == eMappers.MAPPER_HOVEL) == Unknown);
+                rules.Add($"A,{m},{Uri.EscapeDataString(missing ? MissingKey : cloth.Key)},2");
             }
             var plugin = Chainloader.PluginInfos["BuildingCosts_Serp"].Instance;
             object settings = plugin.GetType().GetProperty("Settings").GetValue(plugin);
@@ -47,6 +54,7 @@ namespace ConstructionCostsTest
             {
                 if (args.PlayerId != ai || args.Good != (int)Rare || args.Amount != 1 ||
                     args.Direction != MarketPriceDirection.Buy) return;
+                requests++;
                 empty = GamePlayerManagerAPI.Instance.GetGoodAmount(ai, Rare) == 0 && cloth.Available(ai) == 0;
                 quoteGold = GamePlayerManagerAPI.Instance.GetPlayerGold(ai);
                 marketPrice = args.Result;
@@ -140,7 +148,7 @@ namespace ConstructionCostsTest
             var data = profiles.GetValue(profile);
             Require(data.sell_all15 == (int)Rare, $"Expected Rat to sell all metal armour, got {data.sell_all15}");
             var check = PurchaseCosts.Construction(ai, ConstructionCostTarget.FromMapper(eMappers.MAPPER_HOVEL));
-            Require(check.Get(Rare.ToString()) == (Control ? 0 : 1) && check.Get(cloth.Key) == (Control ? 0 : 2), "BuildingCosts profile not active");
+            Require(check.Get(Rare.ToString()) == (Control ? 0 : 1) && check.Get(Unknown ? MissingKey : cloth.Key) == (Control ? 0 : 2), "BuildingCosts profile not active");
             log($"RAT start={startStep} pads={Pads()} AIC={profile} sellAll={data.sell_all15} gold={players.GetPlayerGold(ai)} armour={players.GetGoodAmount(ai,Rare)} cloth={cloth.Available(ai)}");
             return true;
         }
@@ -167,6 +175,41 @@ namespace ConstructionCostsTest
                 lastStep = step;
             }
             marketPrice = 0;
+        }
+
+        private sealed class ProcurementLog : ILogListener
+        {
+            internal int Count;
+            internal LogLevel Level;
+            internal string Text;
+            public void LogEvent(object sender, LogEventArgs args)
+            {
+                if (args.Data is string text && text.Contains("feature=ai-procurement;"))
+                {
+                    Level = args.Level;
+                    Text = text;
+                    Count++;
+                }
+            }
+            public void Dispose() => Logger.Listeners.Remove(this);
+        }
+
+        private IEnumerable<AutomationWait> CheckNotices(AutomationRun run)
+        {
+            run.InSimulation(run.CurrentMission, SetupEconomy);
+            using (var probe = new ProcurementLog())
+            {
+                Logger.Listeners.Add(probe);
+                foreach (var wait in run.SetPause(run.CurrentMission, false)) yield return wait;
+                Director.instance.SetEngineFrameRate(200);
+                yield return run.WaitForTicks(run.CurrentMission, 2500);
+                foreach (var wait in run.SetPause(run.CurrentMission, true)) yield return wait;
+                log($"RAT notices={probe.Count} level={probe.Level} quotes={requests}");
+                Require(requests >= 3 && probe.Count == 1 && probe.Level == (Unknown ? LogLevel.Error : LogLevel.Warning) &&
+                    probe.Text.Contains($"player={ai} ") && probe.Text.Contains("STRUCT_HOVEL") &&
+                    probe.Text.Contains("good=" + (Unknown ? MissingKey : cloth.Key)) && probe.Text.Contains("missing=2"),
+                    "Expected exactly one diagnostic for repeated AI attempts");
+            }
         }
 
         private IEnumerable<AutomationWait> Autonomous(AutomationRun run)

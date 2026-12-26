@@ -33,13 +33,14 @@ namespace ConstructionCostsTest
         private ConstructionCostTarget tower = ConstructionCostTarget.FromMapper(eMappers.MAPPER_TOWER4);
         private static readonly eGoods[] NativeGoods = { eGoods.STORED_WOOD_PLANKS, eGoods.STORED_STONE_BLOCKS, eGoods.STORED_IRON_INGOTS, eGoods.STORED_PITCH_RAW, eGoods.STORED_GOLD };
         internal Fixture(string map, string scenario, Guid runId, Action<string> log) { this.map = map; this.scenario = scenario; this.runId = runId; this.log = log; }
-        internal static bool Owns(string value) => value == "costs" || value == "costs-extra-refund" || value == "costs-tooltip" || value == "costs-freebuild-undo" || value == "costs-refund70" || value == "costs-callbacks" || value == "costs-stock-boundary" || value == "costs-registered-base" || value == "costs-autonomous" || value == "costs-autonomous-control";
+        internal static bool Owns(string value) => value == "costs" || value == "costs-extra-refund" || value == "costs-tooltip" || value == "costs-freebuild-undo" || value == "costs-refund70" || value == "costs-callbacks" || value == "costs-stock-boundary" || value == "costs-registered-base" || value == "costs-autonomous" || value == "costs-autonomous-control" || value == "costs-ai-unknown" || value == "costs-ai-no-offer";
         internal IEnumerable<AutomationStep> Steps()
         {
-            if (scenario == "costs-autonomous" || Control)
+            if (scenario == "costs-autonomous" || Control || Notices)
             {
                 yield return new AutomationStep("configure-rat", TimeSpan.FromSeconds(150), ConfigureRat);
-                yield return new AutomationStep("observe-rat", TimeSpan.FromSeconds(240), Autonomous, true);
+                if (Notices) yield return new AutomationStep("check-ai-notices", TimeSpan.FromSeconds(120), CheckNotices, true);
+                else yield return new AutomationStep("observe-rat", TimeSpan.FromSeconds(240), Autonomous, true);
                 yield break;
             }
             if (scenario == "costs-registered-base")
