@@ -10,18 +10,18 @@
     "Dependencies":  [
                          {
                              "GUID":  "APIShared_Serp",
-                             "MinimumVersion":  "0.102.6"
+                             "MinimumVersion":  "0.102.8"
                          }
                      ],
     "Manifest":  1,
     "NetworkMode":  1,
     "SerpChangelog":  [
-    {
-      "Version": "1.0.45",
-      "Changes": [
-        "Continue checking other mods and the Script Extender after a damaged file. Fix a crash when placing pitch ditches, tower placement, building graphics, ladder orders, Assassin groups and unit cost synchronization."
-      ]
-    },
+                          {
+                              "Version":  "1.0.45",
+                              "Changes":  [
+                                              "Continue checking other mods and the Script Extender after a damaged file. Fix a crash when placing pitch ditches, tower placement, building graphics, ladder orders, Assassin groups and unit cost synchronization."
+                                          ]
+                          },
                           {
                               "Version":  "1.0.44",
                               "Changes":  [
