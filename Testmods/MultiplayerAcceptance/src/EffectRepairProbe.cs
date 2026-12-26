@@ -37,6 +37,7 @@ namespace InGameTestFramework
                     if (!GameplayEffects.TryEnable(EffectCatalog.HealingGiven, out error) ||
                         !GameplayEffects.TryEnable(EffectCatalog.HealingReceived, out error) ||
                         !GameplayEffects.TryEnable(EffectCatalog.DamageFor(HitKind.Trap, true), out error) ||
+                        !GameplayEffects.TryEnable(EffectCatalog.ProductionSpeed, out error) ||
                         !GameplayEffects.TryEnable(EffectCatalog.DiseaseDuration, out error) ||
                         !GameplayEffects.TryEnable(EffectCatalog.FireProtection, out error) ||
                         !GameplayEffects.TryEnable(EffectCatalog.FireSpread, out error) ||
@@ -151,6 +152,9 @@ namespace InGameTestFramework
                                 type: GameEffects.Building(eStructs.STRUCT_KILLING_PIT))
                                 .WithContext(new EffectContext(EffectAxis.Opponent, EffectCategories.Infantry, true)),
                             client ? 2m : .5m)) throw new InvalidOperationException("Cannot seed pit.");
+                        if (!handle.TryApply("workrate", EffectCatalog.ProductionSpeed,
+                            new EffectTarget(domain: EffectDomain.Building, owner: subject.Owner),
+                            client ? .5m : 2m)) throw new InvalidOperationException("Cannot seed production speed.");
                         if (!handle.TryApply("disease", EffectCatalog.DiseaseDuration,
                             new EffectTarget(EffectSubject.Player(subject.Owner)),
                             client ? 2m : .25m)) throw new InvalidOperationException("Cannot seed disease duration.");
@@ -202,6 +206,12 @@ namespace InGameTestFramework
                     if (current.Evaluate(house, EffectCatalog.FireProtection, 2000) != 4000 ||
                         !handle.TryRemove("water") || current.Evaluate(house, EffectCatalog.FireProtection, 2000) != 2000)
                         throw new InvalidOperationException("Fire protection not repaired.");
+                    var workshop = new EffectSubject(EffectDomain.Building, 1, 1, 1,
+                        GameEffects.Building(eStructs.STRUCT_FLETCHERS_WORKSHOP), subject.Owner);
+                    if (current.Evaluate(workshop, EffectCatalog.ProductionSpeed, 1000) != 2000 ||
+                        !handle.TryRemove("workrate") || current.Evaluate(workshop, EffectCatalog.ProductionSpeed, 1000) != 1000)
+                        throw new InvalidOperationException("Production speed not repaired.");
+                    AcceptLog.Info("EFFECT_WORKRATE restored=2000 removed=1000");
                     AcceptLog.Info("EFFECT_WATER restored=4000 removed=2000");
                     var fireSource = EffectSubject.Player(subject.Owner);
                     if (!current.TryInspect(fireSource, EffectCatalog.DiseaseDuration, out var disease) ||

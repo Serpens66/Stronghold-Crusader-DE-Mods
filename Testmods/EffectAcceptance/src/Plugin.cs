@@ -49,6 +49,10 @@ namespace EffectAcceptance
                         { failure = value + " unavailable: " + failure; return; }
                     log.LogInfo("Gate compatibility adapters enabled.");
                 }
+                if (scenario == "workrate" &&
+                    (!GameplayEffects.TryEnable(EffectCatalog.ProductionSpeed, out failure) ||
+                     !APIShared.Simulation.SimulationTickEvents.TryRegister(Guid, "workrate",
+                         tick => intervalTick?.Invoke(tick), out failure, 900))) return;
                 if (scenario == "disease" && !GameplayEffects.TryEnable(EffectCatalog.DiseaseDuration, out failure)) return;
                 if (scenario == "water" && !GameplayEffects.TryEnable(EffectCatalog.FireProtection, out failure)) return;
                 if (scenario == "spread" && !GameplayEffects.TryEnable(EffectCatalog.FireSpread, out failure)) return;
@@ -149,7 +153,7 @@ namespace EffectAcceptance
 
         private static readonly HashSet<string> Scenarios = new HashSet<string>(StringComparer.Ordinal)
         {
-            Scenario,"disease","water","spread","run","aim","detection","melee","cycle","interval","shield","healing","ammo","market","foundations","prices","values","editor","absent","return","area","blaze","flight","endurance","control","atomic","camp-only","providers","gate","gate-bridge","tower","extreme","trap","cara","baseline","perf"
+            Scenario,"workrate","disease","water","spread","run","aim","detection","melee","cycle","interval","shield","healing","ammo","market","foundations","prices","values","editor","absent","return","area","blaze","flight","endurance","control","atomic","camp-only","providers","gate","gate-bridge","tower","extreme","trap","cara","baseline","perf"
         };
 
         private static bool TryReadRequest(string request, out System.Guid runId, out string scenario)
@@ -238,6 +242,11 @@ namespace EffectAcceptance
                     steps.Add(new AutomationStep("save-prices", timeout, run => Save(run, runId, values: true), true));
                     steps.Add(new AutomationStep("load-prices", TimeSpan.FromSeconds(110), Reload));
                     steps.Add(new AutomationStep("prices", TimeSpan.FromSeconds(150), run => Prices(run, log), true));
+                    break;
+                case "workrate":
+                    steps.Add(new AutomationStep("save-workrate", timeout, run => Save(run, runId, workrate: true), true));
+                    steps.Add(new AutomationStep("load-workrate", TimeSpan.FromSeconds(110), Reload));
+                    steps.Add(new AutomationStep("workrate", TimeSpan.FromSeconds(270), run => CheckWorkRate(run, log), true));
                     break;
                 case "disease":
                     steps.Add(new AutomationStep("save-disease", timeout, run => Save(run, runId, disease: true), true));

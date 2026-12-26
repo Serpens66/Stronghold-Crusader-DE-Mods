@@ -58,3 +58,16 @@ On the same native hash, the selector at RVA `0xBF0A0` has only one caller, the 
 The pause gate `0x191070` computes a signed 16-bit duration at unit offset `0x30A`, copies existing carry ticks at `0x308` into the attempt counter at `0x306`, stores the worker's return state and enters AI state `0x79`. The executor `0x185430` increments the counter before calling `0xBF0A0`; thus its first search has `attemptCounter == carryTicks + 1`, not necessarily one. On selector failure it restores the saved worker state and changes the visit-mode field at unit offset `0x370` from 1 to 2. The executor also uses its entry-time duration snapshot for one comparison and rereads the duration field for another. The animation-return helper `0x19B9D0` can increment the same attempt counter and return to state `0x79` for a later search. A mod that lengthens only the first failed search must key off carry plus one and avoid multiplying on subsequent calls. The duration comparison is signed; values above `0x7FFF` do not preserve the intended pause semantics.
 
 The installed `CrusaderDE.dll` entry at `0xBF0A0` begins `48 89 5C 24 08 48 89 6C 24 10`; these are two complete five-byte instructions. The installed RedBird NativeX64 `NativeDetour<T>` backend is version `1.5.0.0`; its copied-entry `Indirect` scheme displaces 10 bytes for this entry. This is a hash-bound potential detour contract, not a claim that an in-game test has run.
+
+## Active production, FBCB9319 (RVA)
+
+C60F0 checks mode +82 at C6332 before incrementing +74. C634B..C635D compares
+elapsed (+74 minus +70) to +6C signed. C635F..C6390 copies the clock, adds
++8A to frame +7C and sets +8C. Offsets from manager + slot * 32C, public record
+starts at +5C. Type table 2DEAE0 is used at C64AD. Worker transitions depend on
+these frames for woodcutter AD061, pitch AE4A4, hunter AEA8C, fletcher AFDB3,
+blacksmith B049F, poleturner B0C15, armourer B0FAD, tanner B16BF, baker B1AF6
+and brewer B2266. B1DB5 sets interval zero, meaning one update. B089E/B0A29
+change poleturner intervals. Mine and quarry disable cycling at AD588/B2BB9.
+Chore 57 (158B0) carries both clocks. Chore 55 CA379 restores the default
+interval. The vanilla building sum near 22213 does not cover elapsed ticks.
