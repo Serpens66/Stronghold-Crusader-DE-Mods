@@ -37,6 +37,7 @@ namespace InGameTestFramework
                     if (!GameplayEffects.TryEnable(EffectCatalog.HealingGiven, out error) ||
                         !GameplayEffects.TryEnable(EffectCatalog.HealingReceived, out error) ||
                         !GameplayEffects.TryEnable(EffectCatalog.DamageFor(HitKind.Trap, true), out error) ||
+                        !GameplayEffects.TryEnable(EffectCatalog.FireSpread, out error) ||
                         !GameplayEffects.TryEnable(EffectCatalog.RunSpeedBonus, out error) ||
                         !GameplayEffects.TryEnable(EffectCatalog.RangedAccuracy, out error) ||
                         !GameplayEffects.TryEnable(EffectCatalog.GroundAimScatter, out error) ||
@@ -148,6 +149,8 @@ namespace InGameTestFramework
                                 type: GameEffects.Building(eStructs.STRUCT_KILLING_PIT))
                                 .WithContext(new EffectContext(EffectAxis.Opponent, EffectCategories.Infantry, true)),
                             client ? 2m : .5m)) throw new InvalidOperationException("Cannot seed pit.");
+                        if (!handle.TryApply("rain", EffectCatalog.FireSpread, new EffectTarget(EffectSubject.Player(subject.Owner)),
+                            client ? 0m : .25m)) throw new InvalidOperationException("Cannot seed fire spread.");
                         if (!handle.TryApply("run", EffectCatalog.RunSpeedBonus, new EffectTarget(subject), client ? 0m : 1.5m))
                             throw new InvalidOperationException("Cannot seed running.");
                         if (!handle.TryApply("precision", EffectCatalog.RangedAccuracy, new EffectTarget(source), client ? .5m : 2m) ||
@@ -186,6 +189,12 @@ namespace InGameTestFramework
                     if (TrapLoss() != 9000 || !handle.TryRemove("pit") || TrapLoss() != 18000)
                         throw new InvalidOperationException("Pit specialization not repaired.");
                     AcceptLog.Info("EFFECT_TRAP restored=9000 removed=18000");
+                    var fireSource = EffectSubject.Player(subject.Owner);
+                    if (!current.TryInspect(fireSource, EffectCatalog.FireSpread, out var spreadRate) ||
+                        spreadRate.Calculated != 250 || !handle.TryRemove("rain") ||
+                        !current.TryInspect(fireSource, EffectCatalog.FireSpread, out var normalFire) ||
+                        normalFire.Calculated != 1000) throw new InvalidOperationException("Fire spread not repaired.");
+                    AcceptLog.Info("EFFECT_SPREAD restored=" + spreadRate.Calculated + " removed=" + normalFire.Calculated);
                     if (!current.TryInspect(subject, EffectCatalog.RunSpeedBonus, out var running) ||
                         running.Calculated != 1500 || !handle.TryRemove("run") ||
                         !current.TryInspect(subject, EffectCatalog.RunSpeedBonus, out var normalRun) ||

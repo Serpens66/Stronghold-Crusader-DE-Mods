@@ -43,11 +43,13 @@ namespace EffectAcceptance
                         EffectCatalog.MaximumShieldHealth, EffectCatalog.RangedAttackCycleInterval,
                         EffectCatalog.RangedReloadFrameInterval, EffectCatalog.RangedAimFrameInterval,
                         EffectCatalog.RangedAttackFrameInterval, EffectCatalog.MeleeAttackRate, EffectCatalog.DetectionRange,
-                        EffectCatalog.RangedAccuracy, EffectCatalog.GroundAimScatter, EffectCatalog.RunSpeedBonus })
+                        EffectCatalog.RangedAccuracy, EffectCatalog.GroundAimScatter, EffectCatalog.RunSpeedBonus,
+                        EffectCatalog.FireSpread })
                         if (!GameplayEffects.TryEnable(value, out failure))
                         { failure = value + " unavailable: " + failure; return; }
                     log.LogInfo("Gate compatibility adapters enabled.");
                 }
+                if (scenario == "spread" && !GameplayEffects.TryEnable(EffectCatalog.FireSpread, out failure)) return;
                 if (scenario == "run" &&
                     (!GameplayEffects.TryEnable(EffectCatalog.RunSpeedBonus, out failure) ||
                      !api.UnitIdentities.TryRegisterVariant("charger", (int)eChimps.CHIMP_TYPE_KNIGHT,
@@ -145,7 +147,7 @@ namespace EffectAcceptance
 
         private static readonly HashSet<string> Scenarios = new HashSet<string>(StringComparer.Ordinal)
         {
-            Scenario,"run","aim","detection","melee","cycle","interval","shield","healing","ammo","market","foundations","prices","values","editor","absent","return","area","blaze","flight","endurance","control","atomic","camp-only","providers","gate","gate-bridge","tower","extreme","trap","cara","baseline","perf"
+            Scenario,"spread","run","aim","detection","melee","cycle","interval","shield","healing","ammo","market","foundations","prices","values","editor","absent","return","area","blaze","flight","endurance","control","atomic","camp-only","providers","gate","gate-bridge","tower","extreme","trap","cara","baseline","perf"
         };
 
         private static bool TryReadRequest(string request, out System.Guid runId, out string scenario)
@@ -234,6 +236,11 @@ namespace EffectAcceptance
                     steps.Add(new AutomationStep("save-prices", timeout, run => Save(run, runId, values: true), true));
                     steps.Add(new AutomationStep("load-prices", TimeSpan.FromSeconds(110), Reload));
                     steps.Add(new AutomationStep("prices", TimeSpan.FromSeconds(150), run => Prices(run, log), true));
+                    break;
+                case "spread":
+                    steps.Add(new AutomationStep("save-spread", timeout, run => Save(run, runId, spread: true), true));
+                    steps.Add(new AutomationStep("load-spread", TimeSpan.FromSeconds(110), Reload));
+                    steps.Add(new AutomationStep("spread", timeout, run => CheckSpread(run, log), true));
                     break;
                 case "run":
                     steps.Add(new AutomationStep("save-run", timeout, run => Save(run, runId, runBonus: true), true));

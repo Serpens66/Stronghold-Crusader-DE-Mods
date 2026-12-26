@@ -74,7 +74,7 @@ namespace EffectAcceptance
             }
             finally { u->r_CurrentHealth = health; }
         }
-        private static IEnumerable<AutomationWait> Save(AutomationRun run, System.Guid id, bool aimed = false, bool fraction = false, bool values = false, bool foundations = false, bool market = false, bool ammo = false, bool healing = false, bool shield = false, bool interval = false, bool cycle = false, bool melee = false, bool detection = false, bool aim = false, bool runBonus = false, bool trap = false)
+        private static IEnumerable<AutomationWait> Save(AutomationRun run, System.Guid id, bool aimed = false, bool fraction = false, bool values = false, bool foundations = false, bool market = false, bool ammo = false, bool healing = false, bool shield = false, bool interval = false, bool cycle = false, bool melee = false, bool detection = false, bool aim = false, bool runBonus = false, bool trap = false, bool spread = false)
         {
             Require(string.IsNullOrEmpty(failure), failure);
             var mission = run.CurrentMission;
@@ -97,6 +97,8 @@ namespace EffectAcceptance
                 previous = GameEffects.Current.For(A);
                 if (values) ApplyValues(previous, saved);
                 if (foundations) SeedGroup(previous);
+                if (spread) Require(previous.TryApply("rain", EffectCatalog.FireSpread,
+                    new EffectTarget(EffectSubject.Player(player)), 0m), "Save fire spread.");
                 if (trap)
                 {
                     var value = EffectCatalog.DamageFor(HitKind.Trap, true);
