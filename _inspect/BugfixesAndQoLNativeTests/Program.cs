@@ -31,7 +31,6 @@ internal static class Program
             ["SpearmanMovementDecisionPattern"] = 0x143BD9,
             ["PreTerrainSpeedAdjustmentPattern"] = 0x19B506,
             ["UnitTypeUpdateDispatchPattern"] = 0x18410C,
-            ["MovementCadencePattern"] = 0x184203,
             ["MarketValidatorPattern"] = 0xD7080,
             ["MarketPacketTailPattern"] = 0xD7324,
             ["MarketStorageCallPattern"] = 0xD7119,
@@ -138,7 +137,7 @@ internal static class Program
             CheckLordControlGroupUiContracts(workspace);
             CheckHighFrequencyFastPathContracts(workspace);
             CheckUnknownHashPolicy(workspace);
-            Console.WriteLine($"PASS: BugfixesAndQoL native tests ({assertions} assertions, {PatternRvas.Count} signatures).");
+            Console.WriteLine($"PASS: BugfixesAndQoL native tests ({assertions} assertions, {PatternRvas.Count + 1} signatures).");
             return 0;
         }
         catch (Exception ex)
@@ -395,12 +394,25 @@ internal static class Program
         foreach (KeyValuePair<string, int> contract in PatternRvas)
         {
             Check(patterns.TryGetValue(contract.Key, out string pattern), contract.Key + " source constant");
+            CheckSignature(contract.Key, pattern, contract.Value);
+        }
+
+        // APIShared owns the hook. Check the original game instructions independently
+        // of the SDK checkout and verify that Pathfinding uses the registration API.
+        string cadence = File.ReadAllText(Path.Combine(workspace, "Pathfinding", "src",
+            "TroopMovement", "SynchronizedMovementCadencePatch.cs"));
+        Check(cadence.Contains("MovementCadence.TryRegisterPreparation(") &&
+            !patterns.ContainsKey("MovementCadencePattern"), "Pathfinding delegates the cadence hook to APIShared");
+        CheckSignature("Movement cadence", "41 0F BF 80 16 09 00 00 41 0F BF 88 A2 09 00 00 45 8B 90 A8 09 00 00", 0x184203);
+
+        void CheckSignature(string name, string pattern, int rva)
+        {
             PatternToken[] tokens = ParsePattern(pattern);
-            Check(Matches(pe.Image, contract.Value, tokens), contract.Key + " reference RVA");
-            Check(pe.IsExecutable(contract.Value, tokens.Length), contract.Key + " executable section");
+            Check(Matches(pe.Image, rva, tokens), name + " reference RVA");
+            Check(pe.IsExecutable(rva, tokens.Length), name + " executable section");
             List<int> matches = FindMatches(pe, tokens);
-            Check(matches.Count == 1 && matches[0] == contract.Value,
-                contract.Key + " unique executable match");
+            Check(matches.Count == 1 && matches[0] == rva,
+                name + " unique executable match");
         }
 
         // Queue identity/completion ownership moved to APIShared. Keep the canonical
