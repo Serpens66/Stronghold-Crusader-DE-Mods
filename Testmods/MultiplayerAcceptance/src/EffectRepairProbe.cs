@@ -34,7 +34,9 @@ namespace InGameTestFramework
                     if (!DamageModifiers.TryEnable(out var error)) throw new InvalidOperationException(error);
                     if (!GameplayEffects.TryEnable(EffectCatalog.MaximumShieldHealth, out error))
                         throw new InvalidOperationException(error);
-                    if (!GameplayEffects.TryEnable(EffectCatalog.RangedAttackFrameInterval, out error))
+                    if (!GameplayEffects.TryEnable(EffectCatalog.RangedAttackCycleInterval, out error) ||
+                        !GameplayEffects.TryEnable(EffectCatalog.RangedReloadFrameInterval, out error) ||
+                        !GameplayEffects.TryEnable(EffectCatalog.RangedAttackFrameInterval, out error))
                         throw new InvalidOperationException(error);
                     DamageModifiers.Applied += result => hit = result;
                     if (!GameEffects.Catalog.TryRegisterEffect(Key)) throw new InvalidOperationException("Duplicate effect");
@@ -126,7 +128,9 @@ namespace InGameTestFramework
                             !GameUnitManagerAPI.Instance.TryGetUnitById(shooter, out var u) || u == null ||
                             !handle.TryApply("launch", EffectCatalog.Outgoing, new EffectTarget(source), 2))
                             throw new InvalidOperationException("Shooter not ready.");
-                        if (!handle.TryApply("interval", EffectCatalog.RangedAttackFrameInterval,
+                        if (!handle.TryApply("cycle", EffectCatalog.RangedAttackCycleInterval, new EffectTarget(source), client ? 1m : 2m) ||
+                            !handle.TryApply("reload", EffectCatalog.RangedReloadFrameInterval, new EffectTarget(source), client ? 2m : .5m) ||
+                            !handle.TryApply("interval", EffectCatalog.RangedAttackFrameInterval,
                             new EffectTarget(source), client ? .5m : 2m))
                             throw new InvalidOperationException("Cannot seed interval.");
                         archerMax = (int)u->r_MaxHealth;
@@ -149,9 +153,13 @@ namespace InGameTestFramework
                     repaired = current; repairedAt = tick;
                     if (!GameEffects.TryGet(EffectDomain.Unit, shooter, out var repairedShooter) ||
                         !current.TryInspect(repairedShooter, EffectCatalog.RangedAttackFrameInterval, out var timing) ||
-                        timing.Calculated != 6 || !handle.TryRemove("interval"))
+                        timing.Calculated != 12 ||
+                        !current.TryInspect(repairedShooter, EffectCatalog.RangedReloadFrameInterval, out var reload) ||
+                        reload.Calculated != 3 || !handle.TryRemove("cycle") ||
+                        !current.TryInspect(repairedShooter, EffectCatalog.RangedReloadFrameInterval, out var remaining) ||
+                        remaining.Calculated != 2 || !handle.TryRemove("reload") || !handle.TryRemove("interval"))
                         throw new InvalidOperationException("Ranged interval not repaired.");
-                    AcceptLog.Info("EFFECT_INTERVAL restored=" + timing.Calculated);
+                    AcceptLog.Info("EFFECT_INTERVAL restored=" + timing.Calculated + " reload=" + reload.Calculated + " remaining=" + remaining.Calculated);
                     if (!handle.TryRemove("shield")) throw new InvalidOperationException("Missing shield effect.");
                     if (!GameUnitManagerAPI.Instance.TryGetUnitById(shooter, out var savedArcher) || savedArcher == null ||
                         savedArcher->r_CurrentHealth != 1 || savedArcher->r_MaxHealth != archerMax / 2 || !handle.TryRemove("fraction"))

@@ -32,9 +32,14 @@ namespace EffectAcceptance
             CrusaderLibrary.Instance.LibraryLoaded += context =>
             {
                 image = context.ModuleHandle;
-                if (scenario == "interval" &&
+                if (scenario == "cycle" &&
+                    (!GameplayEffects.TryEnable(EffectCatalog.RangedAttackCycleInterval, out failure) ||
+                     !GameplayEffects.TryEnable(EffectCatalog.RangedReloadFrameInterval, out failure) ||
+                     !GameplayEffects.TryEnable(EffectCatalog.RangedAimFrameInterval, out failure))) return;
+                if ((scenario == "interval" || scenario == "cycle") &&
                     (!GameplayEffects.TryEnable(EffectCatalog.RangedAttackFrameInterval, out failure) ||
-                     !api.UnitIdentities.TryRegisterVariant("timed-archer", (int)eChimps.CHIMP_TYPE_ARCHER, out timedVariant, out failure) ||
+                     !api.UnitIdentities.TryRegisterVariant(scenario == "cycle" ? "cycle-xbow" : "timed-archer",
+                         (int)(scenario == "cycle" ? eChimps.CHIMP_TYPE_XBOWMAN : eChimps.CHIMP_TYPE_ARCHER), out timedVariant, out failure) ||
                      !APIShared.Simulation.SimulationTickEvents.TryRegister(Guid, "frame-interval",
                          tick => intervalTick?.Invoke(tick), out failure, 900))) return;
                 if (scenario == "shield" && !GameplayEffects.TryEnable(EffectCatalog.MaximumShieldHealth, out failure)) return;
@@ -87,7 +92,7 @@ namespace EffectAcceptance
 
         private static readonly HashSet<string> Scenarios = new HashSet<string>(StringComparer.Ordinal)
         {
-            Scenario,"interval","shield","healing","ammo","market","foundations","values","editor","absent","return","area","blaze","flight","endurance","control","atomic","camp-only","providers","gate","tower","extreme","trap","cara","baseline","perf"
+            Scenario,"cycle","interval","shield","healing","ammo","market","foundations","values","editor","absent","return","area","blaze","flight","endurance","control","atomic","camp-only","providers","gate","tower","extreme","trap","cara","baseline","perf"
         };
 
         private static bool TryReadRequest(string request, out System.Guid runId, out string scenario)
@@ -168,6 +173,11 @@ namespace EffectAcceptance
                     steps.Add(new AutomationStep("reject-oversize", timeout, run => Overflow(run, log), true));
                     steps.Add(new AutomationStep("reload-atomic", TimeSpan.FromSeconds(100), Reload));
                     steps.Add(new AutomationStep("reload-older-state", TimeSpan.FromSeconds(100), Reload));
+                    break;
+                case "cycle":
+                    steps.Add(new AutomationStep("save-cycle", timeout, run => Save(run, runId, cycle: true), true));
+                    steps.Add(new AutomationStep("load-cycle", TimeSpan.FromSeconds(110), Reload));
+                    steps.Add(new AutomationStep("cycle", TimeSpan.FromSeconds(150), run => Cycle(run, log), true));
                     break;
                 case "interval":
                     steps.Add(new AutomationStep("save-interval", timeout, run => Save(run, runId, interval: true), true));

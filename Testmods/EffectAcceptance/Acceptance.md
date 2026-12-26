@@ -145,6 +145,13 @@ effects and check the same projectile's serial, initial speed and angle.
 Require real launch events on both archers and normal steps after removal.
 Other firing carriers have static dispatch coverage in HealthNativeTests.
 
-MP-effects-host seeds two different intervals on the real archer before
-the repair. Both sides must report EFFECT_INTERVAL restored=6, remove the
-rule and complete the existing hit, fractional HP and shield checks.
+EffectAcceptance.cycle saves a cycle rule for a crossbow variant, reloads
+and compares it with a normal crossbowman. A separate aim factor cancels
+the slowdown only during aim. ATTACK_CYCLE records steps in preparation,
+aim and firing, and real projectile launch ticks. The slowed shot interval
+must exceed both the control and the interval after removing both rules.
+
+MP-effects-host seeds different cycle, reload and firing factors on the
+real archer before repair. Both sides must report EFFECT_INTERVAL
+restored=12 reload=3 remaining=2 after removing the cycle first, remove
+the other factors and complete the existing hit, HP and shield checks.

@@ -25,6 +25,127 @@ namespace EffectAcceptance
             return true;
         }
 
+        private sealed class CycleSample
+        {
+            internal int Slot, Phase, Frame, At;
+            private bool observedBoundary;
+            internal readonly int[] Steps = new int[3];
+            internal readonly List<int> Shots = new List<int>();
+
+            internal unsafe void Observe(int tick, bool slow)
+            {
+                Require(GameUnitManagerAPI.Instance.TryGetUnitById(Slot, out var u) && u != null, "Lost crossbowman.");
+                int phase = u->r_AIState, frame = (int)u->r_AnimationTimer;
+                if (Phase == phase && Frame == frame) return;
+                // Sampling can start mid-frame. Time only consecutive observed
+                // advances in one phase, after the preceding action's delay.
+                bool advanced = phase == Phase && frame == Frame + 1;
+                if (observedBoundary && advanced && phase >= 4 && phase <= 6 && Frame >= 2)
+                {
+                    int expected = slow && phase != 5 ? 6 : 3;
+                    Require(tick - At == expected, $"slot={Slot} phase={phase} frame={frame} delta={tick - At} expected={expected}");
+                    Steps[phase - 4]++;
+                }
+                observedBoundary = advanced;
+                Phase = phase;
+                Frame = frame;
+                At = tick;
+            }
+
+            internal bool Covered => Steps[0] >= 10 && Steps[1] >= 2 && Steps[2] >= 5;
+            public override string ToString() => $"steps={string.Join("/", Steps)} shots={string.Join("/", Shots)}";
+        }
+
+        private static IEnumerable<AutomationWait> Cycle(AutomationRun run, ManualLogSource log)
+        {
+            Require(string.IsNullOrEmpty(failure), failure);
+            var mission = run.CurrentMission;
+            var normal = new CycleSample();
+            var timed = new CycleSample();
+            var resumed = new CycleSample();
+            run.InSimulation(mission, () =>
+            {
+                Require(GameEffects.Current.For(A).TryApply("protect", EffectCatalog.Incoming,
+                    new EffectTarget(domain: EffectDomain.Unit), 0m), "Cannot protect targets.");
+                normal.Slot = Spawn(saved.Owner, -2, eChimps.CHIMP_TYPE_XBOWMAN);
+                resumed.Slot = timed.Slot = Spawn(saved.Owner, 0, eChimps.CHIMP_TYPE_XBOWMAN);
+                return true;
+            });
+            yield return run.WaitForTicks(mission, 4);
+            run.InSimulation(mission, () => MarkTimed(timed.Slot));
+            yield return run.WaitForTicks(mission, 3);
+            int now = 0, opponent = 0;
+            string error = null;
+            var active = timed;
+            using (ProjectileR3EventHooks.OnProjectileSpawn.Observable.Subscribe(e =>
+            {
+                if (e.Phase != EventHookPhase.Post || e.ReturnValue <= 0) return;
+                if (e.SourceUnitId == normal.Slot) normal.Shots.Add(now);
+                if (e.SourceUnitId == timed.Slot) active.Shots.Add(now);
+            }))
+            {
+                try
+                {
+                    run.InSimulation(mission, () =>
+                    {
+                        var session = GameEffects.Current;
+                        Require(GameEffects.TryGet(EffectDomain.Unit, timed.Slot, out var variant) &&
+                            session.TryInspect(variant, EffectCatalog.RangedReloadFrameInterval, out var reload) &&
+                            reload.Calculated == 6, "Lost cycle after load.");
+                        Require(session.For(B).TryApply("aim", EffectCatalog.RangedAimFrameInterval,
+                            new EffectTarget(variant), .5m), "Cannot combine aim and cycle.");
+                        Require(GameEffects.TryGet(EffectDomain.Unit, archer, out var enemy) &&
+                            enemy.Owner != saved.Owner && enemy.Owner > 0, "No opponent.");
+                        opponent = enemy.Owner;
+                        Spawn(opponent, 10, eChimps.CHIMP_TYPE_ARCHER);
+                        intervalTick = tick =>
+                        {
+                            if (error != null) return;
+                            try
+                            {
+                                now = tick;
+                                normal.Observe(tick, false);
+                                if (active == timed && timed.Shots.Count >= 2)
+                                {
+                                    Require(session.For(A).TryRemove("cycle") && session.For(B).TryRemove("aim"),
+                                        "Cannot remove cycle and aim.");
+                                    active = resumed;
+                                }
+                                active.Observe(tick, active == timed);
+                            }
+                            catch (Exception ex) { error = ex.ToString(); }
+                        };
+                        return true;
+                    });
+                    for (int i = 0; i < 32; ++i)
+                    {
+                        yield return run.WaitForTicks(mission, 50);
+                        if (run.InSimulation(mission, () =>
+                        {
+                            if (error != null || resumed.Shots.Count >= 2) return true;
+                            // The AI can recall its archers. Keep a fresh target near
+                            // the pair for the entire four-shot observation window.
+                            if ((i + 1) % 4 == 0) Spawn(opponent, 8, eChimps.CHIMP_TYPE_ARCHER);
+                            return false;
+                        })) break;
+                    }
+                    run.InSimulation(mission, () =>
+                    {
+                        log.LogInfo($"ATTACK_CYCLE normal={normal} timed={timed} resumed={resumed}");
+                        Require(error == null, error);
+                        Require(normal.Covered && timed.Covered && resumed.Covered &&
+                            normal.Shots.Count >= 2 && timed.Shots.Count == 2 && resumed.Shots.Count >= 2,
+                            "Incomplete crossbow cycles.");
+                        int slow = timed.Shots[1] - timed.Shots[0];
+                        Require(slow > normal.Shots[1] - normal.Shots[0] &&
+                            slow > resumed.Shots[1] - resumed.Shots[0], "No change in shot spacing.");
+                        return true;
+                    });
+                }
+                finally { run.InSimulation(mission, () => { intervalTick = null; return true; }); }
+            }
+        }
+
         private sealed class FrameSample
         {
             internal int Slot, Frame, At, Steps, Shots, Launch;
