@@ -83,7 +83,7 @@ rollback and protection/cache-cleanup failures with a fake native-memory adapter
 | APIShared `AivBuildStep` target | `0x51790` | audited-hash-only shared detour; ExtraFeatures registers an immutable observer |
 | `PlacementPattern` | `0x5CD90` | audited-hash-only paired AIV placement detour |
 | `AiFlagRoutinePattern` | `0x504F0` | audited-hash-only detour captures exact AI flag projectile provenance |
-| `LifetimePattern` | `0x9A164` | scan; lifetime immediate at `+9`, conditional comparison hook at `+18` (`0x9A176`) |
+| APIShared DiseaseDuration | `0x9A16C` | Shared threshold and signed comparison. Check permanent rule and global-ID exemptions. |
 | `HookPattern` (apothecary range) | `0x9F85F` | audited-hash-only; 14-byte native inline hook at `0x9F866` |
 | `MovementDecisionPattern` (Monk handler) | `0x151436` | audited-hash-only; 20-byte inline decision hook |
 | worker-table byte pattern | `0x2E5E58` | full-image data scan; table begins `0x2E5DE0` |
@@ -119,7 +119,7 @@ unchanged.
    delegates, register/stack assumptions and RIP-relative target bounds.
 2. Verify the complete Vanilla worker table and its table-start calculation.
 3. Revalidate plague lifetime value `800`, the 16-bit age limit behind
-   `MaximumLifetime` (see below), the comparison hook's `R8+RBX`
+   the shared APIShared duration limit (see below), the comparison hook's `R8+RBX`
    projectile pointer, and Vanilla distance comparison `30`. Confirm that the
    AI flag routine still calls the generic projectile spawn synchronously and
    does not call `c_game_disease_create_one_herd`.
@@ -168,9 +168,8 @@ The AI flag routine at RVA `0x504F0` reads the selected lord's `flag_type` and
 calls the generic projectile spawn at RVA `0x9B2B0` directly. The separate
 plague-herd routine at RVA `0xD17D0` calls the same generic spawn but is not in
 the flag path. At the Disease lifetime comparison at RVA `0x9A176`, `R8+RBX`
-is the current `GameProjectile`; the conditional hook therefore substitutes
-Vanilla lifetime `800` only for an identity captured during the synchronous AI
-flag call.
+is the current `GameProjectile`; APIShared therefore substitutes
+Vanilla lifetime `800` for registered AI flag and cesspit exceptions.
 
 Plague lifetime limit (audit 2026-11-02, same hash): `0x9A080` increments the
 cloud age at `+0xD0` as a signed 16-bit value (`inc word`, once per call from
@@ -182,13 +181,12 @@ resets it to `8` and sets `1016` again while age >= lifetime, until the
 Disease phase step (period `4` from table `0x2DAF70` entry 22, applied in
 `0x9F960` before the handler) moves it to `1017`. The fade branch no longer
 reads the age. The age therefore reaches lifetime + 3 while still compared, and
-must not wrap past `32767`: `PlagueDurationPatch.MaximumLifetime` is `32764`
+must not wrap past `32767`: `APIShared DiseaseDuration maximum` is `32764`
 and `MaximumMultiplier` is `40` (lifetime `32000`). Larger values would fade
 clouds at once (`AX` negative) or truncate the lifetime modulo `65536`. On an
 update, revalidate the 16-bit age increment and compare, the phase reset of
 `1016`, and the type-22 phase period; `ExtraFeaturesNativeTests` checks the
-period on the reference hash. The unknown-hash scan validates the compare but
-not the period.
+period on the reference hash. APIShared requires the audited hash for this service.
 
 The Monk update handler starts at RVA `0x151040`; unit-dispatch entry 37 points
 to it. Its audited movement block chooses walking at RVA `0x151413`

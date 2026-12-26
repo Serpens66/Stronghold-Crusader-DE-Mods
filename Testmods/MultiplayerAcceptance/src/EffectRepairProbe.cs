@@ -37,6 +37,7 @@ namespace InGameTestFramework
                     if (!GameplayEffects.TryEnable(EffectCatalog.HealingGiven, out error) ||
                         !GameplayEffects.TryEnable(EffectCatalog.HealingReceived, out error) ||
                         !GameplayEffects.TryEnable(EffectCatalog.DamageFor(HitKind.Trap, true), out error) ||
+                        !GameplayEffects.TryEnable(EffectCatalog.DiseaseDuration, out error) ||
                         !GameplayEffects.TryEnable(EffectCatalog.FireProtection, out error) ||
                         !GameplayEffects.TryEnable(EffectCatalog.FireSpread, out error) ||
                         !GameplayEffects.TryEnable(EffectCatalog.RunSpeedBonus, out error) ||
@@ -150,6 +151,9 @@ namespace InGameTestFramework
                                 type: GameEffects.Building(eStructs.STRUCT_KILLING_PIT))
                                 .WithContext(new EffectContext(EffectAxis.Opponent, EffectCategories.Infantry, true)),
                             client ? 2m : .5m)) throw new InvalidOperationException("Cannot seed pit.");
+                        if (!handle.TryApply("disease", EffectCatalog.DiseaseDuration,
+                            new EffectTarget(EffectSubject.Player(subject.Owner)),
+                            client ? 2m : .25m)) throw new InvalidOperationException("Cannot seed disease duration.");
                         if (!handle.TryApply("water", EffectCatalog.FireProtection,
                             new EffectTarget(domain: EffectDomain.Building, owner: subject.Owner),
                             client ? 0m : 2m)) throw new InvalidOperationException("Cannot seed fire protection.");
@@ -200,6 +204,11 @@ namespace InGameTestFramework
                         throw new InvalidOperationException("Fire protection not repaired.");
                     AcceptLog.Info("EFFECT_WATER restored=4000 removed=2000");
                     var fireSource = EffectSubject.Player(subject.Owner);
+                    if (!current.TryInspect(fireSource, EffectCatalog.DiseaseDuration, out var disease) ||
+                        disease.Calculated != 200 || !handle.TryRemove("disease") ||
+                        !current.TryInspect(fireSource, EffectCatalog.DiseaseDuration, out var normalDisease) ||
+                        normalDisease.Calculated != 800) throw new InvalidOperationException("Disease duration not repaired.");
+                    AcceptLog.Info("EFFECT_DISEASE restored=" + disease.Calculated + " removed=" + normalDisease.Calculated);
                     if (!current.TryInspect(fireSource, EffectCatalog.FireSpread, out var spreadRate) ||
                         spreadRate.Calculated != 250 || !handle.TryRemove("rain") ||
                         !current.TryInspect(fireSource, EffectCatalog.FireSpread, out var normalFire) ||

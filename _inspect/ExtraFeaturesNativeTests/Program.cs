@@ -90,11 +90,11 @@ namespace ExtraFeatures
                   runtime.Contains("context.Region") && !production.Contains("nativeRegion.Dispose()") &&
                   !production.Contains("context.Region.Dispose()"),
                 "native load-context values are borrowed without disposing the ScanRegion");
-            Check(plague.Contains("LifetimeComparisonDisplacedBytes = 17") &&
+            Check(plague.Contains("GameplayEffects.TryRegisterDiseaseDuration") &&
                   plague.Contains("Volatile.Write(ref expectedLifetime") &&
-                  plague.Contains("lifetimeComparisonHook.Hook.DisplacedByteCount") &&
-                  plague.Contains("RollbackUnpublishedLifetimeComparisonHook"),
-                "plague lifetime uses one permanent comparison hook and an atomic logical value");
+                  plague.Contains("aiFlagDiseaseTracker.IsTracked") &&
+                  !plague.Contains("HookTransaction"),
+                "plague duration delegates the native comparison and preserves the permanent rule and exemptions");
             Check(monk.Contains("using RedBird.X64.Extensions;") &&
                   monk.Contains("assembler.AddUnrestrictedJmp(") &&
                   monk.Contains("hookSize: HookSize"),
@@ -159,7 +159,7 @@ namespace ExtraFeatures
             CheckPattern(image, 0x9F866, "E8 ?? ?? ?? ?? 83 3D ?? ?? ?? ?? 1E 7F ?? 0F BF 4B 1C 48 8D 15 ?? ?? ?? ??", "apothecary distance hook span and return boundary");
             CheckPattern(image, 0x151436, "66 46 39 B4 2B 14 09 00 00 75 22 66 46 39 B4 2B 9E 09 00 00 74 17", "Monk movement hook and following branch");
             Check(ReadInt32(image, 0x9A16D) == 800, "plague lifetime immediate");
-            // PlagueDurationPatch.MaximumLifetime (32767 - 3) assumes a Disease (type 22) phase step every 4 calls.
+            // APIShared disease lifetime limit (32767 - 3) assumes a Disease (type 22) phase step every 4 calls.
             Check(ReadUInt16(image, 0x2DAF70 + 22 * 4) == 4, "Disease phase period behind the plague lifetime limit");
             Check(image[0x9F871] == 30, "apothecary Vanilla distance immediate");
         }

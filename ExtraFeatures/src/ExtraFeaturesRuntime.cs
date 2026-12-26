@@ -772,13 +772,6 @@ namespace ExtraFeatures
                 plagueDurationPatch = new PlagueDurationPatch(
                     log, nativeLibraryHandle, region, memory, fixedLayoutHashValidated);
                 ApplyPlagueDurationSetting();
-                if (plagueDurationPatchUnavailable)
-                    return;
-
-                if (!fixedLayoutHashValidated)
-                {
-                    Shared.DebugLogHelper.LogWarningLimited(log, "ExtraFeatures/ExtraFeaturesRuntime/InitializePlagueDurationPatch", "Extra Features plague duration is running on an unknown CrusaderDE.dll because its native instruction signature and Vanilla lifetime were validated.");
-                }
             }
             catch (Exception ex)
             {

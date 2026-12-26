@@ -44,11 +44,12 @@ namespace EffectAcceptance
                         EffectCatalog.RangedReloadFrameInterval, EffectCatalog.RangedAimFrameInterval,
                         EffectCatalog.RangedAttackFrameInterval, EffectCatalog.MeleeAttackRate, EffectCatalog.DetectionRange,
                         EffectCatalog.RangedAccuracy, EffectCatalog.GroundAimScatter, EffectCatalog.RunSpeedBonus,
-                        EffectCatalog.FireSpread, EffectCatalog.FireProtection })
+                        EffectCatalog.FireSpread, EffectCatalog.FireProtection, EffectCatalog.DiseaseDuration })
                         if (!GameplayEffects.TryEnable(value, out failure))
                         { failure = value + " unavailable: " + failure; return; }
                     log.LogInfo("Gate compatibility adapters enabled.");
                 }
+                if (scenario == "disease" && !GameplayEffects.TryEnable(EffectCatalog.DiseaseDuration, out failure)) return;
                 if (scenario == "water" && !GameplayEffects.TryEnable(EffectCatalog.FireProtection, out failure)) return;
                 if (scenario == "spread" && !GameplayEffects.TryEnable(EffectCatalog.FireSpread, out failure)) return;
                 if (scenario == "run" &&
@@ -148,7 +149,7 @@ namespace EffectAcceptance
 
         private static readonly HashSet<string> Scenarios = new HashSet<string>(StringComparer.Ordinal)
         {
-            Scenario,"water","spread","run","aim","detection","melee","cycle","interval","shield","healing","ammo","market","foundations","prices","values","editor","absent","return","area","blaze","flight","endurance","control","atomic","camp-only","providers","gate","gate-bridge","tower","extreme","trap","cara","baseline","perf"
+            Scenario,"disease","water","spread","run","aim","detection","melee","cycle","interval","shield","healing","ammo","market","foundations","prices","values","editor","absent","return","area","blaze","flight","endurance","control","atomic","camp-only","providers","gate","gate-bridge","tower","extreme","trap","cara","baseline","perf"
         };
 
         private static bool TryReadRequest(string request, out System.Guid runId, out string scenario)
@@ -169,7 +170,7 @@ namespace EffectAcceptance
             {
                 bool tower = scenario == "tower";
                 steps.Add(new AutomationStep("start-" + scenario, TimeSpan.FromSeconds(150),
-                    run => Start(run, tower ? "test_pathfinding.map" : map, tower)));
+                    run => Start(run, tower ? "test_pathfinding.map" : map, tower, scenario == "disease")));
             }
             var timeout = TimeSpan.FromSeconds(55);
             switch (scenario)
@@ -237,6 +238,11 @@ namespace EffectAcceptance
                     steps.Add(new AutomationStep("save-prices", timeout, run => Save(run, runId, values: true), true));
                     steps.Add(new AutomationStep("load-prices", TimeSpan.FromSeconds(110), Reload));
                     steps.Add(new AutomationStep("prices", TimeSpan.FromSeconds(150), run => Prices(run, log), true));
+                    break;
+                case "disease":
+                    steps.Add(new AutomationStep("save-disease", timeout, run => Save(run, runId, disease: true), true));
+                    steps.Add(new AutomationStep("load-disease", TimeSpan.FromSeconds(110), Reload));
+                    steps.Add(new AutomationStep("disease", timeout, run => CheckDisease(run, log), true));
                     break;
                 case "water":
                     steps.Add(new AutomationStep("save-water", timeout, run => Save(run, runId, water: true), true));
@@ -366,7 +372,7 @@ namespace EffectAcceptance
             yield return AutomationWait.Until("left editor", () => run.CurrentMission == null && GameEffects.Current == null);
         }
 
-        private static IEnumerable<AutomationWait> Start(AutomationRun run, string map, bool tower = false)
+        private static IEnumerable<AutomationWait> Start(AutomationRun run, string map, bool tower = false, bool disease = false)
         {
             PrepareFire();
             var rat = new SkirmishAiSlot(AILords.SK_RAT) { Placement = new SkirmishSlotPlacement(tower ? 0 : 1) };
@@ -374,7 +380,7 @@ namespace EffectAcceptance
             {
                 Human = new SkirmishSlotPlacement(tower ? 2 : 0),
                 GameSpeed = 50,
-                BeforeLaunch = priceVariant == null ? null : (Action)ConfigurePrices,
+                BeforeLaunch = disease ? (Action)ConfigureDisease : priceVariant == null ? null : (Action)ConfigurePrices,
                 AutosaveMinutes = 0
             };
             foreach (var wait in run.StartSkirmish(options))

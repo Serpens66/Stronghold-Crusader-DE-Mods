@@ -26,7 +26,7 @@ Register: [ExtraFeatures/UpdateToNewDLL.md](../../../../../../ExtraFeatures/Upda
 
 | Feature | Vanilla touch point | Hook / contract | Status |
 |---|---|---|---|
-| Plague lifetime (`src/PlagueDurationPatch.cs`) | Lifetime compare 800 at `0x9A16C` (block `0x9A164`) | Substituted lifetime clamped to 32764 ticks (multiplier at most 40x) because the age compare is signed 16-bit | Static ([PLAGUE_HEIGHT.md](../PLAGUE_HEIGHT.md)) |
+| Plague lifetime (`src/PlagueDurationPatch.cs`) | APIShared 0.124 owns the threshold at `0x9A16C` and comparison at `0x9A176` | ExtraFeatures 1.0.148 provides the permanent multiplier up to 40x and exemptions. Shared limit 32764 ticks | Static ([PLAGUE_HEIGHT.md](../PLAGUE_HEIGHT.md)) |
 | Apothecary search range (`src/PlagueApothecarySearchRangePatch.cs`) | Distance compare 30 at `0x9F86B` in `0x9F700` | Pattern-validated | Static ([function-claims.jsonl](../function-claims.jsonl)) |
 | AI flag disease tracking (`src/AiFlagDiseaseTracker.cs`) | `0x504F0` | Tracks flag-created disease projectiles (captured identity matches `0x9A080` context) | Static |
 | Monk always run (`src/MonkAlwaysRunPatch.cs`) | Walk/run branch at `0x151436` in `0x151090` | 20-byte hookspan | Static |
