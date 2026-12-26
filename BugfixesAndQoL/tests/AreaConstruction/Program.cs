@@ -41,6 +41,21 @@ if (CrewPlacement.Required(eMappers.MAPPER_TUNNEL) != 0 ||
     throw new InvalidOperationException("Ordinary placements must retain the existing budget rules.");
 Console.WriteLine("PASS: all seven crew mappers, live selection limits, and pending crew reservations.");
 
+const int silentPitch = (int)eMappers.MAPPER_PITCH_DITCH;
+foreach (int mapper in Enum.GetValues<eMappers>().Select(value => (int)value))
+{
+    if (PlacementFeedback.SelectSound(mapper) != mapper)
+        throw new InvalidOperationException("A normal click changed its sound.");
+    using (PlacementFeedback.Enter(new PlacementFeedback()))
+    {
+        if (PlacementFeedback.SelectSound(silentPitch) != silentPitch ||
+            PlacementFeedback.SelectSound(mapper) != mapper ||
+            PlacementFeedback.SelectSound(mapper) != silentPitch ||
+            !PlacementFeedback.AllowVoice())
+            throw new InvalidOperationException($"Unexpected placement sound selector for {mapper}.");
+    }
+}
+Console.WriteLine("PASS: pitch stays silent without spending the gesture quota, all first sounds preserved.");
 var firstGesture = new PlacementFeedback();
 using (PlacementFeedback.Enter(firstGesture)) { } // Vanilla rejects the first click before emitting a cue.
 using (PlacementFeedback.Enter(firstGesture))

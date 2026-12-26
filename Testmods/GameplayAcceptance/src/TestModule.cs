@@ -21,6 +21,7 @@ namespace InGameTestFramework
             MarketSelectionSteps.Register();
             TowerWeaponSteps.Register();
             AreaQuarrySteps.Register();
+            PitchDitchSteps.Register();
         }
     }
 }

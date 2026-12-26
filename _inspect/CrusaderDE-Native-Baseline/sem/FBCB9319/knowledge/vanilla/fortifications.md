@@ -23,6 +23,7 @@ Buildings live in the building manager (RVA `0x64CCBB0`, one-based sentinel-rela
 |---|---|---|---|---|
 | 0x85BD0 | `DLL_MapAction` export | Sets/restores temporary native view/player, enters `0x8AAF0`; delete mapper 39 | confirmed | [AREA_DEMOLITION.md](../AREA_DEMOLITION.md), [CRENELATED_WALLS.md](../CRENELATED_WALLS.md) |
 | 0x8AAF0 | Map-action dispatch | → `0x90830` (bulldoze), `0x90CD0` (building), `0x94120` (wall line) | confirmed | [AREA_DEMOLITION.md](../AREA_DEMOLITION.md), [FARM_BUILD_PREVIEW.md](../FARM_BUILD_PREVIEW.md) |
+| 0x92163 | Placement audio after Chore 28 | Mapper 99 alone jumps from `0x9218C` to the mapper reload at `0x921AD`, skipping the general sound at `0x921A8`. | confirmed | [PLACEMENT_AUDIO.md](../PLACEMENT_AUDIO.md) |
 | 0x90CD0 | Building input continuation | Hover state 0: centers XY by scale/2, `0x77E60` with preview byte 1, result at `0x60AD4B0`; click: `0xCC420`, Chore 28 via `0x23990`; siege/tunnel selected-unit subtraction | confirmed | [FARM_BUILD_PREVIEW.md](../FARM_BUILD_PREVIEW.md), [CONSTRUCTION_COST_TABLES.md](../CONSTRUCTION_COST_TABLES.md) |
 | 0x90830 | Bulldozer click dispatcher | Returns before query when pause DWORD `0x366A0F8` ≠ 0; mouse state 0 queues nothing | confirmed | [AREA_DEMOLITION.md](../AREA_DEMOLITION.md) |
 | 0x94120 | Wall-line UI | `0x7A3B0` then preview `0x61210`; on release enqueues Chore 25 via `0x23990` only if invalid int is 0, with current `0xCF640` quota as maximum | confirmed | [WALL_COSTS_REFUNDS.md](../WALL_COSTS_REFUNDS.md) |

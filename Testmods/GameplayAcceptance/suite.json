@@ -9,6 +9,9 @@
     "ArcherStart.RabbitAttack",
     "ArcherStart.RabbitCheck",
     "ArcherStart.RabbitFixture",
+    "PitchDitch.Arm",
+    "PitchDitch.Paired",
+    "PitchDitch.Click",
     "AreaQuarry.Pictures",
     "AreaQuarry.Signpost",
     "AssassinClimb.Arm",
@@ -153,6 +156,18 @@
       "role": "sp"
     },
     {
+      "id": "MP-pitch-ditch-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-pitch-ditch-host",
+      "role": "host",
+      "client": "MP-pitch-ditch-client.json",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
       "id": "MP-tower-weapons-client",
       "role": "client"
     },
@@ -177,6 +192,11 @@
       "mods": [
         "BugfixesAndQoL"
       ]
+    },
+    {
+      "id": "SP-pitch-ditch",
+      "role": "sp",
+      "mods": ["BugfixesAndQoL"]
     },
     {
       "id": "SP-area-quarry",

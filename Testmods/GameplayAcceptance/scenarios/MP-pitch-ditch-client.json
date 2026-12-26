@@ -1,0 +1,130 @@
+{
+  "enabled": true,
+  "quitWhenDone": true,
+  "series": "MP-pitch-ditch",
+  "role": "client",
+  "relay": [
+    {
+      "from": "host",
+      "step": "leave",
+      "checkpoint": "host-leave"
+    }
+  ],
+  "steps": [
+    {
+      "id": "menu",
+      "do": "WaitMainMenu",
+      "args": [],
+      "timeoutMs": 180000,
+      "stopOnFail": true,
+      "allowErrors": true
+    },
+    {
+      "id": "bugfixes",
+      "do": "ExpectPlugin",
+      "args": [
+        "BugfixesAndQoL_Serp",
+        "1.0.281"
+      ],
+      "timeoutMs": 60000,
+      "stopOnFail": true
+    },
+    {
+      "id": "defaults",
+      "do": "ModSettingsDefaults",
+      "args": [
+        "000shcdese",
+        "APIShared_Serp",
+        "InGameTestFramework_Serp",
+        "fixes"
+      ],
+      "timeoutMs": 90000,
+      "stopOnFail": true
+    },
+    {
+      "id": "EnableClientFeatures",
+      "do": "SetModSetting",
+      "args": [
+        "BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings",
+        "EnableClientFeatures",
+        "true"
+      ],
+      "timeoutMs": 30000,
+      "stopOnFail": true
+    },
+    {
+      "id": "EnableAreaConstruction",
+      "do": "SetModSetting",
+      "args": [
+        "BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings",
+        "EnableAreaConstruction",
+        "true"
+      ],
+      "timeoutMs": 30000,
+      "stopOnFail": true
+    },
+    {
+      "id": "join",
+      "do": "Mp.Follow",
+      "args": [
+        "lobby"
+      ],
+      "timeoutMs": 300000,
+      "stopOnFail": true
+    },
+    {
+      "id": "arm",
+      "do": "PitchDitch.Arm",
+      "args": [],
+      "timeoutMs": 60000,
+      "stopOnFail": true
+    },
+    {
+      "id": "ready",
+      "do": "Mp.Ready",
+      "args": [],
+      "timeoutMs": 180000,
+      "stopOnFail": true,
+      "allowErrors": true
+    },
+    {
+      "id": "play",
+      "do": "Mp.Follow",
+      "args": [
+        "mission"
+      ],
+      "timeoutMs": 240000,
+      "stopOnFail": true
+    },
+    {
+      "id": "real-mp",
+      "do": "Mp.ExpectRealMultiplayer",
+      "args": [],
+      "timeoutMs": 60000,
+      "stopOnFail": true
+    },
+    {
+      "id": "place",
+      "do": "PitchDitch.Paired",
+      "args": [],
+      "timeoutMs": 240000,
+      "stopOnFail": true
+    },
+    {
+      "id": "host-leave",
+      "do": "Paired.WaitCheckpoint",
+      "args": [
+        "host-leave"
+      ],
+      "timeoutMs": 300000,
+      "stopOnFail": true
+    },
+    {
+      "id": "leave",
+      "do": "QuitToMenu",
+      "args": [],
+      "timeoutMs": 90000,
+      "stopOnFail": true
+    }
+  ]
+}
