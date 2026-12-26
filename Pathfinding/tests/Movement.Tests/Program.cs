@@ -365,11 +365,15 @@ namespace Pathfinding.Movement.Tests
                     cadencePatch.Contains("UnitCurrentSpeedManagerOffset = 0x9A4") &&
                     cadencePatch.Contains("assembler.Label(ref trySynchronization);") &&
                     cadencePatch.Contains("__word_ptr[r8 + UnitAliveStateManagerOffset]") &&
-                    cadencePatch.Contains("ValidateMovementCadenceHook") &&
+                    troopMovement.IndexOf("EnableCadencePatch();", StringComparison.Ordinal) >= 0 &&
+                    troopMovement.LastIndexOf("EnableCadencePatch();", StringComparison.Ordinal) <
+                        troopMovement.IndexOf("public void ApplySetting()", StringComparison.Ordinal) &&
+                    cadencePatch.Contains("MovementCadence.TryRegisterPreparation") &&
+                    !cadencePatch.Contains("movementCadenceHook") &&
                     cadencePatch.Contains("assembler.pushfq()") &&
                     cadencePatch.Contains("assembler.popfq()") &&
                     cadencePatch.Contains("foreach (Instruction instruction in overwrittenInstructions)"),
-                "native movement hooks validate exact fields and replay Vanilla with preserved flags");
+                "movement preparation registers through APIShared at startup and settings only toggle demand");
             int cadenceEmitterStart = cadencePatch.IndexOf(
                 "private void GenerateCadenceFastPath(",
                 StringComparison.Ordinal);

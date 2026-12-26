@@ -61,7 +61,8 @@ internal static unsafe class RallyTerrainGeneratorTests
                     var load = original[1]; load.MemoryDisplacement64 = flags + 4;
                     f.GenerateTerrainCaptureFastPath(a, new[] { original[0], load }, original[0].IP + 14);
                     a.mov(r8, rbx);
-                    f.GenerateCadenceFastPath(a, original.AsSpan(2, 3), 1);
+                    f.GenerateCadenceFastPath(a);
+                    foreach (var instruction in original.AsSpan(2, 3)) a.AddInstruction(instruction);
                 } else if (mode == 1) {
                     a.mov(r8, rbx); f.EmitTerrainRestore(a);
                 } else if (mode == 3) {

@@ -24,12 +24,12 @@ internal static class MovementLifeGeneratorTests
         string source = "using System; using Iced.Intel; using SHCDESE.Interop; using SHCDESE.Interop.Enums; " +
             "using static Iced.Intel.AssemblerRegisters; public unsafe class ActualMovementGenerator {" +
             string.Join("\n", members.Select(m => m.ToFullString())) + @"
-            public static byte[][] Emit(Instruction[] speed, Instruction[] cadence, ulong address) {
+            public static byte[][] Emit(Instruction[] speed, ulong address) {
                 var fixture = new ActualMovementGenerator();
                 var a = new Assembler(64);
                 fixture.GeneratePreTerrainSpeedFastPath(a, speed, speed[3].NextIP);
                 var b = new Assembler(64);
-                fixture.GenerateCadenceFastPath(b, cadence, cadence[2].NextIP);
+                fixture.GenerateCadenceFastPath(b);
                 var aw = new Writer(); a.Assemble(aw, address);
                 var bw = new Writer(); b.Assemble(bw, address);
                 return new[] { aw.ToArray(), bw.ToArray() };
@@ -53,16 +53,14 @@ internal static class MovementLifeGeneratorTests
         using var pe = new PEReader(stream);
         ulong imageBase = pe.PEHeaders.PEHeader!.ImageBase;
         var speed = Original(0x19B506, 4);
-        // The production pattern resolver establishes this common dispatcher site.
-        int cadenceRva = (int)type.Members.OfType<FieldDeclarationSyntax>().SelectMany(f => f.Declaration.Variables)
-            .Where(v => v.Identifier.Text == "MovementCadenceRva")
-            .Select(v => Convert.ToInt32(v.Initializer!.Value.ToString(), 16)).Single();
-        var cadence = Original(cadenceRva, 3);
         ulong address = imageBase + 0x4000000;
         var fixture = Assembly.Load(output.ToArray()).GetType("ActualMovementGenerator")!;
         byte[][] stubs;
-        try { stubs = (byte[][])fixture.GetMethod("Emit")!.Invoke(null, new object[] { speed, cadence, address })!; }
+        try { stubs = (byte[][])fixture.GetMethod("Emit")!.Invoke(null, new object[] { speed, address })!; }
         catch (TargetInvocationException e) { throw e.InnerException ?? e; }
+        // The APIShared preparation is a fall-through leaf. Validate the actual generated code,
+        // including helpers, against the register contract even on rarely taken branches.
+        var info = new InstructionInfoFactory();
         foreach (byte[] bytes in stubs)
         {
             var decoder = Decoder.Create(64, new ByteArrayCodeReader(bytes)); decoder.IP = address;
@@ -71,10 +69,29 @@ internal static class MovementLifeGeneratorTests
             {
                 decoder.Decode(out var instruction);
                 if (instruction.IsInvalid) throw new Exception("Invalid instruction in actual movement generator.");
+                if (ReferenceEquals(bytes, stubs[1]))
+                {
+                    if (instruction.FlowControl is FlowControl.ConditionalBranch or FlowControl.UnconditionalBranch)
+                    {
+                        if (instruction.NearBranchTarget < address || instruction.NearBranchTarget >= address + (uint)bytes.Length)
+                            throw new Exception("Movement preparation branches outside its leaf: " + instruction);
+                    }
+                    else if (instruction.FlowControl != FlowControl.Next)
+                        throw new Exception("Unexpected movement preparation control flow: " + instruction);
+                    foreach (var use in info.GetInfo(instruction).GetUsedRegisters())
+                    {
+                        if (use.Access is OpAccess.Read or OpAccess.CondRead) continue;
+                        if (use.Register.GetFullRegister() is not (Register.RAX or Register.RCX or Register.R10))
+                            throw new Exception("Movement preparation writes a live register: " + instruction);
+                    }
+                }
                 if (instruction.Mnemonic == Mnemonic.Cmp && instruction.MemoryDisplacement64 == 0x8F8)
                 {
                     if (instruction.MemorySize != MemorySize.UInt16) throw new Exception("Death marker must be WORD, not DWORD.");
+                    ulong afterCompare = decoder.IP;
                     decoder.Decode(out var branch);
+                    if (ReferenceEquals(bytes, stubs[1]) && (branch.NearBranchTarget < afterCompare || branch.NearBranchTarget >= address + (uint)bytes.Length))
+                        throw new Exception("Invalid preparation death guard target.");
                     if (branch.Mnemonic != Mnemonic.Jne) throw new Exception("Missing Vanilla replay branch after death marker.");
                     marker = true;
                 }

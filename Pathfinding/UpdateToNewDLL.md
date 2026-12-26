@@ -393,7 +393,7 @@ testing. Multiplayer/gameplay acceptance still requires an actual game session.
 
 The independent default-enabled `EnableRallyTerrainSlowdownFix` captures
 effective movement delay before the type handler and restores it at the
-common cadence hook. Full audit and hook contracts:
+shared APIShared.Units.MovementCadence preparation stage. APIShared owns the entry and replays all three loads. Register once at LibraryLoaded even when initially disabled. The UnitCommands check uses only the original load snapshot. Full audit and hook contracts:
 `../_inspect/CrusaderDE-Native-Baseline/sem/FBCB9319/knowledge/RALLY_TERRAIN_SLOWDOWN.md`.
 
 APIShared owns the seven rally placement patch spans. Pathfinding registers a
@@ -1307,7 +1307,7 @@ Names follow the source constants; they are not an independent proof of native p
 | DirectFillApproachRegionPairCallRva | `0xE81EB` | src/UnitCommands/Runtime/UnitCommandPathRuntime.State.cs |
 | DirectFillApproachCommandCallRva | `0x120E9D` | src/UnitCommands/Runtime/UnitCommandPathRuntime.State.cs |
 | MovementTerrainPhaseRva | `0x19B506` | src/UnitCommands/Runtime/UnitCommandPathRuntime.State.cs |
-| MovementCadenceRva | `0x184203` | src/TroopMovement/SynchronizedMovementCadencePatch.cs, src/UnitCommands/Runtime/UnitCommandPathRuntime.State.cs |
+| MovementCadenceRva | `0x184203` | src/UnitCommands/Runtime/UnitCommandPathRuntime.State.cs |
 | MovementSubstepRva | `0x1855A0` | src/UnitCommands/Runtime/UnitCommandPathRuntime.State.cs |
 | MovementAdditionalSubstepsRva | `0x1857AA` | src/UnitCommands/Runtime/UnitCommandPathRuntime.State.cs |
 | MoatPathConsumptionReadRva | `0x185934` | src/UnitCommands/Runtime/UnitCommandPathRuntime.State.cs |

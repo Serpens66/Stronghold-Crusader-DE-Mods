@@ -101,6 +101,10 @@ namespace Pathfinding
             MovementCadenceIntegration.StateChanged += ApplySetting;
             try
             {
+                // APIShared closes native registration at the first mission. Later settings
+                // changes and late rally consumers only toggle the process-lifetime tables.
+                if (fixedLayoutHashValidated)
+                    EnableCadencePatch();
                 ApplySetting();
             }
             catch (Exception ex)
@@ -136,9 +140,6 @@ namespace Pathfinding
                 fixedLayoutErrorLogged = true;
                 Shared.DebugLogHelper.LogErrorLimited(log, "Pathfinding/TroopMovementFix3Runtime/ApplySetting", "Pathfinding movement hooks remain inactive because their fixed native tribe and unit field layouts are not validated for this CrusaderDE.dll.");
             }
-
-            if (shouldEnableCadencePatch && cadencePatch == null)
-                EnableCadencePatch();
 
             cadencePatch?.SetSynchronizationEnabled(
                 shouldEnableTroopMovementFix);

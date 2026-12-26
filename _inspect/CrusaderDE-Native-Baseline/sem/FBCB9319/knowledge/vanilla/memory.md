@@ -211,3 +211,7 @@ Unit fields: view offset first, native displacement (+0x65C) in brackets where n
 - [native-field-catalog.json](../native-field-catalog.json), [native-field-ghidra.json](../native-field-ghidra.json), [hook-spans.jsonl](../hook-spans.jsonl), [api-contracts.jsonl](../api-contracts.jsonl): machine-readable field, view, hook-span and (empty) API-contract inventories.
 - [NATIVE_KNOWLEDGE.md](../../../../tools/semantic/NATIVE_KNOWLEDGE.md): how the catalog is shown and refreshed in Ghidra.
 - [LiveProcessReadOnlyInspection.md](../../../../../../Findings/LiveProcessReadOnlyInspection.md): secondary source, read-only live inspection workflow and ID notes.
+
+## Additional dispatch tables
+
+The computed jump index omits five dispatches at 0x780CE, 0x9B401, 0x9B6DB, 0xACC04 and 0x190351 (27 slots). At 0x106C34 the index covers four targets across seven slots, while the instruction facts omit the jump. The index domain at 0x190351 remains open. [confirmed, static table data and index comparison](../RUNTIME_STATE_ACCESS.md#indirect-jumps-and-reference-index-coverage-vanilla-facts)
