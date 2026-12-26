@@ -773,3 +773,6 @@ BugfixesAndQoL.Groups.Show=Keep control groups visible
 BugfixesAndQoL.Groups.Hide=Turn off persistent control groups
 BugfixesAndQoL.Groups.ShowNumbers=Show group numbers above your units
 BugfixesAndQoL.Groups.HideNumbers=Hide group numbers above your units
+BugfixesAndQoL.EnableAiProcurement=AI nakupuje chybějící zboží
+BugfixesAndQoL.EnableAiProcurementHelp=Hodí se především při změně nákladů na stavbu budov. AI může využít tržiště při změně nákladů na stavbu a nábor. Zboží z modů vyžaduje nabídku.
+BugfixesAndQoL.SettingsRework.Reason.EnableAiProcurement=Bez tržiště nebo vhodné nabídky může stavba či nábor uváznout.

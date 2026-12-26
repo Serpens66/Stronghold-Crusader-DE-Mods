@@ -773,3 +773,6 @@ BugfixesAndQoL.Groups.Show=Keep control groups visible
 BugfixesAndQoL.Groups.Hide=Turn off persistent control groups
 BugfixesAndQoL.Groups.ShowNumbers=Show group numbers above your units
 BugfixesAndQoL.Groups.HideNumbers=Hide group numbers above your units
+BugfixesAndQoL.EnableAiProcurement=SI kupuje brakujące towary
+BugfixesAndQoL.EnableAiProcurementHelp=Przydaje się przede wszystkim przy zmianie kosztów budynków. SI może uzupełniać braki na rynku przy zmienionych kosztach budowy i rekrutacji. Towary z modów wymagają oferty.
+BugfixesAndQoL.SettingsRework.Reason.EnableAiProcurement=Bez rynku lub odpowiedniej oferty budowa albo rekrutacja może utknąć.

@@ -93,3 +93,24 @@ one and two. Both clients restored the 4/3 split after losing all and
 then four units on the client. The delivery was credited at tick 5016.
 Run 298 (paired 498) finished the save/load cycle with identical sector
 generations and a single delivery on both peers at tick 4575.
+
+Run 310 with APIShared 0.117.0 and BugfixesAndQoL 1.0.278 used the
+native AI tower routine with mangonel and ballista prices of 17 and 63
+plus two cloth at four gold each. One gold short refused both purchases.
+The ballista needed three flour. An existing order for one was preserved.
+With an empty cell the AI requested three and its normal purchase decision
+bought them for 96 gold. The test isolates that decision from other orders.
+
+MP-pooled-workshop-repair-host and MP-pooled-workshop-save-host require
+BugfixesAndQoL with AI procurement enabled. In run 315 (paired 503),
+both peers observed player 3 pay 11 for the well plus six for wax.
+A 50% material effect halved four wax and a separate 50% buy effect
+halved the price of six. Two client inventory divergences triggered
+740-byte transfers at ticks 3416 and 3816. The AI well and consumed
+wax were checked each time, with one workshop delivery at tick 5016.
+
+Run 317 (paired 504) repeated the 17-gold AI purchase, saved while
+the workshop delivery was in transit, and loaded in multiplayer.
+Both peers confirmed the same well and no remaining AI wax, then
+a single delivery at tick 4563. These tests issue specific orders
+on behalf of an AI player. They do not measure AIC planning.

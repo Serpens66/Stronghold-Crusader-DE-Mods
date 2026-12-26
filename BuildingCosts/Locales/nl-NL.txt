@@ -79,5 +79,6 @@ BuildingCosts.HumanCellHelp=0 = no extra cost; materials: 0 to 100; gold: -10000
 Costs.Profiles=Prijzen per speler
 Costs.Human=Mens
 Costs.AI=AI
-Costs.ProfileHelp=Leeg gebruikt de basisprijs. 0 zet de prijs op nul. Vul bij ± de wijziging in, zoals -4. Bonussen gelden als laatste.
+Costs.ProfileHelp=Leeg gebruikt de basisprijs. 0 zet de prijs op nul. Vul bij ± de wijziging in, zoals -4. Bonussen gelden als laatste. = Prijs van deze mod vóór bonussen. ? Basisprijs onbekend.
+Costs.AIWarning=BugfixesAndQoL · AI koopt ontbrekende goederen — Zonder markt of passend aanbod kan bouw of werving stilvallen.
 Costs.Credit=Bouwbeloning in goud (mens)

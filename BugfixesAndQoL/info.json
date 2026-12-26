@@ -3,19 +3,25 @@
   "Author": "Serpens66",
   "Name": "Bugfixes and QoL",
   "Description": "Bug fixes and quality-of-life improvements for Stronghold Crusader Definitive Edition.",
-  "Version": "1.0.277",
+  "Version": "1.0.278",
   "Website": "https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/tree/main",
   "MinimumScriptExtenderVersion": "2.14.4",
   "MaximumScriptExtenderVersion": "",
   "Dependencies": [
     {
       "GUID": "APIShared_Serp",
-      "MinimumVersion": "0.108.0"
+      "MinimumVersion": "0.117.0"
     }
   ],
   "Manifest": 1,
   "NetworkMode": 1,
   "SerpChangelog": [
+    {
+      "Version": "1.0.278",
+      "Changes": [
+        "AI players with a market can request missing goods for customized building and unit costs. Mod goods need a buy offer. Requires APIShared 0.117.0."
+      ]
+    },
     {
       "Version": "1.0.277",
       "Changes": [

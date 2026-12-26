@@ -83,3 +83,10 @@ an absent variant, then edited the AI adjustment through the profile cell.
 After reload the variant paid 36 gold and four cloth. The Slinger tooltip
 showed six gold and two cloth, then twelve gold after the effect expired.
 The paid order left zero gold and six cloth.
+
+Run 316, APIShared 0.117.0, UnitCosts 1.0.49 and BugfixesAndQoL 1.0.278,
+checked an AI Slinger variant after save/load. Its six cloth became three
+after the variant effect. A dry run preserved 35 gold and zero cloth.
+The real native attempt used 20 gold plus 15 for cloth and created
+the marked recruit with both balances at zero. This exercises the AI
+payer and selected variant, not autonomous choice of a unit by the AIC.

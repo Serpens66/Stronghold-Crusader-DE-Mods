@@ -773,3 +773,6 @@ BugfixesAndQoL.Groups.Show=Keep control groups visible
 BugfixesAndQoL.Groups.Hide=Turn off persistent control groups
 BugfixesAndQoL.Groups.ShowNumbers=Show group numbers above your units
 BugfixesAndQoL.Groups.HideNumbers=Hide group numbers above your units
+BugfixesAndQoL.EnableAiProcurement=ИИ закупает недостающие товары
+BugfixesAndQoL.EnableAiProcurementHelp=Особенно полезно при изменении стоимости зданий. ИИ может покупать на рынке товары для изменённых цен строительства и найма. Для товаров из модов нужно предложение.
+BugfixesAndQoL.SettingsRework.Reason.EnableAiProcurement=Без рынка или подходящего предложения стройка или наём могут остановиться.

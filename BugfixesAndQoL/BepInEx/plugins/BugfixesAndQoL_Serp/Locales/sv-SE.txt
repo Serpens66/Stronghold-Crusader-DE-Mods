@@ -773,3 +773,6 @@ BugfixesAndQoL.Groups.Show=Keep control groups visible
 BugfixesAndQoL.Groups.Hide=Turn off persistent control groups
 BugfixesAndQoL.Groups.ShowNumbers=Show group numbers above your units
 BugfixesAndQoL.Groups.HideNumbers=Hide group numbers above your units
+BugfixesAndQoL.EnableAiProcurement=AI köper varor som saknas
+BugfixesAndQoL.EnableAiProcurementHelp=Särskilt användbart när du ändrar kostnaden för byggnader. AI kan använda marknaden för ändrade bygg- och rekryteringskostnader. Moddvaror kräver ett erbjudande.
+BugfixesAndQoL.SettingsRework.Reason.EnableAiProcurement=Utan marknad eller lämpligt erbjudande kan bygge eller rekrytering stanna av.

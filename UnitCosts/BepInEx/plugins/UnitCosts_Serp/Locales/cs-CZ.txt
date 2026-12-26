@@ -83,4 +83,5 @@ Common.PresetLoadFailedTitle=Preset load failed
 Costs.Profiles=Ceny podle hráče
 Costs.Human=Člověk
 Costs.AI=AI
-Costs.ProfileHelp=Prázdné pole převezme základní cenu. 0 ji vynuluje. Do ± zadejte změnu, např. -4. Bonusy se uplatní nakonec.
+Costs.ProfileHelp=Prázdné pole převezme základní cenu. 0 ji vynuluje. Do ± zadejte změnu, např. -4. Bonusy se uplatní nakonec. = Cena z modu před bonusy. ? Neznámá základní cena.
+Costs.AIWarning=BugfixesAndQoL · AI nakupuje chybějící zboží — Bez tržiště nebo vhodné nabídky může stavba či nábor uváznout.

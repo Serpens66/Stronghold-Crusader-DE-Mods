@@ -83,4 +83,5 @@ Common.PresetLoadFailedTitle=Preset load failed
 Costs.Profiles=Prezzi per giocatore
 Costs.Human=Umano
 Costs.AI=IA
-Costs.ProfileHelp=Lascia vuoto per il prezzo base, 0 per azzerarlo. Inserisci la variazione in ±, ad es. -4. I bonus si applicano alla fine.
+Costs.ProfileHelp=Lascia vuoto per il prezzo base, 0 per azzerarlo. Inserisci la variazione in ±, ad es. -4. I bonus si applicano alla fine. = Prezzo della mod prima dei bonus. ? Prezzo base ignoto.
+Costs.AIWarning=BugfixesAndQoL · L’IA compra le merci mancanti — Senza mercato o offerta adatta, costruzione o reclutamento possono fermarsi.

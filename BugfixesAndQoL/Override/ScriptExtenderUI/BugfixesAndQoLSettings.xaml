@@ -1402,6 +1402,18 @@ shared:ModSettingsSearch.FilterText="{Binding System_ModSettingsSearchText}" sha
                 </CheckBox></DockPanel>
               </Grid>
             </Grid>
+            <Grid Style="{StaticResource ModSettingsSearchTargetGrid}" shared:ModSettingsSearch.Key="bugfixes.enable-ai-procurement" shared:ModSettingsSearch.Title="{Binding EnableAiProcurementText}" shared:ModSettingsSearch.ToolTipText="{Binding EnableAiProcurementHelpText}">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="28"/>
+                <ColumnDefinition Width="*"/>
+              </Grid.ColumnDefinitions>
+              <ContentControl Content="{Binding Symbol}" Style="{StaticResource RecommendationMarker}" ToolTipService.ShowDuration="60000" shared:ModSettingsSearch.Exclude="True" DataContext="{Binding SettingsPresentation.EnableAiProcurement}"><ContentControl.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding ToolTip}"/></ContentControl.ToolTip></ContentControl>
+              <Grid Grid.Column="1" IsEnabled="{Binding CanEditHostSettings}" Opacity="{Binding HostSettingsOpacity}">
+                <DockPanel><ComboBox apiui:TrailRule.Key="BugfixesAndQoL_Serp|EnableAiProcurement" shared:ModSettingsSearch.Exclude="True" Visibility="Collapsed" Width="132" Margin="0,1,8,1" VerticalAlignment="Center" ToolTipService.ShowDuration="60000"><ComboBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding System_PresetSaveBulkModeHelpText}"/></ComboBox.ToolTip></ComboBox><CheckBox apiui:TrailRule.Input="BugfixesAndQoL_Serp|EnableAiProcurement" IsChecked="{Binding EnableAiProcurement, Mode=TwoWay}" Foreground="White" ToolTipService.ShowDuration="60000" Margin="0,0,14,8"><CheckBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding EnableAiProcurementHelpText}"/></CheckBox.ToolTip>
+                  <TextBlock Text="{Binding EnableAiProcurementText}" Foreground="White" TextWrapping="Wrap"/>
+                </CheckBox></DockPanel>
+              </Grid>
+            </Grid>
             <Grid Style="{StaticResource ModSettingsSearchTargetGrid}" shared:ModSettingsSearch.Key="bugfixes.enable-ai-selection-repair" shared:ModSettingsSearch.Title="{Binding EnableAiSelectionRepairText}" shared:ModSettingsSearch.ToolTipText="{Binding EnableAiSelectionRepairHelpText}">
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="28"/>

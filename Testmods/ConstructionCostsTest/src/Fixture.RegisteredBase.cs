@@ -54,12 +54,12 @@ namespace ConstructionCostsTest
             stock = new CustomGoodsInventory().ForOwner(Plugin.Guid);
             Require(stock.TryRegister("cloth", 100, out clothId, out why), why);
             cloth = PurchaseCosts.Find(PurchaseCosts.KeyOf(clothId));
-            Require(cloth != null, "Missing cloth.");
+            Require(cloth != null && AiProcurement.TryOffer(clothId, _ => 4), "Missing cloth or offer.");
             type.GetProperty("PlayerCosts").SetValue(settings, "H,MAPPER_WELL,STORED_GOLD,10;A,MAPPER_WELL,STORED_GOLD,33;H,MAPPER_WELL," +
                 Uri.EscapeDataString(cloth.Key) + ",3;H," + variantWell.Order.Key + ",STORED_GOLD,7;H," +
                 variantWell.Order.Key + "," + Uri.EscapeDataString(cloth.Key) + ",1" +
                 ";A,MAPPER_MANGONEL,STORED_GOLD,17;A,MAPPER_MANGONEL," + Uri.EscapeDataString(cloth.Key) + ",2" +
-                ";A,MAPPER_BALLISTA,STORED_GOLD,63;A,MAPPER_BALLISTA," + Uri.EscapeDataString(cloth.Key) + ",2");
+                ";A,MAPPER_BALLISTA,STORED_GOLD,63;A,MAPPER_BALLISTA,STORED_FLOUR,3;A,MAPPER_BALLISTA," + Uri.EscapeDataString(cloth.Key) + ",2");
             var changes = type.GetProperty("HumanExtraBuildingCosts");
             changes.SetValue(settings, "MAPPER_WELL=STORED_GOLD:2");
             string migrated = (string)changes.GetValue(settings);

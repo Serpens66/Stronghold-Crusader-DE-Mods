@@ -773,3 +773,6 @@ BugfixesAndQoL.Groups.Show=Keep control groups visible
 BugfixesAndQoL.Groups.Hide=Turn off persistent control groups
 BugfixesAndQoL.Groups.ShowNumbers=Show group numbers above your units
 BugfixesAndQoL.Groups.HideNumbers=Hide group numbers above your units
+BugfixesAndQoL.EnableAiProcurement=AI buys missing goods
+BugfixesAndQoL.EnableAiProcurementHelp=Most useful when you change building costs. The AI can buy missing goods for construction and recruitment at its market. Mod goods need a buy offer.
+BugfixesAndQoL.SettingsRework.Reason.EnableAiProcurement=Without a market or suitable offer, construction or recruitment may stall.

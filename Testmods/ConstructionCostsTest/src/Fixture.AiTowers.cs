@@ -20,6 +20,9 @@ namespace ConstructionCostsTest
         {
             run.InSimulation(run.CurrentMission, () => {
                 FindKeep(ai, out int ax, out int ay);
+                Require(AiProcurement.Enabled, "Enable BugfixesAndQoL AI procurement in the test layout.");
+                Require(HasPost() || PlaceNear(ai, eMappers.MAPPER_TRADEPOST, true, ax, ay, out _, out _, out _, out _),
+                    "Missing AI tradepost.");
                 Require(PlaceNear(ai, eMappers.MAPPER_ENGINEERS_GUILD, true, ax, ay, out _, out _, out _, out _),
                     "Missing AI engineers guild.");
                 return true;
@@ -46,6 +49,9 @@ namespace ConstructionCostsTest
                 });
             }
         }
+
+        private unsafe bool HasPost() => GamePlayerManagerAPI.Instance.TryGetPlayerResourcesById(ai, out var r) &&
+            r != null && r->r_TradePostId != 0;
 
         // Native AI dispatcher call 2AEE4. Isolate one AIV target and use zero
         // credit and delay. The routine itself creates the unit and pays for it.
@@ -99,12 +105,38 @@ namespace ConstructionCostsTest
                     Require(cloth.Available(ai) == 0 && players.SetPlayerGold(ai, price), "AI setup failed.");
                     buy((IntPtr)policy, ai);
                     Require(Marshal.ReadInt32(slot) == 0 && players.GetPlayerGold(ai) == price, "AI bought without cloth.");
-                    Require(stock.Apply(stock.LastAcceptedSequence + 1, new[] { new GoodsChange(clothId, ai, 2) }) ==
-                        GoodsTransactionStatus.Applied && players.SetPlayerGold(ai, price - 1), "AI stock failed.");
+                    if (index == 1)
+                    {
+                        const eGoods ware = eGoods.STORED_FLOUR;
+                        Require(players.TryGetPlayerResourcesById(ai, out var r) && r != null, "Missing AI.");
+                        int prior = players.GetGoodAmount(ai, ware);
+                        if (prior > 0) players.RemoveGood(ai, ware, prior);
+                        Require(players.GetGoodAmount(ai, ware) == 0 && players.SetPlayerGold(ai, 1000), "Flour setup.");
+                        uint* pending = &r->r_AIPendingMarketPurchaseAmountNull;
+                        var saved = new uint[(int)eGoods.Count];
+                        for (int i = 0; i < saved.Length; ++i) { saved[i] = pending[i]; pending[i] = 0; }
+                        try
+                        {
+                            pending[(int)ware] = 1;
+                            buy((IntPtr)policy, ai);
+                            Require(pending[(int)ware] == 1, "Overwrote a prior market order.");
+                            pending[(int)ware] = 0;
+                            buy((IntPtr)policy, ai);
+                            Require(pending[(int)ware] == 3 && cloth.Available(ai) == 0 && players.GetPlayerGold(ai) == 1000,
+                                $"Missing native demand pending={pending[(int)ware]} market={r->r_TradePostId}");
+                            // Same decision entry and AIC root as AIMarketAcceptance. No artificial stock credit.
+                            Marshal.GetDelegateForFunctionPointer<BuyDevice>(image + 0x3EC90)(image + 0x404C950, ai);
+                            log($"PROCUREMENT native flour={players.GetGoodAmount(ai, ware)} gold={players.GetPlayerGold(ai)}");
+                            Require(pending[(int)ware] == 0 && players.GetGoodAmount(ai, ware) == 3 &&
+                                players.GetPlayerGold(ai) < 1000, "AI market did not fill the order.");
+                        }
+                        finally { for (int i = 0; i < saved.Length; ++i) pending[i] = saved[i]; }
+                    }
+                    Require(players.SetPlayerGold(ai, price + 7), "AI budget setup.");
                     buy((IntPtr)policy, ai);
-                    Require(Marshal.ReadInt32(slot) == 0 && players.GetPlayerGold(ai) == price - 1 && cloth.Available(ai) == 2,
-                        "AI charged below price.");
-                    Require(players.SetPlayerGold(ai, price), "AI funding failed.");
+                    Require(Marshal.ReadInt32(slot) == 0 && players.GetPlayerGold(ai) == price + 7 && cloth.Available(ai) == 0,
+                        "AI charged below combined price.");
+                    Require(players.SetPlayerGold(ai, price + 8), "AI funding failed.");
                     buy((IntPtr)policy, ai);
                 }
                 int unit = Marshal.ReadInt32(slot);

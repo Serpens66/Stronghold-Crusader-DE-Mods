@@ -79,5 +79,6 @@ BuildingCosts.HumanCellHelp=0 = no extra cost; materials: 0 to 100; gold: -10000
 Costs.Profiles=Precios por jugador
 Costs.Human=Humano
 Costs.AI=IA
-Costs.ProfileHelp=En blanco se hereda el precio base. 0 lo anula. En ± indica el cambio, por ejemplo -4. Las bonificaciones se aplican al final.
+Costs.ProfileHelp=En blanco se hereda el precio base. 0 lo anula. En ± indica el cambio, por ejemplo -4. Las bonificaciones se aplican al final. = Precio del mod antes de bonificaciones. ? Precio base desconocido.
+Costs.AIWarning=BugfixesAndQoL · La IA compra bienes que faltan — Sin mercado u oferta adecuada, la construcción o el reclutamiento pueden detenerse.
 Costs.Credit=Recompensa de construcción en oro (humano)

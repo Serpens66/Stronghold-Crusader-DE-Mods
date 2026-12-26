@@ -79,5 +79,6 @@ BuildingCosts.HumanCellHelp=0 = no extra cost; materials: 0 to 100; gold: -10000
 Costs.Profiles=Prices by player
 Costs.Human=Human
 Costs.AI=AI
-Costs.ProfileHelp=Blank inherits the base price. 0 sets the price to zero. Enter a signed change such as -4 under ±. Bonuses apply last.
+Costs.ProfileHelp=Blank inherits the base price. 0 sets the price to zero. Enter a signed change such as -4 under ±. Bonuses apply last. = Price from this mod before bonuses. ? Unknown base price.
+Costs.AIWarning=For new goods, the AI needs the purchasing option in BugfixesAndQoL and a market. Mod goods also need a buy offer. Otherwise construction or recruitment may stall.
 Costs.Credit=Gold reward on construction (Human)

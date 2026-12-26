@@ -128,6 +128,8 @@ namespace EffectAcceptance
                 arrow = LaunchArrow(GameEffects.Current, archer, 1024, aimed ? saved.Id : 0);
                 return ArrowSerial();
             });
+                // Prices run without the combat hooks. The values and flight scenarios still test projectile persistence.
+                if (priceVariant != null) return 0u;
             WriteSave(id);
         }
 
@@ -257,7 +259,7 @@ namespace EffectAcceptance
             if (lowHealth) run.InSimulation(mission, () => { CheckArcher(originalArcher); return true; });
             if (flightLog == null)
             {
-                run.InSimulation(mission, CheckSavedArrow);
+                if (priceVariant == null) run.InSimulation(mission, CheckSavedArrow);
                 yield break;
             }
             HitDecision landing = null;

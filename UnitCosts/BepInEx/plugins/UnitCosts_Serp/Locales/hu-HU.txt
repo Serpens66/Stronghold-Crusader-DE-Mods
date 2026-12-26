@@ -83,4 +83,5 @@ Common.PresetLoadFailedTitle=Preset load failed
 Costs.Profiles=Árak játékosonként
 Costs.Human=Ember
 Costs.AI=MI
-Costs.ProfileHelp=Üresen az alapár érvényes. 0 lenullázza az árat. A ± mezőbe írd a módosítást, például -4. A bónuszok utoljára érvényesülnek.
+Costs.ProfileHelp=Üresen az alapár érvényes. 0 lenullázza az árat. A ± mezőbe írd a módosítást, például -4. A bónuszok utoljára érvényesülnek. = A mod ára bónuszok előtt. ? Ismeretlen alapár.
+Costs.AIWarning=BugfixesAndQoL · Az MI megveszi a hiányzó árukat — Piac vagy megfelelő ajánlat nélkül az építkezés vagy toborzás elakadhat.

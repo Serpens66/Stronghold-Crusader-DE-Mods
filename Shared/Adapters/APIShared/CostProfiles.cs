@@ -93,6 +93,15 @@ namespace Shared
             get { foreach (var row in rows.Keys) if (row[0] == 'H') yield return row.Substring(1); }
         }
 
+        // Unknown inherited prices (e.g. an external variant) stay unknown until overridden.
+        internal string Preview(CostProfiles adjustments, string target, bool ai, string good, int? basis, bool unitGold = false)
+        {
+            int amount = Resolve(target, ai, good, basis ?? -1);
+            if (amount < 0) return "?";
+            amount = adjustments.Resolve(target, ai, good, amount);
+            return (unitGold ? amount : Math.Min(10000, amount)).ToString(CultureInfo.InvariantCulture);
+        }
+
         internal void Apply(string target, PurchasePrice price)
         {
             if (rows.Count == 0 || target == null || !rows.TryGetValue((price.IsAI ? "A" : "H") + target, out var costs)) return;
@@ -115,14 +124,17 @@ namespace Shared
 
     public sealed class CostProfileCell : INotifyPropertyChanged
     {
+        private readonly Func<bool, string> preview;
         private readonly Func<bool, string> read;
         private readonly Action<bool, string> write;
         private readonly Func<bool, string> change;
         private readonly Action<bool, string> setChange;
         internal CostProfileCell(string label, string key, string help, Func<bool, string, string> get,
-            Action<bool, string, string> set, Func<bool, string, string> getChange, Action<bool, string, string> editChange)
+            Action<bool, string, string> set, Func<bool, string, string> getChange, Action<bool, string, string> editChange,
+            Func<bool, string, string> total)
         {
             Label = label;
+            preview = ai => total(ai, key);
             Help = help;
             change = ai => getChange(ai, key);
             setChange = (ai, value) => editChange(ai, key, value);
@@ -131,10 +143,12 @@ namespace Shared
         }
         public string Label { get; }
         public string Help { get; }
-        public string Human { get => read(false); set { write(false, value); Notify(nameof(Human)); } }
-        public string AI { get => read(true); set { write(true, value); Notify(nameof(AI)); } }
-        public string HumanChange { get => change(false); set { setChange(false, value); Notify(nameof(HumanChange)); } }
-        public string AIChange { get => change(true); set { setChange(true, value); Notify(nameof(AIChange)); } }
+        public string Human { get => read(false); set { write(false, value); Notify(nameof(Human)); Notify(nameof(HumanTotal)); } }
+        public string AI { get => read(true); set { write(true, value); Notify(nameof(AI)); Notify(nameof(AITotal)); } }
+        public string HumanChange { get => change(false); set { setChange(false, value); Notify(nameof(HumanChange)); Notify(nameof(HumanTotal)); } }
+        public string AIChange { get => change(true); set { setChange(true, value); Notify(nameof(AIChange)); Notify(nameof(AITotal)); } }
+        public string HumanTotal => preview(false);
+        public string AITotal => preview(true);
         public event PropertyChangedEventHandler PropertyChanged;
         private void Notify(string name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
     }

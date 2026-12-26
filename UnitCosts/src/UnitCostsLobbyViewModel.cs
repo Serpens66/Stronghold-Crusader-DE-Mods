@@ -160,6 +160,7 @@ namespace UnitCosts
                 ApplySerializedCostsToEntries(value);
                 SettingChanged?.Invoke(nameof(UnitCosts));
                 OnPropertyChanged(nameof(UnitCosts));
+                OnPropertyChanged(nameof(ProfileCells));
                 RefreshExtraCostsAfterNativeGoldChange();
             }
         }
@@ -246,9 +247,10 @@ namespace UnitCosts
             }
         }
 
-        public string ProfileHumanChange => ProfileHuman + " ±";
-        public string ProfileAIChange => ProfileAI + " ±";
+        public string ProfileHumanChange => "±";
+        public string ProfileAIChange => "±";
         public string ProfileTitle => SerpLocalization.Get("Costs.Profiles");
+        public string ProfileWarning => SerpLocalization.Get("Costs.AIWarning");
         public string ProfileHelp => SerpLocalization.Get("Costs.ProfileHelp");
         public string ProfileHuman => SerpLocalization.Get("Costs.Human");
         public string ProfileAI => SerpLocalization.Get("Costs.AI");
@@ -284,6 +286,15 @@ namespace UnitCosts
                 var rows = ExtraCostEntries;
                 if (priceTarget >= rows.Count) return cells;
                 string key = rows[priceTarget].Key;
+                CostEntryViewModel row = null;
+                foreach (var entry in CostEntries)
+                    if (entry.Key == key) { row = entry; break; }
+                bool known = Enum.TryParse(key, out eChimps unit);
+                int? gold = row != null && row.Gold >= 0 ? row.Gold : known ? UnitCostsRuntime.PreviewGold(unit) : null;
+                bool recruit = known && !UnitCostsRuntime.IsTentPurchase(unit);
+                string Total(bool ai, string good) => good == nameof(eGoods.STORED_GOLD)
+                    ? profiles.Preview(adjustments, key, ai, good, gold, recruit)
+                    : profiles.Preview(adjustments, key, ai, good, 0);
                 string Read(bool ai, string good) => profiles.Read(key, ai, good);
                 string Change(bool ai, string good) => adjustments.Read(key, ai, good);
                 void EditChange(bool ai, string good, string amount)
@@ -299,9 +310,9 @@ namespace UnitCosts
                     if (result != null) PlayerCosts = result;
                 }
                 foreach (var good in HumanExtraCostGoods)
-                    cells.Add(new Shared.CostProfileCell(GetGoodOptionDisplayName(good), good.ToString(), ProfileHelp, Read, Write, Change, EditChange));
+                    cells.Add(new Shared.CostProfileCell(GetGoodOptionDisplayName(good), good.ToString(), ProfileHelp, Read, Write, Change, EditChange, Total));
                 foreach (var good in APIShared.Costs.PurchaseCosts.Goods)
-                    cells.Add(new Shared.CostProfileCell(good.DisplayName, good.Key, good.Key + " · " + ProfileHelp, Read, Write, Change, EditChange));
+                    cells.Add(new Shared.CostProfileCell(good.DisplayName, good.Key, good.Key + " · " + ProfileHelp, Read, Write, Change, EditChange, Total));
                 return cells;
             }
         }
@@ -672,6 +683,7 @@ namespace UnitCosts
             unitCosts = BuildSerializedCosts();
             SettingChanged?.Invoke(nameof(UnitCosts));
             OnPropertyChanged(nameof(UnitCosts));
+            OnPropertyChanged(nameof(ProfileCells));
             RefreshExtraCostsAfterNativeGoldChange();
         }
 
@@ -700,8 +712,11 @@ namespace UnitCosts
         // A synchronized snapshot must stay byte-stable throughout lobby admission.
         // Gold changes may clamp the editor view, but only a user edit publishes
         // a new serialized extras row. Runtime prices clamp the final gold to zero.
-        internal void RefreshExtraCostsAfterNativeGoldChange() =>
+        internal void RefreshExtraCostsAfterNativeGoldChange()
+        {
             ApplySerializedExtraCostsToEntries(humanExtraUnitCosts);
+            OnPropertyChanged(nameof(ProfileCells));
+        }
 
         private static void AppendExtraCostHeaderComment(StringBuilder builder)
         {

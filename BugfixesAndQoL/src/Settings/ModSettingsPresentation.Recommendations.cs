@@ -7,6 +7,7 @@ namespace BugfixesAndQoL
         private void ApplyApprovedRecommendations()
         {
             options["EnableAiMarketOverbuyFix"].SetApprovedRecommendation(SettingsRecommendationKind.Recommended, "BugfixesAndQoL.SettingsRework.Reason.EnableAiMarketOverbuyFix");
+            options["EnableAiProcurement"].SetApprovedRecommendation(SettingsRecommendationKind.Preference, "BugfixesAndQoL.SettingsRework.Reason.EnableAiProcurement");
             options["EnableFixesModCorrections"].SetApprovedRecommendation(SettingsRecommendationKind.Recommended, "BugfixesAndQoL.SettingsRework.Reason.EnableFixesModCorrections");
             options["EnableAiRaidTunnelers"].SetApprovedRecommendation(SettingsRecommendationKind.Recommended, "BugfixesAndQoL.SettingsRework.Reason.EnableAiRaidTunnelers");
             options["EnableMoatTerrainRestoration"].SetApprovedRecommendation(SettingsRecommendationKind.Preference, "BugfixesAndQoL.SettingsRework.Reason.EnableMoatTerrainRestoration");

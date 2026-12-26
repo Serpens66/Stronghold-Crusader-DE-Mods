@@ -83,4 +83,5 @@ Common.PresetLoadFailedTitle=Preset load failed
 Costs.Profiles=플레이어별 가격
 Costs.Human=사람
 Costs.AI=AI
-Costs.ProfileHelp=빈칸은 기본 가격을 사용하고 0은 가격을 0으로 설정합니다. ±에 변경량(예: -4)을 입력하세요. 보너스는 마지막에 적용됩니다.
+Costs.ProfileHelp=빈칸은 기본 가격을 사용하고 0은 가격을 0으로 설정합니다. ±에 변경량(예: -4)을 입력하세요. 보너스는 마지막에 적용됩니다. = 보너스 적용 전 이 모드의 가격. ? 기본 가격 불명.
+Costs.AIWarning=BugfixesAndQoL · AI가 부족한 상품 구매 — 시장이나 판매 설정이 없으면 건설 또는 모집이 중단될 수 있습니다.

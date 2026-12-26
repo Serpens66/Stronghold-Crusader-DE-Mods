@@ -8,6 +8,10 @@ Set shared construction prices in wood, stone, iron, pitch and gold. You can als
 - A gold reward is paid after successful construction. Set a displayed reward to 0 to remove it.
 - The AI needs access to the goods you require, including for tower weapons. Unobtainable goods can stall its castle construction.
 
+The **=** columns show the prices set in this mod before temporary bonuses. A question mark means the inherited price is unknown.
+
+With **BugfixesAndQoL 1.0.278** or newer and **AI buys missing goods** enabled, an AI with a market can request supplies when it tries to pay. Mod goods need a buy offer. The AI still needs sufficient gold and storage space.
+
 In multiplayer, choose goods that the supplying mod supports in multiplayer. To pay with physically stored goods in multiplayer, use **APIShared 0.114.0 or newer**. A missing required good blocks the purchase.
 
 ## Requirements and settings

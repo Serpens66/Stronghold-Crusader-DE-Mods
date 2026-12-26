@@ -29,7 +29,7 @@ namespace EffectAcceptance
             stock = new CustomGoodsInventory().ForOwner(Guid);
             Require(stock.TryRegister("cloth", 100, out fabric, out string whyGoods), whyGoods);
             cloth = PurchaseCosts.Find(PurchaseCosts.KeyOf(fabric));
-            Require(cloth != null, "Cloth unavailable.");
+            Require(cloth != null && AiProcurement.TryOffer(fabric, _ => 5), "Cloth or offer unavailable.");
             Require(GameplayEffects.TryEnable(EffectCatalog.RecruitmentGoods, out whyGoods), whyGoods);
             Require(identities.TryRegisterVariant("paid", (int)Slinger, out priceVariant, out string why), why);
             Require(priceVariant.TrySetValues(new UnitVariantValues { RecruitGold = 20 }, out why), why);
@@ -48,7 +48,7 @@ namespace EffectAcceptance
             type.GetProperty("UnitCosts").SetValue(settings, Slinger + "=16,0;" + eChimps.CHIMP_TYPE_ARCHER + "=14,1");
             string key = Uri.EscapeDataString(cloth.Key);
             type.GetProperty("PlayerCosts").SetValue(settings, "H," + Slinger + "," + key + ",2;H," +
-                Uri.EscapeDataString(priceOrder.Key) + "," + key + ",8;A," + Slinger + ",STORED_GOLD,20");
+                Uri.EscapeDataString(priceOrder.Key) + "," + key + ",8;A," + Uri.EscapeDataString(priceOrder.Key) + "," + key + ",6;A," + Slinger + ",STORED_GOLD,20");
             string tail = string.Concat(System.Linq.Enumerable.Repeat(",0", 21));
             const string field = "HumanExtraUnitCosts";
             string legacy = Slinger + "=-4" + tail + ";" + priceOrder.Key + "=4" + tail +
@@ -95,6 +95,9 @@ namespace EffectAcceptance
             CheckQuotes(ai, 19, 20);
             var target = new EffectTarget(domain: EffectDomain.Unit, type: GameEffects.UnitVariant(Guid, "paid"), owner: player);
             Require(handle.TryApply("cloth", EffectCatalog.RecruitmentGoods, target, 0.5m), "Missing cloth discount.");
+            Require(handle.TryApply("ai-cloth", EffectCatalog.RecruitmentGoods,
+                new EffectTarget(domain: EffectDomain.Unit, type: GameEffects.UnitVariant(Guid, "paid"), owner: ai),
+                0.5m), "Missing AI cloth discount.");
             Require(handle.TryApply("premium", EffectCatalog.RecruitmentGold, target, 1.5m), "Missing premium.");
             CheckQuotes(player, 12, 36);
             CheckQuotes(ai, 19, 20);
@@ -210,6 +213,35 @@ namespace EffectAcceptance
             });
         }
 
+        private static unsafe bool HasAiMarket(int ai) =>
+            GamePlayerManagerAPI.Instance.TryGetPlayerResourcesById(ai, out var r) && r != null && r->r_TradePostId != 0;
+
+        private static unsafe bool RecruitAiVariant(int ai, ManualLogSource log)
+        {
+            var players = GamePlayerManagerAPI.Instance;
+            Require(AiProcurement.Enabled && HasAiMarket(ai), "Need BugfixesAndQoL procurement and a market.");
+            Require(PurchaseCosts.RecruitmentGoods(ai, Slinger, priceOrder).Get(cloth.Key) == 3 &&
+                PurchaseCosts.RecruitmentGoods(ai, Slinger).Get(cloth.Key) == 0 &&
+                cloth.Available(ai) == 0 && RecruitmentGold.Quote(ai, Slinger, priceOrder) == 20,
+                "Invalid AI quote before purchase");
+            return VariantOrders.TryPurchaseRecruitment(priceOrder, ai, quote =>
+            {
+                Require(players.TryGetPlayerResourcesById(ai, out var r) && r != null, "Missing AI payer.");
+                int keep = (int)r->r_KeepId;
+                var buy = Marshal.GetDelegateForFunctionPointer<RecruitGold>(image + 0x1819D0);
+                Require(players.SetPlayerGold(ai, 35), "AI funds");
+                buy(image + 0x67E8400, (int)Slinger, keep, ai, 1);
+                Require(players.GetPlayerGold(ai) == 35 && cloth.Available(ai) == 0, "AI dry run traded.");
+                int id = buy(image + 0x67E8400, (int)Slinger, keep, ai, 0);
+                log.LogInfo($"AI_SUPPLY variant recruit={id} gold={players.GetPlayerGold(ai)} cloth={cloth.Available(ai)}");
+                Require(id > 0 && players.GetPlayerGold(ai) == 0 && cloth.Available(ai) == 0,
+                    "Expected 20 gold plus 3 cloth at 5 gold.");
+                Require(GameUnitManagerAPI.Instance.TryGetUnitById(id, out var u) && u != null, "Missing AI recruit");
+                Require(priceVariant.TryMark(id, u->r_GlobalId, out var why), why);
+                return true;
+            });
+        }
+
         private static IEnumerable<AutomationWait> Prices(AutomationRun run, ManualLogSource log)
         {
             var mission = run.CurrentMission;
@@ -223,6 +255,20 @@ namespace EffectAcceptance
             Require(cloth.Available(saved.Owner) == 6, "Queued cloth debit failed.");
             log.LogInfo("Purchase goods: 12 - 4 variant - 2 original = 6 cloth.");
             CheckHud(12, log, run);
+            int ai = saved.Owner == 1 ? 2 : 1;
+            if (!run.InSimulation(mission, () => HasAiMarket(ai)))
+            {
+                var door = run.InSimulation(mission, () => GamePlayerManagerAPI.Instance.GetPlayerKeepDoorPosition(ai));
+                int id = 0;
+                for (int dy = 8; dy <= 30 && id == 0; dy += 4)
+                for (int dx = -24; dx <= 24 && id == 0; dx += 4)
+                    if (!run.TrySpawnBuilding(mission, ai, door.X + dx, door.Y + dy, eMappers.MAPPER_TRADEPOST, 0,
+                            out id, out _)) id = 0;
+                Require(id > 0, "AI market placement");
+                yield return run.WaitForTicks(mission, 8);
+            }
+            yield return AutomationWait.Until("AI peasant", () => run.InSimulation(mission, () => CanRecruitFor(ai)));
+            Require(run.InSimulation(mission, () => RecruitAiVariant(ai, log)), "AI recruitment rejected.");
         }
     }
 }

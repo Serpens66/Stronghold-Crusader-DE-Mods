@@ -99,6 +99,7 @@ namespace BugfixesAndQoL
         private bool rememberAiAivSettings = true;
         private bool enableCustomLordListEnhancements = true;
         private bool enableAiMarketOverbuyFix = true;
+        private bool enableAiProcurement = true;
         private bool enableAiStoneReserveFix = true;
         private bool enableAiSellThresholdFix = false;
         private bool enableAiDefensePatrolFix = true;
@@ -570,7 +571,9 @@ namespace BugfixesAndQoL
             }
         }
         public string EnableAiMarketOverbuyFixText => SerpLocalization.Get("BugfixesAndQoL.EnableAiMarketOverbuyFix");
+        public string EnableAiProcurementText => SerpLocalization.Get("BugfixesAndQoL.EnableAiProcurement");
         public string EnableAiMarketOverbuyFixHelpText => SerpLocalization.Get("BugfixesAndQoL.EnableAiMarketOverbuyFixHelp");
+        public string EnableAiProcurementHelpText => SerpLocalization.Get("BugfixesAndQoL.EnableAiProcurementHelp");
         public string EnableAiStoneReserveFixText => SerpLocalization.Get(SerpLocalization.EnableAiStoneReserveFix);
         public string EnableAiSellThresholdFixText => SerpLocalization.Get("BugfixesAndQoL.EnableAiSellThresholdFix");
         public string EnableAiSellThresholdFixHelpText => SerpLocalization.Get("BugfixesAndQoL.EnableAiSellThresholdFixHelp");
@@ -1377,6 +1380,13 @@ namespace BugfixesAndQoL
         }
 
         [SyncHostOnly]
+        public bool EnableAiProcurement
+        {
+            get => enableAiProcurement;
+            set => SetSetting(ref enableAiProcurement, value, nameof(EnableAiProcurement));
+        }
+
+        [SyncHostOnly]
         public bool EnableAiStoneReserveFix
         {
             get => enableAiStoneReserveFix;
@@ -1983,6 +1993,7 @@ namespace BugfixesAndQoL
                 AllowFullAiMultiplayerLobby = true;
                 ShowMpAdvancedSettingsInSingleplayer = true;
                 EnableAiMarketOverbuyFix = true;
+                EnableAiProcurement = true;
                 EnableAiStoneReserveFix = true;
                 EnableAiSellThresholdFix = false;
                 EnableAiDefensePatrolFix = true;

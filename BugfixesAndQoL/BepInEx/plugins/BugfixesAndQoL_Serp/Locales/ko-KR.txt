@@ -773,3 +773,6 @@ BugfixesAndQoL.Groups.Show=Keep control groups visible
 BugfixesAndQoL.Groups.Hide=Turn off persistent control groups
 BugfixesAndQoL.Groups.ShowNumbers=Show group numbers above your units
 BugfixesAndQoL.Groups.HideNumbers=Hide group numbers above your units
+BugfixesAndQoL.EnableAiProcurement=AI가 부족한 상품 구매
+BugfixesAndQoL.EnableAiProcurementHelp=특히 건물 비용을 변경할 때 유용합니다. 건설 및 모집 비용 변경 시 AI가 시장에서 부족한 상품을 구매할 수 있습니다. 모드 상품은 판매 설정이 필요합니다.
+BugfixesAndQoL.SettingsRework.Reason.EnableAiProcurement=시장이나 판매 설정이 없으면 건설 또는 모집이 중단될 수 있습니다.

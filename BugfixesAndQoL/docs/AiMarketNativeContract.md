@@ -10,6 +10,16 @@ Reference native SHA-256:
 No pattern fallback is authorized: an unknown image needs a fresh producer,
 consumer, layout and control-flow audit, not a hash-only update.
 
+## Additional demand from customized costs
+
+The separate host option EnableAiProcurement enables APIShared.Costs.AiProcurement.
+It uses only empty pending cells. It neither pretends to be a native demand producer
+nor acquires an existing overbuy correction record. Existing native requests take
+priority. Ordinary AI buying, including LastStand and the native market gates,
+continues to decide when to fill a request. An order can remain pending or be
+superseded by another source. Mod offers use the supplier ID, price and inventory
+instead of indexing a native cell. See APIShared/docs/PURCHASE_COSTS.md.
+
 ## Owners, data and publication
 
 `APIShared.Economy.AiMarketEvents` owns the native purchase-decision boundary

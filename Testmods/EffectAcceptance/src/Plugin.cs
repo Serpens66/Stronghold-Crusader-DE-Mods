@@ -59,7 +59,7 @@ namespace EffectAcceptance
                 if (scenario == "values" || scenario == "prices")
                 {
                     foreach (var value in new[] { EffectCatalog.TaxIncome, EffectCatalog.MovementSpeed,
-                        EffectCatalog.RecruitmentGold, EffectCatalog.Production, EffectCatalog.DamageFor(HitKind.Fire, false) })
+                        EffectCatalog.RecruitmentGold, EffectCatalog.Production })
                         if (!GameplayEffects.TryEnable(value, out failure))
                         { failure = value + " unavailable: " + failure; return; }
                 }
@@ -69,6 +69,14 @@ namespace EffectAcceptance
                 if (scenario == "absent" || scenario == "baseline" || scenario == "control") return;
                 if (scenario == "camp-only")
                 {
+                // The price scenario also runs with BugfixesAndQoL. It needs no damage hooks.
+                if (scenario == "prices")
+                {
+                    if (!GameEffects.Catalog.TryRegisterEffect(A) || !GameEffects.Catalog.TryRegisterEffect(B))
+                        failure = "Price definition registration failed.";
+                    return;
+                }
+                if (scenario == "values" && !GameplayEffects.TryEnable(EffectCatalog.DamageFor(HitKind.Fire, false), out failure)) return;
                     if (!GameEffects.Catalog.TryRegisterEffect(A)) failure = "HP-only provider failed.";
                     return;
                 }

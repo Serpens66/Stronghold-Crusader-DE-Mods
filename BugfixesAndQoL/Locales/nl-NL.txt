@@ -773,3 +773,6 @@ BugfixesAndQoL.Groups.Show=Keep control groups visible
 BugfixesAndQoL.Groups.Hide=Turn off persistent control groups
 BugfixesAndQoL.Groups.ShowNumbers=Show group numbers above your units
 BugfixesAndQoL.Groups.HideNumbers=Hide group numbers above your units
+BugfixesAndQoL.EnableAiProcurement=AI koopt ontbrekende goederen
+BugfixesAndQoL.EnableAiProcurementHelp=Vooral nuttig als je de bouwkosten van gebouwen wijzigt. De AI kan via de markt tekorten voor aangepaste bouw- en wervingskosten aanvullen. Modgoederen vereisen een aanbod.
+BugfixesAndQoL.SettingsRework.Reason.EnableAiProcurement=Zonder markt of passend aanbod kan bouw of werving stilvallen.

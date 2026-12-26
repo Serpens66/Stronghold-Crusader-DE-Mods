@@ -773,3 +773,6 @@ BugfixesAndQoL.Groups.Show=Keep control groups visible
 BugfixesAndQoL.Groups.Hide=Turn off persistent control groups
 BugfixesAndQoL.Groups.ShowNumbers=Show group numbers above your units
 BugfixesAndQoL.Groups.HideNumbers=Hide group numbers above your units
+BugfixesAndQoL.EnableAiProcurement=AI ซื้อสินค้าที่ขาด
+BugfixesAndQoL.EnableAiProcurementHelp=มีประโยชน์อย่างยิ่งเมื่อเปลี่ยนค่าก่อสร้างอาคาร AI ใช้ตลาดซื้อสินค้าที่ขาดเมื่อเปลี่ยนค่าก่อสร้างและเกณฑ์ทหารได้ สินค้าจากม็อดต้องมีข้อเสนอขาย
+BugfixesAndQoL.SettingsRework.Reason.EnableAiProcurement=หากไม่มีตลาดหรือข้อเสนอที่เหมาะสม การก่อสร้างหรือเกณฑ์ทหารอาจหยุดชะงัก

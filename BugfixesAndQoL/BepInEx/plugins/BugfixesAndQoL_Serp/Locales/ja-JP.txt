@@ -773,3 +773,6 @@ BugfixesAndQoL.Groups.Show=Keep control groups visible
 BugfixesAndQoL.Groups.Hide=Turn off persistent control groups
 BugfixesAndQoL.Groups.ShowNumbers=Show group numbers above your units
 BugfixesAndQoL.Groups.HideNumbers=Hide group numbers above your units
+BugfixesAndQoL.EnableAiProcurement=AIが不足物資を購入
+BugfixesAndQoL.EnableAiProcurementHelp=特に建物の建設費を変更した場合に役立ちます。建設や徴兵の費用が変更されると、AIは市場で不足分を購入できます。MODの物資には販売設定が必要です。
+BugfixesAndQoL.SettingsRework.Reason.EnableAiProcurement=市場や販売設定がないと建設や徴兵が止まる場合があります。

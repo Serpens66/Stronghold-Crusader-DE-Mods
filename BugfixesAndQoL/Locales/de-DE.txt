@@ -773,3 +773,6 @@ BugfixesAndQoL.Groups.Show=Kontrollgruppen dauerhaft anzeigen
 BugfixesAndQoL.Groups.Hide=Daueranzeige der Kontrollgruppen ausschalten
 BugfixesAndQoL.Groups.ShowNumbers=Gruppennummern über eigenen Einheiten anzeigen
 BugfixesAndQoL.Groups.HideNumbers=Gruppennummern über eigenen Einheiten ausblenden
+BugfixesAndQoL.EnableAiProcurement=KI kauft fehlende Waren
+BugfixesAndQoL.EnableAiProcurementHelp=Vor allem bei geänderten Gebäudekosten sinnvoll. Die KI kann fehlende Waren für Bau und Rekrutierung auf ihrem Markt kaufen. Für Mod-Waren ist ein Kaufangebot nötig.
+BugfixesAndQoL.SettingsRework.Reason.EnableAiProcurement=Ohne Markt oder passendes Angebot können Bau und Rekrutierung stocken.

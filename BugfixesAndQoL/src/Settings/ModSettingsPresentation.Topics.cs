@@ -91,6 +91,7 @@ namespace BugfixesAndQoL
         public SettingsOptionPresentation EnableSurrenderAndStatistics => options["EnableSurrenderAndStatistics"];
         public SettingsOptionPresentation EnableRandomOpponentSelectionEnhancements => options["EnableRandomOpponentSelectionEnhancements"];
         public SettingsOptionPresentation EnableAiMarketOverbuyFix => options["EnableAiMarketOverbuyFix"];
+        public SettingsOptionPresentation EnableAiProcurement => options["EnableAiProcurement"];
         public SettingsOptionPresentation EnableAiSelectionRepair => options["EnableAiSelectionRepair"];
         public SettingsOptionPresentation EnableAiRaidTunnelers => options["EnableAiRaidTunnelers"];
         public SettingsOptionPresentation EnableAiStoneReserveFix => options["EnableAiStoneReserveFix"];
@@ -238,6 +239,7 @@ namespace BugfixesAndQoL
             AddOption("EnableRandomOpponentSelectionEnhancements", "bugfixes.enable-random-opponent-selection-enhancements", SettingsCategory.Qol, HostSetup);
             HostAi = AddTopic("HostAi", "bugfixes.topic.host-ai", true);
             AddOption("EnableAiMarketOverbuyFix", "bugfixes.enable-ai-market-overbuy-fix", SettingsCategory.Fixes, HostAi);
+            AddOption("EnableAiProcurement", "bugfixes.enable-ai-procurement", SettingsCategory.Fixes, HostAi);
             AddOption("EnableAiSelectionRepair", "bugfixes.enable-ai-selection-repair", SettingsCategory.Fixes, HostAi);
             AddOption("EnableAiRaidTunnelers", "bugfixes.enable-ai-raid-tunnelers", SettingsCategory.Fixes, HostAi);
             AddOption("EnableAiStoneReserveFix", "bugfixes.enable-ai-stone-reserve-fix", SettingsCategory.Fixes, HostAi);

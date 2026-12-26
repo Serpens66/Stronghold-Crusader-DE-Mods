@@ -147,6 +147,7 @@ namespace BuildingCosts
                 RefreshHumanCostEntries();
                 SettingChanged?.Invoke(nameof(BuildingCosts));
                 OnPropertyChanged(nameof(BuildingCosts));
+                OnPropertyChanged(nameof(ProfileCells));
             }
         }
 
@@ -170,9 +171,10 @@ namespace BuildingCosts
             }
         }
 
-        public string ProfileHumanChange => ProfileHuman + " ±";
-        public string ProfileAIChange => ProfileAI + " ±";
+        public string ProfileHumanChange => "±";
+        public string ProfileAIChange => "±";
         public string ProfileTitle => SerpLocalization.Get("Costs.Profiles");
+        public string ProfileWarning => SerpLocalization.Get("Costs.AIWarning");
         public string ProfileHelp => SerpLocalization.Get("Costs.ProfileHelp");
         public string ProfileHuman => SerpLocalization.Get("Costs.Human");
         public string ProfileAI => SerpLocalization.Get("Costs.AI");
@@ -208,6 +210,24 @@ namespace BuildingCosts
                 var rows = HumanCostEntries;
                 if (priceTarget >= rows.Count) return cells;
                 string key = rows[priceTarget].Key;
+                CostEntryViewModel row = null;
+                foreach (var entry in CostEntries)
+                    if (entry.Key == key) { row = entry; break; }
+                previewDefaults.TryGetValue(key, out var defaults);
+                int? Basis(string good)
+                {
+                    int? Pick(int? configured, int? original) => configured >= 0 ? configured : original;
+                    switch (good)
+                    {
+                        case nameof(eGoods.STORED_WOOD_PLANKS): return Pick(row?.Wood, defaults?.Wood);
+                        case nameof(eGoods.STORED_STONE_BLOCKS): return Pick(row?.Stone, defaults?.Stone);
+                        case nameof(eGoods.STORED_IRON_INGOTS): return Pick(row?.Iron, defaults?.Iron);
+                        case nameof(eGoods.STORED_PITCH_RAW): return Pick(row?.Pitch, defaults?.Pitch);
+                        case nameof(eGoods.STORED_GOLD): return Pick(row?.Gold, defaults?.Gold);
+                        default: return 0;
+                    }
+                }
+                string Total(bool ai, string good) => profiles.Preview(adjustments, key, ai, good, Basis(good));
                 string Read(bool ai, string good) => profiles.Read(key, ai, good);
                 string Change(bool ai, string good) => adjustments.Read(key, ai, good);
                 void EditChange(bool ai, string good, string amount)
@@ -223,9 +243,9 @@ namespace BuildingCosts
                     if (result != null) PlayerCosts = result;
                 }
                 foreach (var good in HumanCostGoods)
-                    cells.Add(new Shared.CostProfileCell(GetLocalizedGoodName(good, good.ToString()), good.ToString(), ProfileHelp, Read, Write, Change, EditChange));
+                    cells.Add(new Shared.CostProfileCell(GetLocalizedGoodName(good, good.ToString()), good.ToString(), ProfileHelp, Read, Write, Change, EditChange, Total));
                 foreach (var good in APIShared.Costs.PurchaseCosts.Goods)
-                    cells.Add(new Shared.CostProfileCell(good.DisplayName, good.Key, good.Key + " · " + ProfileHelp, Read, Write, Change, EditChange));
+                    cells.Add(new Shared.CostProfileCell(good.DisplayName, good.Key, good.Key + " · " + ProfileHelp, Read, Write, Change, EditChange, Total));
                 return cells;
             }
         }
@@ -313,8 +333,12 @@ namespace BuildingCosts
             return rowName + " / " + columnName;
         }
 
+        private readonly Dictionary<string, BuildingCostValues> previewDefaults =
+            new Dictionary<string, BuildingCostValues>(StringComparer.OrdinalIgnoreCase);
+
         public void SetVanillaCostToolTips(Dictionary<eMappers, BuildingCostValues> vanillaCosts)
         {
+            previewDefaults.Clear();
             foreach (CostEntryViewModel entry in CostEntries)
             {
                 if (!Enum.TryParse(entry.Key, true, out eMappers mapper) ||
@@ -325,8 +349,10 @@ namespace BuildingCosts
                     continue;
                 }
 
+                previewDefaults[entry.Key] = values;
                 entry.BuildingToolTip = FormatBuildingToolTip(entry.Key, values);
             }
+            OnPropertyChanged(nameof(ProfileCells));
         }
 
         private string FormatBuildingToolTip(string key, BuildingCostValues values)
@@ -698,6 +724,7 @@ namespace BuildingCosts
             buildingCosts = BuildSerializedCosts();
             SettingChanged?.Invoke(nameof(BuildingCosts));
             OnPropertyChanged(nameof(BuildingCosts));
+            OnPropertyChanged(nameof(ProfileCells));
         }
 
         private string BuildSerializedCosts()

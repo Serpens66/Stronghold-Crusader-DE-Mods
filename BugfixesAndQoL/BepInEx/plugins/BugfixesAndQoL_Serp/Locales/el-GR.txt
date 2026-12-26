@@ -773,3 +773,6 @@ BugfixesAndQoL.Groups.Show=Keep control groups visible
 BugfixesAndQoL.Groups.Hide=Turn off persistent control groups
 BugfixesAndQoL.Groups.ShowNumbers=Show group numbers above your units
 BugfixesAndQoL.Groups.HideNumbers=Hide group numbers above your units
+BugfixesAndQoL.EnableAiProcurement=Η ΤΝ αγοράζει αγαθά που λείπουν
+BugfixesAndQoL.EnableAiProcurementHelp=Χρήσιμο κυρίως όταν αλλάζει το κόστος των κτιρίων. Η ΤΝ μπορεί να χρησιμοποιεί την αγορά για αλλαγμένα κόστη κατασκευής και στρατολόγησης. Τα αγαθά των mod απαιτούν προσφορά.
+BugfixesAndQoL.SettingsRework.Reason.EnableAiProcurement=Χωρίς αγορά ή προσφορά, η κατασκευή ή η στρατολόγηση μπορεί να σταματήσει.

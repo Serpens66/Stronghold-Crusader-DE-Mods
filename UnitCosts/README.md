@@ -8,6 +8,10 @@ Set a shared gold price for each recruitable unit, then choose different prices 
 - You can require an available stable horse for eligible units recruited by human players.
 - Give the AI access to the goods you require or it may stop recruiting those units.
 
+The **=** columns show the prices set in this mod before temporary bonuses. A question mark means the inherited price is unknown.
+
+With **BugfixesAndQoL 1.0.278** or newer and **AI buys missing goods** enabled, an AI with a market can request supplies when it tries to pay. Mod goods need a buy offer. The AI still needs sufficient gold and storage space.
+
 In multiplayer, choose goods that the supplying mod supports in multiplayer. To pay with physically stored goods in multiplayer, use **APIShared 0.114.0 or newer**. A missing required good blocks the purchase.
 
 ## Requirements and settings

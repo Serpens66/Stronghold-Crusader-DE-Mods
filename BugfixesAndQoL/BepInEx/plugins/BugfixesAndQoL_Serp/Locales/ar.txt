@@ -773,3 +773,6 @@ BugfixesAndQoL.Groups.Show=Keep control groups visible
 BugfixesAndQoL.Groups.Hide=Turn off persistent control groups
 BugfixesAndQoL.Groups.ShowNumbers=Show group numbers above your units
 BugfixesAndQoL.Groups.HideNumbers=Hide group numbers above your units
+BugfixesAndQoL.EnableAiProcurement=شراء الذكاء الاصطناعي للسلع الناقصة
+BugfixesAndQoL.EnableAiProcurementHelp=مفيد خصوصًا عند تغيير تكاليف المباني. يمكن للذكاء الاصطناعي شراء السلع الناقصة من السوق عند تعديل تكاليف البناء والتجنيد. تتطلب سلع التعديلات عرضًا.
+BugfixesAndQoL.SettingsRework.Reason.EnableAiProcurement=قد يتوقف البناء أو التجنيد دون سوق أو عرض مناسب.

@@ -1313,6 +1313,11 @@ namespace UnitCosts
             builder.Append(goldCost);
         }
 
+        internal static int? PreviewGold(eChimps unit) =>
+            VanillaGoldCosts.TryGetValue(unit, out int amount) ? amount : (int?)null;
+
+        internal static bool IsTentPurchase(eChimps unit) => TryGetSiegeTentStructure(unit, out _);
+
         private static int GetVanillaTooltipGoldCost(eChimps unitType)
         {
             if (TryGetSiegeTentStructure(unitType, out eStructs siegeTentStructure))

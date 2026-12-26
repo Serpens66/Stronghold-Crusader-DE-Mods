@@ -79,5 +79,6 @@ BuildingCosts.HumanCellHelp=0 = no extra cost; materials: 0 to 100; gold: -10000
 Costs.Profiles=Oyuncuya göre fiyatlar
 Costs.Human=İnsan
 Costs.AI=YZ
-Costs.ProfileHelp=Boş alan temel fiyatı kullanır. 0 fiyatı sıfırlar. ± alanına değişikliği yazın, ör. -4. Bonuslar en son uygulanır.
+Costs.ProfileHelp=Boş alan temel fiyatı kullanır. 0 fiyatı sıfırlar. ± alanına değişikliği yazın, ör. -4. Bonuslar en son uygulanır. = Bonuslar öncesi mod fiyatı. ? Temel fiyat bilinmiyor.
+Costs.AIWarning=BugfixesAndQoL · YZ eksik malları satın alır — Pazar veya uygun teklif yoksa inşaat ya da asker alımı durabilir.
 Costs.Credit=İnşaat altın ödülü (insan)

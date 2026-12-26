@@ -23,7 +23,10 @@ namespace BugfixesAndQoL.AI.Market
             MarketPendingDemandFix.InitializeConsumers(log);
         }
 
-        internal static void ApplySettings(BugfixesAndQoLViewModel settings) =>
+        internal static void ApplySettings(BugfixesAndQoLViewModel settings)
+        {
+            APIShared.Costs.AiProcurement.Enabled = settings != null && settings.EnableMod && settings.EnableAiProcurement;
             MarketPendingDemandFix.SetRequested(settings != null && settings.EnableMod && settings.EnableAiMarketOverbuyFix);
+        }
     }
 }

@@ -773,3 +773,6 @@ BugfixesAndQoL.Groups.Show=Keep control groups visible
 BugfixesAndQoL.Groups.Hide=Turn off persistent control groups
 BugfixesAndQoL.Groups.ShowNumbers=Show group numbers above your units
 BugfixesAndQoL.Groups.HideNumbers=Hide group numbers above your units
+BugfixesAndQoL.EnableAiProcurement=Az MI megveszi a hiányzó árukat
+BugfixesAndQoL.EnableAiProcurementHelp=Főleg az épületek költségeinek módosításakor hasznos. Az MI piacon pótolhatja a módosított építési és toborzási költségekhez hiányzó árukat. A modok áruihoz ajánlat kell.
+BugfixesAndQoL.SettingsRework.Reason.EnableAiProcurement=Piac vagy megfelelő ajánlat nélkül az építkezés vagy toborzás elakadhat.

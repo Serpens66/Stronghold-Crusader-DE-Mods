@@ -24,7 +24,7 @@ namespace EffectAcceptance
                 handle.TryApply("gold", EffectCatalog.RecruitmentGold, group, 0.5m) &&
                 handle.TryApply("speed", EffectCatalog.MovementSpeed, new EffectTarget(soldier), 2m) &&
                 handle.TryApply("batch", EffectCatalog.Production, new EffectTarget(domain: EffectDomain.Building, owner: soldier.Owner), 1.25m) &&
-                handle.TryApply("fire", EffectCatalog.DamageFor(HitKind.Fire, false), group, 0.5m), "Value registration failed.");
+                (priceVariant != null || handle.TryApply("fire", EffectCatalog.DamageFor(HitKind.Fire, false), group, 0.5m)), "Value registration failed.");
         }
 
         private static EffectSubject Home(int player)
@@ -45,7 +45,7 @@ namespace EffectAcceptance
             Require(GameEffects.TryGet(EffectDomain.Unit, saved.Id, out var unit) && unit.GlobalId == saved.GlobalId &&
                 session.RecruitmentPrice(unit.Owner, unit.Type, 40) == 20 &&
                 UnitPathTraits.GetEffectiveMovementDelay(unit.Id, unit.GlobalId, 3) == 1, "Saved speed or gold lost.");
-            Require(session.ResolveHit(session.CaptureAttack(null, HitKind.Fire), unit, 10, 100, 100).Damage == 5,
+            Require(priceVariant != null || session.ResolveHit(session.CaptureAttack(null, HitKind.Fire), unit, 10, 100, 100).Damage == 5,
                 "Saved fire resistance lost.");
             Require(GamePlayerManagerAPI.Instance.TryGetPlayerResourcesById(unit.Owner, out var r) && r != null &&
                 r->r_KeepId > 0 && r->r_KeepDoorId > 0, "Ineligible tax player.");
@@ -99,21 +99,22 @@ namespace EffectAcceptance
             Require(r->r_NextIncomeGoldAmount == 10 && income == 15 && credited == sampled + 15, "Incorrect tax credit.");
             var session = GameEffects.Current;
             CheckBatch(r, log);
-            foreach (string id in new[] { "gold", "tax", "batch", "fire", "speed" })
+            foreach (string id in priceVariant == null ? new[] { "gold", "tax", "batch", "fire", "speed" } : new[] { "gold", "tax", "batch", "speed" })
                 Require(session.For(A).TryRemove(id), "Failed removal: " + id);
             Require(session.RecruitmentPrice(saved.Owner, saved.Type, 40) == 40 &&
                 UnitPathTraits.GetEffectiveMovementDelay(saved.Id, saved.GlobalId, 3) == 3, "Permanent baseline lost.");
             return true;
         }
 
-        private static unsafe bool CanRecruit()
+        private static bool CanRecruit() => CanRecruitFor(saved.Owner);
+        private static unsafe bool CanRecruitFor(int owner)
         {
             var ids = new List<int>();
             GameUnitManagerAPI.Instance.GetAllUnits(ids, unitType: eChimps.CHIMP_TYPE_PEASANT);
             foreach (int id in ids)
             {
                 if (!GameUnitManagerAPI.Instance.TryGetUnitById(id, out var u) || !UnitAccess.IsReallyAlive(u) ||
-                    u->r_ControllableForPlayerId != saved.Owner) continue;
+                    u->r_ControllableForPlayerId != owner) continue;
                 int state = u->r_AIState;
                 if (state != 4 && state != 5 && state != 106 && state != 109 && state != 110) return true;
             }

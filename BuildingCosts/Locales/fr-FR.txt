@@ -79,5 +79,6 @@ BuildingCosts.HumanCellHelp=0 = no extra cost; materials: 0 to 100; gold: -10000
 Costs.Profiles=Prix par joueur
 Costs.Human=Humain
 Costs.AI=IA
-Costs.ProfileHelp=Laissez vide pour le prix de base ou indiquez 0 pour annuler le prix. Dans ±, saisissez la variation, par ex. -4. Les bonus sont appliqués en dernier.
+Costs.ProfileHelp=Laissez vide pour le prix de base ou indiquez 0 pour annuler le prix. Dans ±, saisissez la variation, par ex. -4. Les bonus sont appliqués en dernier. = Prix du mod avant bonus. ? Prix de base inconnu.
+Costs.AIWarning=BugfixesAndQoL · Achat des marchandises manquantes par l’IA — Sans marché ou offre adaptée, construction et recrutement peuvent être bloqués.
 Costs.Credit=Prime de construction en or (humain)

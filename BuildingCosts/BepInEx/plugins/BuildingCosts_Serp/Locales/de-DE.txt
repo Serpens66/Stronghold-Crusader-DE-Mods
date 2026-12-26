@@ -79,5 +79,6 @@ BuildingCosts.HumanCellHelp=0 = keine Zusatzkosten; Waren: 0 bis 100; Gold: -100
 Costs.Profiles=Preise nach Spieler
 Costs.Human=Mensch
 Costs.AI=KI
-Costs.ProfileHelp=Leer übernimmt den Grundpreis. 0 setzt den Preis auf null. In ± den Auf- oder Abschlag eingeben, z. B. -4. Danach gelten Boni.
+Costs.ProfileHelp=Leer übernimmt den Grundpreis. 0 setzt den Preis auf null. In ± den Auf- oder Abschlag eingeben, z. B. -4. Danach gelten Boni. = Preis dieses Mods vor Boni. ? Grundpreis unbekannt.
+Costs.AIWarning=Die KI braucht für neue Waren die Beschaffungsoption in BugfixesAndQoL und einen Markt. Für Mod-Waren muss ein Kaufangebot vorliegen. Sonst können Bau oder Rekrutierung stocken.
 Costs.Credit=Bauprämie in Gold (Mensch)

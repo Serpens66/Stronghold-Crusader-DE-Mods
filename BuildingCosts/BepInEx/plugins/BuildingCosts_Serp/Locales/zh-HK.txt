@@ -79,5 +79,6 @@ BuildingCosts.HumanCellHelp=0 = no extra cost; materials: 0 to 100; gold: -10000
 Costs.Profiles=按玩家設定價格
 Costs.Human=人類
 Costs.AI=電腦
-Costs.ProfileHelp=留空沿用基礎價格，填 0 將價格歸零。在 ± 欄輸入調整值，例如 -4。最後套用加成。
+Costs.ProfileHelp=留空沿用基礎價格，填 0 將價格歸零。在 ± 欄輸入調整值，例如 -4。最後套用加成。 = 此模組加成前的價格。? 基礎價格未知。
+Costs.AIWarning=BugfixesAndQoL · AI 購買短缺物資 — 沒有市場或合適報價可能令建造或招募停頓。
 Costs.Credit=建造金幣獎勵（玩家）

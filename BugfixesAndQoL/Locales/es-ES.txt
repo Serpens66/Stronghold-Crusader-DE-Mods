@@ -773,3 +773,6 @@ BugfixesAndQoL.Groups.Show=Keep control groups visible
 BugfixesAndQoL.Groups.Hide=Turn off persistent control groups
 BugfixesAndQoL.Groups.ShowNumbers=Show group numbers above your units
 BugfixesAndQoL.Groups.HideNumbers=Hide group numbers above your units
+BugfixesAndQoL.EnableAiProcurement=La IA compra bienes que faltan
+BugfixesAndQoL.EnableAiProcurementHelp=Especialmente útil si cambias el coste de los edificios. La IA puede usar el mercado para cubrir costes modificados de construcción y reclutamiento. Los bienes de mods requieren una oferta.
+BugfixesAndQoL.SettingsRework.Reason.EnableAiProcurement=Sin mercado u oferta adecuada, la construcción o el reclutamiento pueden detenerse.

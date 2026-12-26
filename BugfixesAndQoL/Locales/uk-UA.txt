@@ -773,3 +773,6 @@ BugfixesAndQoL.Groups.Show=Keep control groups visible
 BugfixesAndQoL.Groups.Hide=Turn off persistent control groups
 BugfixesAndQoL.Groups.ShowNumbers=Show group numbers above your units
 BugfixesAndQoL.Groups.HideNumbers=Hide group numbers above your units
+BugfixesAndQoL.EnableAiProcurement=ШІ купує відсутні товари
+BugfixesAndQoL.EnableAiProcurementHelp=Особливо корисно в разі зміни вартості будівель. ШІ може купувати на ринку товари за змінених витрат на будівництво та найм. Для товарів із модів потрібна пропозиція.
+BugfixesAndQoL.SettingsRework.Reason.EnableAiProcurement=Без ринку або пропозиції будівництво чи найм можуть зупинитися.

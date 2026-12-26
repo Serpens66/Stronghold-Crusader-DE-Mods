@@ -79,5 +79,6 @@ BuildingCosts.HumanCellHelp=0 = no extra cost; materials: 0 to 100; gold: -10000
 Costs.Profiles=プレイヤー別の価格
 Costs.Human=人間
 Costs.AI=AI
-Costs.ProfileHelp=空欄は基本価格を引き継ぎ、0 は価格をゼロにします。± に変更量（例 -4）を入力します。ボーナスは最後に適用されます。
+Costs.ProfileHelp=空欄は基本価格を引き継ぎ、0 は価格をゼロにします。± に変更量（例 -4）を入力します。ボーナスは最後に適用されます。 ＝ ボーナス適用前のこのMODの価格。? 基本価格不明。
+Costs.AIWarning=BugfixesAndQoL · AIが不足物資を購入 — 市場や販売設定がないと建設や徴兵が止まる場合があります。
 Costs.Credit=建設時の金貨報酬（人間）

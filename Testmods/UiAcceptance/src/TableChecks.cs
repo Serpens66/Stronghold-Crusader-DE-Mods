@@ -52,6 +52,45 @@ namespace InGameTestFramework
             Check("BuildingCosts", "BuildingCosts", "CostEntries", "Gold", building, otherBuilding,
                 "2,3,4,5,7", "-1,-1,-1,-1,-1", 7, -1);
             Check("UnitCosts", "UnitCosts", "CostEntries", "Gold", unit, otherUnit, "7,1", "-1,0", 7, -1);
+            void CheckPreview(string mod, string target, string entries, string price)
+            {
+                object vm = Read(BepInEx.Bootstrap.Chainloader.PluginInfos[mod + "_Serp"].Instance, "Settings");
+                var basis = vm.GetType().GetProperty(mod);
+                var fixedCost = vm.GetType().GetProperty("PlayerCosts");
+                var delta = vm.GetType().GetProperty("HumanExtra" + mod);
+                var index = vm.GetType().GetProperty("ProfileIndex");
+                var oldBasis = basis.GetValue(vm);
+                var oldFixed = fixedCost.GetValue(vm);
+                var oldDelta = delta.GetValue(vm);
+                var oldIndex = index.GetValue(vm);
+                try
+                {
+                    basis.SetValue(vm, target + "=" + price);
+                    fixedCost.SetValue(vm, "A," + target + ",STORED_GOLD,20");
+                    delta.SetValue(vm, "v2|H," + target + ",STORED_GOLD,-4;A," + target + ",STORED_GOLD,3");
+                    index.SetValue(vm, ((IEnumerable)Read(vm, entries)).Cast<object>().ToList()
+                        .FindIndex(r => (string)Read(r, "Key") == target));
+                    object gold = ((IEnumerable)Read(vm, "ProfileCells")).Cast<object>().First();
+                    string Total(string role) => (string)Read(gold, role + "Total");
+                    Runner.Require(Total("Human") == "3" && Total("AI") == "23",
+                        mod + " preview mismatch " + Total("Human") + "/" + Total("AI"));
+                    gold.GetType().GetProperty("Human").SetValue(gold, "0");
+                    gold.GetType().GetProperty("AIChange").SetValue(gold, "-5");
+                    Runner.Require(Total("Human") == "0" && Total("AI") == "15", mod + " preview edit");
+                    string warning = (string)Read(vm, "ProfileWarning");
+                    Runner.Require(!string.IsNullOrWhiteSpace(warning) && !warning.Contains("Costs.AIWarning"), mod + " AI warning");
+                    AcceptLog.Info("PRICE_PREVIEW " + mod + " 3/23 -> 0/15 and localized warning");
+                }
+                finally
+                {
+                    index.SetValue(vm, oldIndex);
+                    delta.SetValue(vm, oldDelta);
+                    fixedCost.SetValue(vm, oldFixed);
+                    basis.SetValue(vm, oldBasis);
+                }
+            }
+            CheckPreview("BuildingCosts", building, "HumanCostEntries", "2,3,4,5,7");
+            CheckPreview("UnitCosts", unit, "ExtraCostEntries", "7,1");
             var costs = Read(BepInEx.Bootstrap.Chainloader.PluginInfos["UnitCosts_Serp"].Instance, "Settings");
             var first = ((IEnumerable)Read(costs, "ExtraCostEntries")).Cast<object>().First();
             string tail = string.Concat(Enumerable.Repeat(",0", ((ICollection)Read(first, "CostCells")).Count));

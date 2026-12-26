@@ -83,4 +83,5 @@ Common.PresetLoadFailedTitle=Preset load failed
 Costs.Profiles=按玩家设置价格
 Costs.Human=人类
 Costs.AI=电脑
-Costs.ProfileHelp=留空沿用基础价格，填 0 将价格清零。在 ± 栏输入调整值，例如 -4。最后应用加成。
+Costs.ProfileHelp=留空沿用基础价格，填 0 将价格清零。在 ± 栏输入调整值，例如 -4。最后应用加成。 = 本模组加成前的价格。? 基础价格未知。
+Costs.AIWarning=BugfixesAndQoL · AI 购买短缺物资 — 没有市场或合适的报价可能导致建造或招募停滞。

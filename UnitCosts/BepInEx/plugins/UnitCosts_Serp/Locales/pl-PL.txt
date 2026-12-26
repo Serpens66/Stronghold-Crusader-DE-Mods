@@ -83,4 +83,5 @@ Common.PresetLoadFailedTitle=Preset load failed
 Costs.Profiles=Ceny według gracza
 Costs.Human=Człowiek
 Costs.AI=SI
-Costs.ProfileHelp=Puste pole zachowuje cenę bazową. 0 zeruje cenę. W ± wpisz zmianę, np. -4. Premie są stosowane na końcu.
+Costs.ProfileHelp=Puste pole zachowuje cenę bazową. 0 zeruje cenę. W ± wpisz zmianę, np. -4. Premie są stosowane na końcu. = Cena z moda przed premiami. ? Nieznana cena bazowa.
+Costs.AIWarning=BugfixesAndQoL · SI kupuje brakujące towary — Bez rynku lub odpowiedniej oferty budowa albo rekrutacja może utknąć.

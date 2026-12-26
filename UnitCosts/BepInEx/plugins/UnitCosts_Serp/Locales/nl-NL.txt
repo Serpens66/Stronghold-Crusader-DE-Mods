@@ -83,4 +83,5 @@ Common.PresetLoadFailedTitle=Preset load failed
 Costs.Profiles=Prijzen per speler
 Costs.Human=Mens
 Costs.AI=AI
-Costs.ProfileHelp=Leeg gebruikt de basisprijs. 0 zet de prijs op nul. Vul bij ± de wijziging in, zoals -4. Bonussen gelden als laatste.
+Costs.ProfileHelp=Leeg gebruikt de basisprijs. 0 zet de prijs op nul. Vul bij ± de wijziging in, zoals -4. Bonussen gelden als laatste. = Prijs van deze mod vóór bonussen. ? Basisprijs onbekend.
+Costs.AIWarning=BugfixesAndQoL · AI koopt ontbrekende goederen — Zonder markt of passend aanbod kan bouw of werving stilvallen.

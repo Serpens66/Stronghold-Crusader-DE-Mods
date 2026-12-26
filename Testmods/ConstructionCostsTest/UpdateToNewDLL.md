@@ -22,3 +22,8 @@ active plan 379E744, counts 379EC5C, targets 379E7AC and devices 379E45C.
 Check the row table 402FF2C, tile Y 3AAE2A4 and tower slot 4B6AA50 against
 the live tower before invoking the dispatcher. Only the first two device
 rows may run. Revalidate 29D7B, 29DBD, 29E27 and 29E8E for both tower weapons.
+
+The registered-base layout includes BuildingCosts and BugfixesAndQoL with AI procurement enabled.
+After checking the same image, revalidate the AI purchase decision at 3EC90, the AIC root
+404C950, tradepost identity, 3974 access gate and 2A70 pending cells against the active SDK.
+The isolated tower case restores the original pending table and gate after a single decision.
