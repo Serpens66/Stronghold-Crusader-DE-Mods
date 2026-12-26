@@ -139,7 +139,7 @@ namespace Pathfinding.UnitCommands {
   __ENGINE__
   private void Tick() {
    Exception error=null;
-   var worker=new Thread(()=> { try { EngineRunHook(false); }catch(Exception e){error=e;} });
+   var worker=new Thread(()=> { try { EngineRunHook(engineRunOriginal,false); }catch(Exception e){error=e;} });
    worker.Start();worker.Join();if(error!=null)throw error;
   }
   private FakeNative Setup() {
