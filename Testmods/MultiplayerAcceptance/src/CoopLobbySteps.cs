@@ -33,6 +33,7 @@ namespace InGameTestFramework
             });
             Runner.Register("Coop.HostExtendedData", HostExtendedDataCoop);
             Runner.Register("Coop.RejectStart", RejectCoopStart);
+            Runner.Register("Coop.Rejoin", RejoinCoop);
             Runner.Register("Coop.ExpectNoLaunch", ExpectNoCoopLaunch);
             Runner.Register("Coop.WaitPackageReady", WaitPackageReady);
             Runner.Register("Coop.ExpectExtendedDataMission", ExpectExtendedDataCoopMission);

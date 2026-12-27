@@ -71,6 +71,7 @@
     "Coop.HostAndCustomize",
     "Coop.HostExtendedData",
     "Coop.RejectStart",
+    "Coop.Rejoin",
     "Coop.ExpectNoLaunch",
     "Coop.ReleaseExtendedDataReceipt",
     "Coop.RepeatExtendedDataPlay",

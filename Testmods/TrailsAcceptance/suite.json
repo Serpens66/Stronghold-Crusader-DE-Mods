@@ -46,6 +46,18 @@
       "client": "MP-coop-leave-ready-client.json"
     },
     {
+      "id": "MP-coop-rejoin-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-coop-rejoin-host",
+      "role": "host",
+      "client": "MP-coop-rejoin-client.json",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
       "id": "MP-coop-trail-client",
       "role": "client"
     },

@@ -37,6 +37,8 @@ namespace BugfixesAndQoL
         private readonly Dictionary<ulong, byte[]> incomingChunks = new Dictionary<ulong, byte[]>();
         private readonly HashSet<ulong> expectedAcks = new HashSet<ulong>();
         private readonly HashSet<ulong> receivedAcks = new HashSet<ulong>();
+        private readonly List<Platform_Multiplayer.MPLobbyMember> transferPeers =
+            new List<Platform_Multiplayer.MPLobbyMember>();
         private StableMessageChannel<MultiplayerAivSyncPacket> channel;
         private Hook hostStartHook;
         private Hook startGameHook;
@@ -224,6 +226,7 @@ namespace BugfixesAndQoL
                         extendedTransferLobbyId))
                 {
                     // A fresh Vanilla-sized selection needs no custom traffic or import context.
+                    ClearHostTransfer();
                     confirmedManifest = null;
                     extendedTransferLobbyId = 0UL;
                     SyncStatusText = string.Empty;
@@ -253,7 +256,8 @@ namespace BugfixesAndQoL
             // APIShared can still be preparing the map, or have rejected it. Let its own
             // coordinator handle an identical retry without sending a second AIV Begin.
             if (MultiplayerAivSyncPolicy.CanReuseHostApproval(
-                ReferenceEquals(confirmedHostLobby, platform.activeLobby) && confirmedManifest != null,
+                ReferenceEquals(confirmedHostLobby, platform.activeLobby) && confirmedManifest != null &&
+                    StillJoined(platform.activeLobby),
                 activeManifestHash, hash, rosterFingerprint, roster, sourceFingerprint, selection))
             {
                 continuingHostStart = true;
@@ -271,8 +275,12 @@ namespace BugfixesAndQoL
             pendingHostManifest = MultiplayerAivSyncProtocol.Decode(encoded);
             expectedAcks.Clear();
             receivedAcks.Clear();
-            foreach (CSteamID member in GetHumanPeers(platform.activeLobby))
-                expectedAcks.Add(member.m_SteamID);
+            transferPeers.Clear();
+            foreach (var member in GetHumanPeers(platform.activeLobby))
+            {
+                transferPeers.Add(member);
+                expectedAcks.Add(member.id.m_SteamID);
+            }
             transferStartedTimestamp = Stopwatch.GetTimestamp();
             rosterFingerprint = roster;
             sourceFingerprint = selection;
@@ -547,7 +555,8 @@ namespace BugfixesAndQoL
             FRONT_Multiplayer frontend = MainViewModel.viewModelLoaded
                 ? MainViewModel.Instance?.FRONTMultiplayer
                 : null;
-            if (!string.Equals(rosterFingerprint, BuildRosterFingerprint(platform.activeLobby), StringComparison.Ordinal) ||
+            if (!StillJoined(platform.activeLobby) ||
+                !string.Equals(rosterFingerprint, BuildRosterFingerprint(platform.activeLobby), StringComparison.Ordinal) ||
                 !string.Equals(sourceFingerprint, BuildSelectionFingerprint(frontend, platform.activeLobby), StringComparison.Ordinal))
                 throw new InvalidOperationException("AIV selection or lobby roster changed during synchronization.");
             MultiplayerAivManifest currentManifest = BuildHostManifest(platform, frontend);
@@ -803,7 +812,7 @@ namespace BugfixesAndQoL
                 Platform_Multiplayer platform = Platform_Multiplayer.Instance;
                 bool timedOut = Stopwatch.GetTimestamp() - transferStartedTimestamp >
                     TimeoutSeconds * Stopwatch.Frequency;
-                if (platform?.activeLobby == null ||
+                if (platform?.activeLobby == null || !StillJoined(platform.activeLobby) ||
                     MultiplayerAivSyncPolicy.HasContextChanged(
                         rosterFingerprint,
                         BuildRosterFingerprint(platform.activeLobby),
@@ -935,7 +944,16 @@ namespace BugfixesAndQoL
               platform.activeLobby.id.m_SteamID != 0 &&
               GetHumanPeers(platform.activeLobby).Any()));
 
-        private static IEnumerable<CSteamID> GetHumanPeers(Platform_Multiplayer.MPLobby lobby)
+        // The regular roster fingerprint detects added or removed IDs. Vanilla keeps
+        // each member object across refreshes but replaces it on a same-ID rejoin.
+        private bool StillJoined(Platform_Multiplayer.MPLobby lobby)
+        {
+            foreach (var peer in transferPeers)
+                if (!lobby.members.Contains(peer)) return false;
+            return true;
+        }
+
+        private static IEnumerable<Platform_Multiplayer.MPLobbyMember> GetHumanPeers(Platform_Multiplayer.MPLobby lobby)
         {
             CSteamID local = SteamUser.GetSteamID();
             foreach (Platform_Multiplayer.MPLobbyMember member in lobby.members)
@@ -943,14 +961,14 @@ namespace BugfixesAndQoL
                 if (member == null || member.dummyToBeKicked ||
                     (member.SkirmishMember && !member.SkirmishHumanMember) || member.id == local)
                     continue;
-                yield return member.id;
+                yield return member;
             }
         }
 
         private static string BuildRosterFingerprint(Platform_Multiplayer.MPLobby lobby) =>
             lobby == null
                 ? string.Empty
-                : string.Join(",", GetHumanPeers(lobby).Select(id => id.m_SteamID).OrderBy(id => id));
+                : string.Join(",", GetHumanPeers(lobby).Select(member => member.id.m_SteamID).OrderBy(id => id));
 
         private static string BuildSelectionFingerprint(
             FRONT_Multiplayer frontend,
@@ -1025,6 +1043,7 @@ namespace BugfixesAndQoL
             transferInProgress = false;
             pendingHostManifest = null;
             confirmedHostLobby = null;
+            transferPeers.Clear();
             expectedAcks.Clear();
             receivedAcks.Clear();
             activeManifestHash = string.Empty;
