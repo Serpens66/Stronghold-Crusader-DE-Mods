@@ -6,13 +6,16 @@ Set a shared gold price for each recruitable unit, then choose different prices 
 - **No Weapons** removes a European unit’s usual equipment requirements for everyone, including horses for knights. Goods you add separately still apply.
 - The recruitment menu shows your current price, including temporary discounts and surcharges. You need all required goods to recruit.
 - You can require an available stable horse for eligible units recruited by human players.
-- Give the AI access to the goods you require or it may stop recruiting those units.
 
 The **=** columns show the prices set in this mod before temporary bonuses. A question mark means the inherited price is unknown.
 
-With **BugfixesAndQoL 1.0.278+**, **APIShared 0.118.1+** and **AI buys missing goods** enabled, the AI uses its stock first. With a market and enough gold it can buy missing goods directly for the order, even if storage is full. A failed order leaves no purchased goods behind. Mod goods need a buy offer.
+## AI purchases and limits
 
-In multiplayer, choose goods that the supplying mod supports in multiplayer. To pay with physically stored goods in multiplayer, use **APIShared 0.114.0 or newer**. A missing required good blocks the purchase.
+With **BugfixesAndQoL 1.0.278+**, **APIShared 0.118.1+** and **AI buys missing goods** enabled, the AI uses its stock first. It needs a working market and enough gold for both the order and any missing goods. Purchases go straight to the order, even with full storage. A failed order leaves no purchased goods behind.
+
+The AI can use a mod good it already owns. To buy more, it needs an active offer from the supplying mod or another mod. The AI can stop recruiting a unit if its price is too high or a required good is unavailable. Direct purchases do not supply the usual weapons, armour or stable horses. Those requirements still apply unless removed separately.
+
+In multiplayer, choose goods that the supplying mod supports in multiplayer. To pay with physically stored goods in multiplayer, use **APIShared 0.114.0 or newer**. If the mod that provides a required good is missing, the order cannot be completed.
 
 ## Requirements and settings
 

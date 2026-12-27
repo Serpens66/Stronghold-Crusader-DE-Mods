@@ -131,7 +131,20 @@ namespace BugfixesAndQoL
         {
             Set("attempted", 0); Set("installed", 0); Set("transpilerReady", 0); Set("faulted", 0); Set("enabled", 0);
             var settings = new BugfixesAndQoLViewModel();
-            TroopPanelPageCountFix.Install(null, settings);
+            // The console fixture has no Unity startup. GameEdits now requires its main-thread context.
+            var previous = System.Threading.SynchronizationContext.Current;
+            try
+            {
+                var contextType = typeof(UnityEngine.Object).Assembly.GetType("UnityEngine.UnitySynchronizationContext", true);
+                var context = (System.Threading.SynchronizationContext)Activator.CreateInstance(contextType,
+                    BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public, null,
+                    new object[] { System.Threading.Thread.CurrentThread.ManagedThreadId }, null);
+                System.Threading.SynchronizationContext.SetSynchronizationContext(context);
+                typeof(GameEdits).Assembly.GetType("APIShared.Internal.UnityMainThreadDispatch", true)
+                    .GetMethod("InitializeForCurrentThread", BindingFlags.Public | BindingFlags.Static).Invoke(null, null);
+                TroopPanelPageCountFix.Install(null, settings);
+            }
+            finally { System.Threading.SynchronizationContext.SetSynchronizationContext(previous); }
             Check((int)Get("installed") == 1 && (int)Get("transpilerReady") == 1 && (int)Get("faulted") == 0 &&
                 (int)Get("enabled") == 1, "real HUD method accepts production preflight and permanent Harmony installation");
             settings.EnableTroopPanelPageCountFix = false;

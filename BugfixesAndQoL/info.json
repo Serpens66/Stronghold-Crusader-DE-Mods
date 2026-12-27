@@ -3,7 +3,7 @@
   "Author": "Serpens66",
   "Name": "Bugfixes and QoL",
   "Description": "Bug fixes and quality-of-life improvements for Stronghold Crusader Definitive Edition.",
-  "Version": "1.0.282",
+  "Version": "1.0.284",
   "Website": "https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/tree/main",
   "MinimumScriptExtenderVersion": "2.14.4",
   "MaximumScriptExtenderVersion": "",
@@ -16,6 +16,18 @@
   "Manifest": 1,
   "NetworkMode": 1,
   "SerpChangelog": [
+    {
+      "Version": "1.0.284",
+      "Changes": [
+        "Prevent a black flash or leftover map border when middle-clicking a troop icon to jump across the map."
+      ]
+    },
+    {
+      "Version": "1.0.283",
+      "Changes": [
+        "Avoid sending AI castle data twice when a multiplayer start is requested again before the map opens."
+      ]
+    },
     {
       "Version": "1.0.282",
       "Changes": [

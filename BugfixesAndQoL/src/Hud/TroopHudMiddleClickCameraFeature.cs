@@ -61,6 +61,9 @@ namespace BugfixesAndQoL
         private readonly ManualLogSource log;
         private readonly BugfixesAndQoLViewModel settings;
         private bool commandFailureLogged;
+        private APIShared.IMissionLifecycleCapability missions;
+        private long pendingSession;
+        private int pendingUnit;
 
         public TroopHudMiddleClickCameraFeature(
             ManualLogSource log,
@@ -91,8 +94,7 @@ namespace BugfixesAndQoL
 
                 GameData gameData = GameData.Instance;
                 GameUnitManagerAPI unitApi = GameUnitManagerAPI.Instance;
-                GamePlayerManagerAPI playerApi = GamePlayerManagerAPI.Instance;
-                if (gameData == null || unitApi == null || playerApi == null)
+                if (gameData == null || unitApi == null)
                 {
                     return;
                 }
@@ -116,7 +118,7 @@ namespace BugfixesAndQoL
                         continue;
                     }
 
-                    playerApi.SetScreenCenterToUnit(unitId);
+                    JumpToUnit(unitId);
                     return;
                 }
             }
@@ -136,15 +138,56 @@ namespace BugfixesAndQoL
                 return;
             try
             {
-                GamePlayerManagerAPI.Instance?.SetScreenCenterToUnit(unitId);
+                // Noesis can deliver the click after Director has prepared the visible
+                // rows. Register once on first use and move only in the camera phase.
+                if (missions == null)
+                {
+                    if (!APIShared.ApiShared.ForMod(BugfixesAndQoLPlugin.PluginGuid)
+                        .TryGetMissionLifecycle(out var lifecycle, out var diagnostic))
+                        throw new InvalidOperationException("Camera jump lifecycle unavailable: " + diagnostic);
+                    APIShared.Events.GameHooks.RegisterCamera(
+                        BugfixesAndQoLPlugin.PluginGuid, "troop-hud-jump", CameraUpdate);
+                    missions = lifecycle;
+                }
+
+                var session = missions.Current;
+                if (session == null) return;
+                pendingSession = session.SessionId;
+                pendingUnit = unitId;
             }
             catch (Exception ex)
             {
-                if (commandFailureLogged) return;
-                commandFailureLogged = true;
-                Shared.DebugLogHelper.LogErrorLimited(log, "BugfixesAndQoL/TroopHudMiddleClickCameraFeature/JumpToUnit", $"Bugfixes and QoL category middle-click camera jump failed: {ex}");
+                LogJumpFailure(ex);
             }
         }
 
+        private void CameraUpdate(Action<CameraControls2D> next, CameraControls2D camera)
+        {
+            int id = pendingUnit;
+            if (id > 0)
+            {
+                pendingUnit = 0;
+                try
+                {
+                    if (settings.EnableClientFeatures && settings.EnableTroopHudMiddleClickCameraJump &&
+                        missions.Current?.SessionId == pendingSession &&
+                        APIShared.UnitAccess.TryGetById(GameUnitManagerAPI.Instance, id, out GameUnit* unit, out _) &&
+                        unit != null && APIShared.UnitAccess.IsReallyAlive(unit))
+                        GamePlayerManagerAPI.Instance?.SetScreenCenterToUnit(id);
+                }
+                catch (Exception ex)
+                {
+                    LogJumpFailure(ex);
+                }
+            }
+            next(camera);
+        }
+
+        private void LogJumpFailure(Exception ex)
+        {
+            if (commandFailureLogged) return;
+            commandFailureLogged = true;
+            Shared.DebugLogHelper.LogErrorLimited(log, "BugfixesAndQoL/TroopHudMiddleClickCameraFeature/JumpToUnit", $"Bugfixes and QoL middle-click camera jump failed: {ex}");
+        }
     }
 }

@@ -12,6 +12,7 @@ namespace InGameTestFramework
             Runner.Register("AiMarket.Start", _ => GameSteps.Do(AiMarketProbe.Start));
             TannerSteps.Register();
             WorkerProductionSteps.Register();
+            if (scenario.Series == "SP-worker-production") WorkerProductionSteps.ArmFlourEffect();
         }
     }
 }

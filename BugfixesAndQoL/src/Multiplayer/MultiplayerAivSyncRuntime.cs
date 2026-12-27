@@ -62,7 +62,9 @@ namespace BugfixesAndQoL
         private ulong extendedTransferLobbyId;
         private string syncStatusText = string.Empty;
         private bool transferInProgress;
-        private bool bypassHostStartHook;
+        private bool continuingHostStart;
+        private Platform_Multiplayer.MPLobby confirmedHostLobby;
+        private MultiplayerAivManifest pendingHostManifest;
         private bool initialized;
         private Platform_Multiplayer.MPLobby statusLobby;
         private string statusFailure;
@@ -179,7 +181,13 @@ namespace BugfixesAndQoL
 
         private void HostStartGameHook(Platform_Multiplayer self)
         {
-            if (!transferInProgress && ClearLaunchStatus()) LobbyLaunchStatus.RequestRefresh();
+            if (continuingHostStart || transferInProgress) return;
+            // HostStartGame only publishes GO. The frontend calls StartGame asynchronously.
+            // Never replace an approved manifest during that handoff.
+            if (confirmedHostLobby != null && ReferenceEquals(confirmedHostLobby, self?.activeLobby) &&
+                confirmedManifest != null && self.activeLobby.isHost &&
+                self.activeLobby.startGame?.StartsWith("GO!", StringComparison.Ordinal) == true) return;
+            if (ClearLaunchStatus()) LobbyLaunchStatus.RequestRefresh();
             FRONT_Multiplayer selectionFrontend = MainViewModel.viewModelLoaded
                 ? MainViewModel.Instance?.FRONTMultiplayer : null;
             if (self?.activeLobby?.isHost == true &&
@@ -199,14 +207,11 @@ namespace BugfixesAndQoL
                     return;
                 }
             }
-            if (bypassHostStartHook || !IsFeatureActive() || !IsEligibleLobby(self))
+            if (!IsFeatureActive() || !IsEligibleLobby(self))
             {
                 hostStartTrampoline(self);
                 return;
             }
-            if (transferInProgress)
-                return;
-
             try
             {
                 FRONT_Multiplayer frontend = MainViewModel.viewModelLoaded
@@ -242,20 +247,35 @@ namespace BugfixesAndQoL
             MultiplayerAivManifest manifest)
         {
             byte[] encoded = MultiplayerAivSyncProtocol.Encode(manifest);
+            string hash = MultiplayerAivSyncProtocol.ToHex(MultiplayerAivSyncProtocol.HashBytes(encoded));
+            string roster = BuildRosterFingerprint(platform.activeLobby);
+            string selection = BuildSelectionFingerprint(frontend, platform.activeLobby);
+            // APIShared can still be preparing the map, or have rejected it. Let its own
+            // coordinator handle an identical retry without sending a second AIV Begin.
+            if (MultiplayerAivSyncPolicy.CanReuseHostApproval(
+                ReferenceEquals(confirmedHostLobby, platform.activeLobby) && confirmedManifest != null,
+                activeManifestHash, hash, rosterFingerprint, roster, sourceFingerprint, selection))
+            {
+                continuingHostStart = true;
+                try { hostStartTrampoline(platform); }
+                finally { continuingHostStart = false; }
+                return;
+            }
+            confirmedHostLobby = null;
+            confirmedManifest = null;
             byte[] compressed = MultiplayerAivSyncProtocol.Compress(encoded);
             List<byte[]> chunks = MultiplayerAivSyncProtocol.Split(compressed);
-            string hash = MultiplayerAivSyncProtocol.ToHex(MultiplayerAivSyncProtocol.HashBytes(encoded));
             activeManifestHash = hash;
 
             generation = generation == int.MaxValue ? 1 : generation + 1;
-            confirmedManifest = MultiplayerAivSyncProtocol.Decode(encoded);
+            pendingHostManifest = MultiplayerAivSyncProtocol.Decode(encoded);
             expectedAcks.Clear();
             receivedAcks.Clear();
             foreach (CSteamID member in GetHumanPeers(platform.activeLobby))
                 expectedAcks.Add(member.m_SteamID);
             transferStartedTimestamp = Stopwatch.GetTimestamp();
-            rosterFingerprint = BuildRosterFingerprint(platform.activeLobby);
-            sourceFingerprint = BuildSelectionFingerprint(frontend, platform.activeLobby);
+            rosterFingerprint = roster;
+            sourceFingerprint = selection;
             transferInProgress = expectedAcks.Count > 0;
             if (transferInProgress)
             {
@@ -523,7 +543,7 @@ namespace BugfixesAndQoL
 
         private void ContinueVanillaStart(Platform_Multiplayer platform)
         {
-            ValidateManifestAgainstLobby(platform, confirmedManifest);
+            ValidateManifestAgainstLobby(platform, pendingHostManifest);
             FRONT_Multiplayer frontend = MainViewModel.viewModelLoaded
                 ? MainViewModel.Instance?.FRONTMultiplayer
                 : null;
@@ -536,11 +556,14 @@ namespace BugfixesAndQoL
             if (!string.Equals(activeManifestHash, currentManifestHash, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("AIV binary data changed during synchronization.");
 
+            continuingHostStart = true;
             transferInProgress = false;
-            SyncStatusText = SerpLocalization.Get("BugfixesAndQoL.AivSyncReady");
-            bypassHostStartHook = true;
+            confirmedManifest = pendingHostManifest;
+            pendingHostManifest = null;
+            confirmedHostLobby = platform.activeLobby;
             try
             {
+                SyncStatusText = SerpLocalization.Get("BugfixesAndQoL.AivSyncReady");
                 FRONT_Multiplayer selectionFrontend = MainViewModel.viewModelLoaded
                     ? MainViewModel.Instance?.FRONTMultiplayer : null;
                 if (!AiSelectionSafety.TryPrepareLobby(selectionFrontend, log, settings,
@@ -555,7 +578,7 @@ namespace BugfixesAndQoL
             }
             finally
             {
-                bypassHostStartHook = false;
+                continuingHostStart = false;
                 if (statusFailure == null && ClearLaunchStatus()) LobbyLaunchStatus.RequestRefresh();
             }
         }
@@ -604,6 +627,7 @@ namespace BugfixesAndQoL
             }
             finally
             {
+                ClearHostTransfer();
                 CoopCustomLordSelectionFeature.EndCoopStart();
                 activeStartManifest = null;
                 loadingManifestPayload = null;
@@ -614,6 +638,7 @@ namespace BugfixesAndQoL
                 ClearPendingClientManifest(clearConfirmed: false);
                 extendedTransferLobbyId = 0UL;
                 SyncStatusText = string.Empty;
+                if (ClearLaunchStatus()) LobbyLaunchStatus.RequestRefresh();
             }
         }
 
@@ -989,13 +1014,20 @@ namespace BugfixesAndQoL
                 LobbyLaunchStatus.RequestRefresh();
             }
             else if (ClearLaunchStatus()) LobbyLaunchStatus.RequestRefresh();
-            transferInProgress = false;
+            ClearHostTransfer();
             confirmedManifest = null;
+            SyncStatusText = SerpLocalization.Get(localeKey, "Reason", reason ?? string.Empty);
+            Shared.DebugLogHelper.LogError(log, "AIV_LAUNCH_FAILED " + detail);
+        }
+
+        private void ClearHostTransfer()
+        {
+            transferInProgress = false;
+            pendingHostManifest = null;
+            confirmedHostLobby = null;
             expectedAcks.Clear();
             receivedAcks.Clear();
             activeManifestHash = string.Empty;
-            SyncStatusText = SerpLocalization.Get(localeKey, "Reason", reason ?? string.Empty);
-            Shared.DebugLogHelper.LogError(log, "AIV_LAUNCH_FAILED " + detail);
         }
 
         private IEnumerable<LobbyLaunchStatusItem> ProvideLaunchStatus(LobbyLaunchStatusQuery query)

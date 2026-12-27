@@ -6,6 +6,20 @@ using System.Reflection;
 // External managers/publishers only. All decisions, cache keys, footprint ordering,
 // exterior tracing and the diagnostic collector are the actual production sources.
 namespace BepInEx.Logging { public class ManualLogSource { } }
+namespace Pathfinding { internal static class PathfindingPlugin { internal const string PluginGuid = "Pathfinding_Serp"; } }
+namespace APIShared.Patching
+{
+    internal static class GameEdits
+    {
+        internal static void Install(string owner, string id, MethodBase method, HarmonyLib.HarmonyMethod prefix,
+            HarmonyLib.HarmonyMethod postfix, HarmonyLib.HarmonyMethod finalizer)
+        {
+            if (owner != Pathfinding.PathfindingPlugin.PluginGuid || id != "gatehouse-diagnostic" ||
+                method == null || prefix == null || postfix == null || finalizer == null)
+                throw new InvalidOperationException("Incomplete gatehouse diagnostic registration");
+        }
+    }
+}
 namespace HarmonyLib
 {
     public sealed class Harmony { public Harmony(string id) { } public void Patch(MethodBase method, HarmonyMethod prefix=null, HarmonyMethod postfix=null, HarmonyMethod finalizer=null, object ilmanipulator=null) { } }

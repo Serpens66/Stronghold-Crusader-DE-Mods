@@ -1022,6 +1022,11 @@
       ]
     },
     {
+      "id": "SP-formation-selection",
+      "role": "sp",
+      "mods": ["Pathfinding", "Spectator", "CastlePlanner", "BugfixesAndQoL"]
+    },
+    {
       "id": "SP-shared-presentation-formation",
       "role": "sp",
       "mods": [

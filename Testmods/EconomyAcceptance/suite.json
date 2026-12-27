@@ -44,7 +44,8 @@
     },
     {
       "id": "SP-worker-production",
-      "role": "sp"
+      "role": "sp",
+      "mods": ["BugfixesAndQoL"]
     },
     {
       "id": "SP-variant-huts",

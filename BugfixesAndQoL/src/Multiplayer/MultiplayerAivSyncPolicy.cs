@@ -88,6 +88,13 @@ namespace BugfixesAndQoL
             !string.Equals(transferRoster, currentRoster, StringComparison.Ordinal) ||
             !string.Equals(transferSelection, currentSelection, StringComparison.Ordinal);
 
+        internal static bool CanReuseHostApproval(bool sameApprovedLobby,
+            string approvedHash, string proposedHash, string approvedRoster, string currentRoster,
+            string approvedSelection, string currentSelection) =>
+            sameApprovedLobby && !string.IsNullOrEmpty(approvedHash) &&
+            string.Equals(approvedHash, proposedHash, StringComparison.OrdinalIgnoreCase) &&
+            !HasContextChanged(approvedRoster, currentRoster, approvedSelection, currentSelection);
+
         public static bool CanUseConfirmedManifest(
             bool featureActive,
             int coopTrailId,

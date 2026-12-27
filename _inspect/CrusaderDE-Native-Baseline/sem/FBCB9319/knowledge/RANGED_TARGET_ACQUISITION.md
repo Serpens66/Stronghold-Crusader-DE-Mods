@@ -204,3 +204,29 @@ Acquisition 18E9A0 and reach 19B630 are distinct from these transitions.
 1883B0 forwards to 9B2B0. The projectile clock and trajectory are
 separate. No inference here about melee, mounted salvos, siege, total
 time between shots or the other animation states.
+
+### Stationary ranged attack clocks (FBCB9319)
+
+Follow dispatch 18410C through table 321CB0. In the six handlers below,
+ordinary acquisition (18E9A0 / 182550) can enter 4 (preparation / reload),
+then 5 (aim and facing), then 6 (release and recovery). Invalid targets,
+turning and reacquisition can interrupt this sequence. The animation timer
+is reset at phase boundaries. Counts below describe the animation tables,
+not guaranteed simulation time or shot spacing.
+
+| Handler | 4 RVA (steps) | 5 RVA (steps) | 6 RVA (steps) | ticks per step 4/5/6 |
+| --- | --- | --- | --- | --- |
+| 13F540 archer | 32D298 (19) | 32D478 (1), 32D748/32D840 (8) | 32D860 (23) | 3/3/3 |
+| 141DA0 crossbow | 32E670 (46) | 32E6B8/32E6D8/32E6F8 (6) | 32E718 (24), 32E748/32E778 (20) | 3/3/3 |
+| 167D40 Arabian bow | 32F9A8 (10) | 32F9C8 (2) | 32F9E0 (12) | 3/3/3 |
+| 16B220 slinger | 32FF50 (7) | 32FF70 (32) | 32FFA8 (2) | 3/1/2 |
+| 170570 grenadier | 3307E0 (2) | 3307F8 (15) | 330820 (43) | 7/2/3 |
+| 1768A0 ambusher | 320F10 (2) | 320F28 (12) | 320F50 (21) | 7/2/3 |
+
+At 183CE7 the signed strict comparison against last advance +694 plus
+delay +69C gives delay + 1 ticks. Before using a phase interval check
++918 against the previous dispatch +91C (1840DA..1840E2) and the raw
+delay. In particular ambusher +9D8 values 101 and 106 can use emergence
+table 320FD8 with delay zero during 4. Crossbow reload sound at timer 6
+and normal releases depend on +6A8. Retain the single-step gate and the
+separate +A66 path. These observations exclude melee, mounted and siege AI.

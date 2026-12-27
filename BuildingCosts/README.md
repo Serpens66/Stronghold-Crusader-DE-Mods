@@ -4,15 +4,19 @@ Set shared construction prices in wood, stone, iron, pitch and gold. You can als
 
 - Leave a price blank to inherit the shared setting. Enter **0** to remove that price. Use **±** for a surcharge or discount. For example, a price of 16 with a change of -4 costs 12 before bonuses.
 - The building tooltip shows your current price, including temporary discounts and surcharges. You need all required goods to build.
-- Demolition refunds for paid buildings use the price you paid and the applicable refund percentage. Repairs only use the game’s repair materials.
+- Demolition refunds for paid buildings use the price you paid and the applicable refund percentage.
+- Wall and pitch terrain tools do not support extra goods. Repairs use only the game’s usual repair materials.
 - A gold reward is paid after successful construction. Set a displayed reward to 0 to remove it.
-- The AI needs access to the goods you require, including for tower weapons. Unobtainable goods can stall its castle construction.
 
 The **=** columns show the prices set in this mod before temporary bonuses. A question mark means the inherited price is unknown.
 
-With **BugfixesAndQoL 1.0.278+**, **APIShared 0.118.1+** and **AI buys missing goods** enabled, the AI uses its stock first. With a market and enough gold it can buy missing goods directly for the order, even if storage is full. A failed order leaves no purchased goods behind. Mod goods need a buy offer.
+## AI purchases and limits
 
-In multiplayer, choose goods that the supplying mod supports in multiplayer. To pay with physically stored goods in multiplayer, use **APIShared 0.114.0 or newer**. A missing required good blocks the purchase.
+With **BugfixesAndQoL 1.0.278+**, **APIShared 0.118.1+** and **AI buys missing goods** enabled, the AI uses its stock first. It needs a working market and enough gold for both the order and any missing goods. Purchases go straight to the order, even with full storage. A failed order leaves no purchased goods behind.
+
+The AI can use a mod good it already owns. To buy more, it needs an active offer from the supplying mod or another mod. High prices or unavailable goods can stall castle construction, including tower weapons. Keep the buildings needed to open a market affordable with the goods the AI can obtain beforehand.
+
+In multiplayer, choose goods that the supplying mod supports in multiplayer. To pay with physically stored goods in multiplayer, use **APIShared 0.114.0 or newer**. If the mod that provides a required good is missing, the order cannot be completed.
 
 ## Requirements and settings
 

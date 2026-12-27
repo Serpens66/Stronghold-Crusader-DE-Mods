@@ -145,8 +145,11 @@ namespace Pathfinding.UnitCommands
                 bool releaseObserved = false;
                 lock (stateSync)
                 {
-                    if (ReferenceEquals(drag, state))
-                        releaseObserved = state.ReleaseGate.ObserveInputRelease();
+                    if (ReferenceEquals(drag, state) && state.ReleaseGate.ObserveInputRelease())
+                    {
+                        state.InputReleaseFrame = Time.frameCount;
+                        releaseObserved = true;
+                    }
                 }
                 if (!releaseObserved)
                     return;

@@ -23,6 +23,12 @@ Complete AI starting castles use the configured "Both" production choices for th
 ### Complete storage sections in prebuilt AI castles
 In new games with complete AI starting castles, Vanilla leaves out some stockpile, granary, and armoury sections planned in the AIV. This enabled-by-default host fix adds them once the neighbouring storage section is ready, using the normal placement rules; blocked spots stay empty. Loaded games and storage buildings destroyed later are not affected.
 
+### AI buys missing goods
+
+This host setting is on by default and is most useful when you change building costs. It also covers custom goods required for recruitment. With APIShared 0.118.1 or newer, the AI uses existing stock first and pays for any shortfall directly when placing the order. The purchased goods never enter storage, so even an AI set to sell everything can use them.
+
+The AI needs a working market, enough gold and an active buy offer for any missing mod goods. It cannot use this feature to buy the materials for its first market. High prices or unavailable goods can still stall construction or recruitment. The AI keeps its usual building plans and equipment requirements.
+
 ### Snake2 stockpile
 
 Moves the second stockpile in the built-in Snake2 castle one tile so it touches the starting stockpile and can be built. The fix is on by default. The host can toggle it under **AIV Fixes** and the change takes effect in the next game.

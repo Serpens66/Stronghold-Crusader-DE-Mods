@@ -83,6 +83,20 @@ namespace InGameTestFramework
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate void ChecksumCall(IntPtr manager, int noSend);
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr GetModuleHandle(string name);
 
+        private static readonly EffectKey Flour = new EffectKey(FrameworkPlugin.Guid, "flour");
+        private static bool testFlour;
+        private static string flourError = "Missing library notification.";
+
+        internal static void ArmFlourEffect()
+        {
+            testFlour = true;
+            SHCDESE.API.LowLevel.CrusaderLibrary.Instance.LibraryLoaded += context =>
+            {
+                if (!GameplayEffects.TryEnable(EffectCatalog.Production, out flourError)) return;
+                flourError = GameEffects.Catalog.TryRegisterEffect(Flour) ? null : "Flour registration failed.";
+            };
+        }
+
         internal static void Register()
         {
             Runner.Register("Production.Configure", Configure);
@@ -133,12 +147,21 @@ namespace InGameTestFramework
             }
             else
             {
+                Runner.Require(!testFlour || flourError == null, "Production effect unavailable: " + flourError);
+                if (testFlour)
+                {
+                    var fixes = InstalledPluginSettings("BugfixesAndQoL_Serp");
+                    SetFixtureSetting(fixes, "EnableMod", true);
+                    SetFixtureSetting(fixes, "ShowMpAdvancedSettingsInSingleplayer", true);
+                    SetFixtureSetting(fixes, "EnablePeaceTimeGameplayFixes", true);
+                }
+                var flour = ValueModifierContribution.FixedValue(testFlour ? 2 : 3);
                 if (registration == null)
                     Runner.Require(WorkerProductionModifiers.TryRegister(FrameworkPlugin.Guid, "worker-production-acceptance",
                         out registration, out string reason, int.MaxValue), reason);
                 registration.SetProfile(new WorkerProductionProfile(new Dictionary<eChimps, WorkerProductionValues> {
                     { eChimps.CHIMP_TYPE_WOODCUTTER, new WorkerProductionValues(ValueModifierContribution.Factor(.25m), ValueModifierContribution.Factor(.25m)) },
-                    { eChimps.CHIMP_TYPE_MILLER, new WorkerProductionValues(ValueModifierContribution.FixedValue(3), ValueModifierContribution.FixedValue(3)) }
+                    { eChimps.CHIMP_TYPE_MILLER, new WorkerProductionValues(flour, flour) }
                 }, ValueModifierContribution.FixedValue(0)));
             }
             if (!observer)
@@ -169,7 +192,7 @@ namespace InGameTestFramework
             Runner.Require(rows != IntPtr.Zero, "Sidecar table unavailable.");
             checksum = Marshal.GetDelegateForFunctionPointer<ChecksumCall>(image + ChecksumRva);
             AcceptLog.Info("PRODUCTION_CONFIGURED profile=" + (extraFeaturesProfile ? "extra-features" : "synthetic") +
-                (extraFeaturesProfile ? " woodFactor=0.2 " : " woodFactor=0.25 millerFixed=3 ") +
+                (extraFeaturesProfile ? " woodFactor=0.2 " : testFlour ? " woodFactor=0.25 millerFixed=2 millFactor=1.5 " : " woodFactor=0.25 millerFixed=3 ") +
                 "fixedBonus=0 desiredDigest=" + status.Digest);
         }
 
@@ -332,6 +355,13 @@ namespace InGameTestFramework
                     else if (capacityPrepareFixture)
                     {
                         AcceptLog.Info("PRODUCTION_STORAGE_INITIAL_RESERVE requiredFlourFree=512 verified=True " + capacityState);
+                        if (testFlour)
+                        {
+                            var mills = new EffectTarget(domain: EffectDomain.Building, owner: owner,
+                                type: GameEffects.Building(eStructs.STRUCT_MILL));
+                            Runner.Require(GameEffects.Current.For(Flour).TryApply("batch", EffectCatalog.Production, mills, 1.5m),
+                                "Mill effect was not applied.");
+                        }
                         PlaceProductionBuildings();
                         capacityPrepareFixture = false;
                         waitForNextTick = true;

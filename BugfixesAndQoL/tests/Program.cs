@@ -3106,6 +3106,11 @@ namespace BugfixesAndQoL
 
         private static void TestCustomCoopAivSyncPolicy()
         {
+            bool Reuse(bool approved = true, string hash = "castle", string peers = "partner", string selection = "slot") =>
+                MultiplayerAivSyncPolicy.CanReuseHostApproval(approved, "castle", hash, "partner", peers, "slot", selection);
+            Check(Reuse() && !Reuse(false) && !Reuse(hash: "replacement") &&
+                  !Reuse(peers: "new partner") && !Reuse(selection: "new slot"),
+                "only a repeated start with the same lobby approval, AIV bytes, peers and selection skips the second Begin");
             const ulong owner = 2001;
             const ulong peer = 2002;
             Check(MultiplayerAivSyncPolicy.CanAcceptHostPacket(false, owner, owner) &&

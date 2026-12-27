@@ -45,7 +45,7 @@ namespace Shared { public static class UnityMainThreadDispatch { public static b
 }
 namespace Pathfinding.UnitCommands {
  public class EditorDirector {
-  public static EditorDirector instance=new(); public bool Consumed;
+  public static EditorDirector instance=new(); public bool RightDown=true,RightUp=true; public bool Consumed {get=>!RightUp&&!RightDown;set{RightDown=RightUp=!value;}}
   public void clearMouseStateForEngine() { Consumed=true; }
  }
  internal struct FormationMouseState {}
@@ -119,7 +119,8 @@ namespace Pathfinding.UnitCommands {
   private readonly Shared.LogRateGate formationSupportLogGate=new();
   private void FailOpen(string contract,Exception e) { localFailed=true; }
   private void AgeReleaseConsumptionWatch() {}
-  private FormationMouseState CaptureMouseState(EditorDirector director)=>new();
+  private static readonly System.Reflection.FieldInfo rightMouseDownField=typeof(EditorDirector).GetField("RightDown"), rightMouseUpField=typeof(EditorDirector).GetField("RightUp");
+        private FormationMouseState CaptureMouseState(EditorDirector director)=>new();
   private void ApplyMouseState(EditorDirector director,FormationMouseState state) { director.Consumed=true; }
   private APIShared.Internal.GroundMovePreviewRejection EvaluateCommandMode()=>APIShared.Internal.GroundMovePreviewRejection.None;
   private APIShared.Internal.GroundMovePreviewRejection EvaluateFormationTargetBounds(Target target)=>APIShared.Internal.GroundMovePreviewRejection.None;

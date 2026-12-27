@@ -67,12 +67,14 @@ namespace Pathfinding.UnitCommands
                 if (state == null)
                     return RunOriginalOnce(engineRunOriginal, mpFrameSkip, ref originalEntered);
 
-                inputState = CaptureMouseState(director);
                 FormationReleaseDisposition disposition;
                 FormationOrderPacket packet;
                 FormationSpeechRequest speechRequest;
                 lock (speechEngineLock)
+                {
+                    inputState = CaptureMouseState(director);
                     disposition = PrepareFormationRelease(state, inputState, out packet, out speechRequest);
+                }
                 if (disposition == FormationReleaseDisposition.Deferred)
                     return RunOriginalWithDeferredRelease(state, director, inputState, engineRunOriginal, mpFrameSkip, ref originalEntered);
                 if (disposition == FormationReleaseDisposition.Cancelled)
@@ -190,8 +192,15 @@ namespace Pathfinding.UnitCommands
         private void ConsumeGestureRelease(ActiveDrag state, EditorDirector director, int operationId)
         {
             if (director == null) throw new InvalidOperationException("EditorDirector disappeared during release.");
-            try { director.clearMouseStateForEngine(); }
-            finally { ApplyMouseState(director, FormationReleaseStateModel.Consume()); }
+            // Unity can already have published an independent click on the other button.
+            // Never write a snapshot back over that newer input.
+            if (state.CommandButton == 0)
+                director.clearMouseStateForEngine();
+            else
+            {
+                rightMouseUpField.SetValue(director, false);
+                rightMouseDownField.SetValue(director, false);
+            }
             BeginReleaseSupport(state, operationId);
         }
 
@@ -287,6 +296,27 @@ namespace Pathfinding.UnitCommands
             }
         }
 
+        // KeyManager and EditorDirector run in either order. Allow a complete intervening
+        // Update before retiring a key-up with no remaining engine edge. Vanilla may have
+        // read it already, so never synthesize another command or clear newer input.
+        private void RetireMissingRelease(ActiveDrag state)
+        {
+            lock (stateSync)
+            {
+                if (!ReferenceEquals(drag, state) || !state.InputReleaseFrame.HasValue ||
+                    unchecked(Time.frameCount - state.InputReleaseFrame.Value) < 2 ||
+                    state.ReleaseDeferred || state.ReleaseGate.VanillaReleaseClaimed) return;
+                var director = EditorDirector.instance;
+                if (director == null) return;
+                var mouse = CaptureMouseState(director);
+                if (FormationReleaseStateModel.HasCommandRelease(mouse, state.CommandButton) ||
+                    (state.CommandButton == 0 && mouse.UpPending)) return;
+                drag = null;
+                RefreshNativeObserverDemand();
+            }
+            ClearPreview();
+        }
+
         private void CameraUpdateHook(Action<CameraControls2D> cameraUpdateOriginal, CameraControls2D self)
         {
             ActiveDrag state;
@@ -299,6 +329,7 @@ namespace Pathfinding.UnitCommands
             lock (stateSync) cameraAttempt++;
             try
             {
+                if (state != null && state.ReleaseGate.ReleaseEventSeen) RetireMissingRelease(state);
                 menuViewModel.RefreshHostState();
                 menuViewModel.RefreshPreview();
                 lock (stateSync) cameraFailures.RecordSuccess(cameraAttempt);
