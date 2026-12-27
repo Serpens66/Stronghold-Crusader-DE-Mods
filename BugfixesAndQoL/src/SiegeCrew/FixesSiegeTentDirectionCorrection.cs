@@ -1,8 +1,7 @@
 using System;
-using System.IO;
+using BugfixesAndQoL.FixesCompatibility;
 using System.Linq;
 using System.Reflection;
-using System.Security.Cryptography;
 using System.Threading;
 using APIShared;
 using APIShared.GameModes;
@@ -21,8 +20,6 @@ namespace BugfixesAndQoL.SiegeCrew
     {
         private const string HookId = "BugfixesAndQoL.FixesSiegeTentDirection";
         private const string AgreementFeature = "fixes-siege-tent-direction-v1";
-        private const string FixesSha256 = "56C006DC4FDBBACE99C1082DD745141FC0E7D29DECDFE7E3B152E8E519671DA4";
-        private static readonly Guid FixesModuleId = new Guid("335354dd-f147-4b9c-947f-477ec936e480");
         private static SafeIlHook hook;
         private static bool agreed, active, activeMultiplayer;
 
@@ -51,15 +48,21 @@ namespace BugfixesAndQoL.SiegeCrew
             if (hook != null) return;
             try
             {
-                if (!fixes.Instance.Config.TryGetEntry<bool>("AIBuildDistancedSiegeTents", "Enabled", out var option) || !option.Value)
+                if (!fixes.Instance.Config.TryGetEntry<bool>("AIBuildDistancedSiegeTents", "Enabled", out var option))
+                {
+                    Shared.DebugLogHelper.LogWarning(log, $"Fixes {fixes.Metadata.Version}: siege-tent direction correction skipped. Missing AIBuildDistancedSiegeTents.Enabled.");
                     return;
+                }
+                if (!option.Value) return;
 
                 Assembly assembly = fixes.Instance.GetType().Assembly;
-                if (assembly.ManifestModule.ModuleVersionId != FixesModuleId || !MatchesPackage(fixes.Location))
-                    throw new InvalidOperationException("Fixes does not match the reviewed 1.31.1 package.");
-
-                // Fixes obtains its unmanaged callback pointer when LibraryLoaded emits its inline hook.
-                MethodBase method = assembly.ManifestModule.ResolveMethod(0x060001C1);
+                MethodInfo method;
+                try { method = FixesHookContract.Tent(assembly); }
+                catch (Exception mismatch)
+                {
+                    Shared.DebugLogHelper.LogWarning(log, $"Fixes {fixes.Metadata.Version}: siege-tent direction correction skipped. {mismatch.Message}");
+                    return;
+                }
                 if (!SafeIlHook.TryInstall(BugfixesAndQoLPlugin.PluginGuid, HookId, method,
                     il => Correct(il, () => Volatile.Read(ref active)), log, out hook, out string reason))
                     throw new InvalidOperationException(reason);
@@ -71,7 +74,7 @@ namespace BugfixesAndQoL.SiegeCrew
                         SimulationAgreement.ReportFault(BugfixesAndQoLPlugin.PluginGuid, AgreementFeature, "hook-integrity-lost",
                             "The agreed Fixes siege-tent direction correction was lost.");
                 };
-                Shared.DebugLogHelper.LogInfo(log, "Fixes 1.31.1 siege-tent direction correction installed.");
+                Shared.DebugLogHelper.LogInfo(log, $"Fixes {fixes.Metadata.Version} siege-tent direction correction installed.");
             }
             catch (Exception exception)
             {
@@ -79,14 +82,7 @@ namespace BugfixesAndQoL.SiegeCrew
             }
         }
 
-        private static bool MatchesPackage(string path)
-        {
-            using (var file = File.OpenRead(path))
-            using (var sha = SHA256.Create())
-                return BitConverter.ToString(sha.ComputeHash(file)).Replace("-", "") == FixesSha256;
-        }
-
-        private static void Correct(ILContext il, Func<bool> enabled)
+        internal static void Correct(ILContext il, Func<bool> enabled)
         {
             var instructions = il.Body.Instructions;
             var validityChecks = instructions.Where(instruction => instruction.OpCode == OpCodes.Callvirt &&

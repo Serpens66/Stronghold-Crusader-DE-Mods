@@ -45,8 +45,6 @@ namespace InGameTestFramework
             using (var file = File.OpenRead(fixes.Location))
             using (var sha = SHA256.Create())
                 packageHash = BitConverter.ToString(sha.ComputeHash(file)).Replace("-", "");
-            Runner.Require(module == SiegeDirectionFixesModule && packageHash == SiegeDirectionFixesSha,
-                "expected the reviewed Fixes 1.31.1 package; observed MVID=" + module + " SHA256=" + packageHash);
             Runner.Require(fixes.Instance.Config.TryGetEntry<bool>("AIBuildDistancedSiegeTents", "Enabled", out var option) && option.Value,
                 "Fixes' distanced siege tents must be enabled");
             Runner.Require(Chainloader.PluginInfos.TryGetValue(SiegeDirectionOwner, out PluginInfo bugfixes), "BugfixesAndQoL is not loaded");
@@ -69,7 +67,7 @@ namespace InGameTestFramework
             if (withhold)
                 siegeDirectionReadyField.SetValue(siegeDirectionFeature, WithheldSiegeDirectionReadiness);
             Runner.Require(CurrentSiegeDirectionReady() != withhold, "the current readiness contribution did not match the test role");
-            AcceptLog.Info("SIEGE_DIRECTION_PREPARE role=" + Runner.Active.Role + " fixesPackage=1.31.1" +
+            AcceptLog.Info("SIEGE_DIRECTION_PREPARE role=" + Runner.Active.Role + " fixesPackage=" + fixes.Metadata.Version +
                 " module=" + module + " SHA256=" + packageHash + " hookApplied=True localReady=" + CurrentSiegeDirectionReady());
         }
 

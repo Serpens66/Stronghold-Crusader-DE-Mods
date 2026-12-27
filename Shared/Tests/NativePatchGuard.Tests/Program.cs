@@ -58,6 +58,26 @@ internal static class Program
             using var packErrors = new SerpsModsHost.PackErrorLog(
                 new HashSet<string>(StringComparer.OrdinalIgnoreCase) { log.SourceName },
                 update => { uiUpdates.Enqueue(update); return true; }, () => notified++);
+            var deployment = new ManualLogSource("SHCDE-SE");
+            var api = new ManualLogSource("APIShared");
+            using (var probe = new SerpsModsHost.PackErrorLog(new HashSet<string>(),
+                update => { uiUpdates.Enqueue(update); return true; }, () => { }))
+            {
+                deployment.LogEvent += probe.LogEvent;
+                api.LogEvent += probe.LogEvent;
+                api.LogWarning("Script Extender staging directory exists");
+                Check(!probe.DeploymentBlocked && uiUpdates.Count == 0, "ordinary staging is not a failed deployment");
+                deployment.LogError("Mod deployment has failed 3 times in a row. Not retrying.");
+                api.LogWarning("detail=SE_DEPLOYMENT_PENDING: changes");
+                Check(probe.DeploymentBlocked && uiUpdates.Count == 1, "one notification for both reports");
+                uiUpdates.Dequeue()();
+                probe.Clear();
+                Check(probe.DeploymentBlocked && !probe.HasErrors, "clearing history preserves the installation warning");
+                Check(SerpsModsHost.PackErrorLog.InstallationKey(0, false) == "" &&
+                    SerpsModsHost.PackErrorLog.InstallationKey(12, false).EndsWith("ReinstallDuplicates") &&
+                    SerpsModsHost.PackErrorLog.InstallationKey(0, true).EndsWith("RepairUpdater") &&
+                    SerpsModsHost.PackErrorLog.InstallationKey(12, true).EndsWith("ReinstallAll"), "installation guidance");
+            }
             log.LogEvent += packErrors.LogEvent;
             log.LogEvent += (sender, args) =>
             {

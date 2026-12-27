@@ -593,6 +593,7 @@ namespace SerpsModsHost
             if (string.IsNullOrWhiteSpace(pluginsRoot))
                 return;
 
+            var duplicates = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (PackModRecord mod in activeMods)
             {
                 string expectedDirectory = PackManifest.PluginDirectory(pluginsRoot, mod);
@@ -603,9 +604,10 @@ namespace SerpsModsHost
                         expectedDirectory,
                         mod.Guid))
                     {
+                        duplicates.Add(mod.Guid);
                         ReportError(
                             "H006",
-                            $"Duplicate installation detected for {mod.Guid}: packed at '{expectedDirectory}' and separately installed at '{duplicateDirectory}'. Remove the separate Workshop/local installation.");
+                            $"Duplicate installation detected for {mod.Guid}: expected pack path '{expectedDirectory}', additional manifest in '{duplicateDirectory}'. Back up settings, remove old copies and reinstall cleanly from one source.");
                     }
                 }
                 catch (Exception ex)
@@ -613,6 +615,9 @@ namespace SerpsModsHost
                     ReportError("H006", $"Duplicate-installation scan failed for {mod.Guid}: {ex.Message}");
                 }
             }
+            diagnostics.SetDuplicates(duplicates.Count);
+            if (duplicates.Count != 0)
+                Shared.DebugLogHelper.LogWarning(Logger, $"H006: {duplicates.Count} duplicated mods. Back up settings, close the game and remove old mod copies before reinstalling from one source per mod. If Workshop updates are blocked, repair Script Extender deployment and reinstall the full mod set cleanly.");
         }
 
         private void ReportError(string code, string message)

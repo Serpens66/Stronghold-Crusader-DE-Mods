@@ -146,6 +146,9 @@
     <Compile Include="../../src/SiegeCrew/FixesHarassmentOrderCorrection.cs">
       <Link>Production/FixesHarassmentOrderCorrection.cs</Link>
     </Compile>
+    <Compile Include="../../src/FixesCompatibility/FixesHookContract.cs" />
+    <Compile Include="../../src/FixesCompatibility/FixesKeepLookupCorrection.cs" />
+    <Compile Include="../../src/SiegeCrew/FixesSiegeTentDirectionCorrection.cs" />
     <Compile Include="Fixtures/FixesHarassmentOrderFixture.cs" />
     <Compile Include="../../src/FixesCompatibility/FixesCaptureTribeCorrection.cs">
       <Link>Production/FixesCaptureTribeCorrection.cs</Link>

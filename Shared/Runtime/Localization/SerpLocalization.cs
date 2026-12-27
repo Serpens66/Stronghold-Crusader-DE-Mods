@@ -201,6 +201,9 @@ public static class SerpLocalization
     public const string SerpsModsSummaryTitle = "SerpsModsHost.SummaryTitle";
     public const string SerpsModsErrorsTitle = "SerpsModsHost.ErrorsTitle";
     public const string SerpsModsHookFailureNotice = "SerpsModsHost.HookFailureNotice";
+    public const string SerpsModsReinstallDuplicates = "SerpsModsHost.ReinstallDuplicates";
+    public const string SerpsModsRepairUpdater = "SerpsModsHost.RepairUpdater";
+    public const string SerpsModsReinstallAll = "SerpsModsHost.ReinstallAll";
     public const string SerpsModsRefresh = "SerpsModsHost.Refresh";
     public const string SerpsModsRefreshHelp = "SerpsModsHost.RefreshHelp";
     public const string SerpsModsClearErrors = "SerpsModsHost.ClearErrors";
@@ -325,6 +328,9 @@ public static class SerpLocalization
         { SerpsModsSummaryTitle, "PACK STATUS" },
         { SerpsModsErrorsTitle, "ERRORS" },
         { SerpsModsHookFailureNotice, "A mod hook failed on this PC. Do not start a match, or stop the current match. Report the error with this PC's BepInEx LogOutput.log." },
+        { SerpsModsReinstallDuplicates, "Multiple copies detected for {Count} mods. Close the game and back up your settings. Remove the old copies listed in LogOutput.log, then reinstall the affected mods using one source per mod. Do not copy over old files." },
+        { SerpsModsRepairUpdater, "Workshop updates are blocked after repeated Script Extender installation attempts. Check LogOutput.log for the deployment error. Close the game, back up your settings and fix the installation problem before following the retry instructions in the log." },
+        { SerpsModsReinstallAll, "Multiple copies detected for {Count} mods and Workshop updates are blocked. Close the game and back up settings and personal files. Resolve the Script Extender deployment problem shown in LogOutput.log. Remove the old mods and reinstall all mods cleanly using one source per mod. Keep your saves." },
         { SerpsModsRefresh, "Refresh" },
         { SerpsModsRefreshHelp, "Checks whether all expected child plugins are loaded with the packaged versions." },
         { SerpsModsClearErrors, "Clear displayed errors" },

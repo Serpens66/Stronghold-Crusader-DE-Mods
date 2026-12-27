@@ -15,6 +15,12 @@ namespace SerpsModsHost
         private readonly Action notify;
         private string latestHookFailure;
         private int notificationQueued;
+        private int deploymentBlocked;
+        internal bool DeploymentBlocked => Volatile.Read(ref deploymentBlocked) != 0;
+
+        internal static string InstallationKey(int duplicateCount, bool blocked) =>
+            duplicateCount > 0 ? (blocked ? "SerpsModsHost.ReinstallAll" : "SerpsModsHost.ReinstallDuplicates") :
+            blocked ? "SerpsModsHost.RepairUpdater" : string.Empty;
 
         internal PackErrorLog(HashSet<string> sources, Func<Action, bool> dispatch, Action notify)
         {
@@ -40,9 +46,18 @@ namespace SerpsModsHost
 
         public void LogEvent(object sender, LogEventArgs eventArgs)
         {
-            if ((eventArgs.Level & (LogLevel.Error | LogLevel.Fatal)) == 0)
-                return;
+            if ((eventArgs.Level & (LogLevel.Warning | LogLevel.Error | LogLevel.Fatal)) == 0) return;
             string source = eventArgs.Source?.SourceName ?? string.Empty;
+            // Keep the actionable notice separate from the clearable history. The Extender
+            // also reports this directly when the installed APIShared predates the marker.
+            if ((source == "APIShared" && Convert.ToString(eventArgs.Data)?.Contains("SE_DEPLOYMENT_PENDING:") == true) ||
+                (source == "SHCDE-SE" && Convert.ToString(eventArgs.Data)?.Contains("Mod deployment has failed") == true &&
+                    Convert.ToString(eventArgs.Data).Contains("Not retrying.")))
+            {
+                if (Interlocked.Exchange(ref deploymentBlocked, 1) == 0) QueueNotification();
+                return;
+            }
+            if ((eventArgs.Level & (LogLevel.Error | LogLevel.Fatal)) == 0) return;
             if (!sources.Contains(source))
                 return;
 
@@ -67,6 +82,11 @@ namespace SerpsModsHost
                     latestHookFailure = line;
             }
 
+            QueueNotification();
+        }
+
+        private void QueueNotification()
+        {
             if (Interlocked.Exchange(ref notificationQueued, 1) != 0)
                 return;
             if (!dispatch(() =>
