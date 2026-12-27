@@ -4,6 +4,7 @@ using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using BugfixesAndQoL.SiegeCrew;
+using BugfixesAndQoL.FixesCompatibility;
 using Iced.Intel;
 using Mono.Cecil;
 using MonoMod.Cil;
@@ -82,16 +83,35 @@ namespace TrappedUnitRescueTest.Tests
             }
         }
 
-        private static void VerifyLoadedGenerator()
+        internal static void VerifyLoadedGenerator(string source = null)
         {
             string game = Environment.GetEnvironmentVariable("SHCDE_GAME_DIR") ??
                 @"E:\ProgrammeE\Steam\steamapps\common\Stronghold Crusader Definitive Edition";
             string path = Path.Combine(game, "BepInEx", "plugins", "fixes", "fixes.dll");
-            var fixes = Assembly.Load(File.ReadAllBytes(path));
-            if (fixes.GetName().Version != new Version(1, 31, 1, 0)) return;
-            var method = fixes.GetType("Fixes.Detours.FixesAIDetours+<>c", true)
-                .GetMethod("<.ctor>b__7_0", BindingFlags.Instance | BindingFlags.NonPublic);
-            Check(FixesHarassmentOrderCorrection.IsKnownGenerator(method), "Installed Fixes 1.31.1 generator changed.");
+            var fixes = Assembly.LoadFrom(source ?? path);
+            if (source != null) VerifyRebuild(source, FixesHookContract.Harassment(fixes));
+            var keep = fixes.GetType("Fixes.Events.FixesAIEvents").GetMethod("BuildSafePositionMap",
+                BindingFlags.Static | BindingFlags.NonPublic);
+            bool needsKeep = FixesKeepLookupCorrection.RequiresCorrection(keep);
+            if (fixes.GetName().Version == new Version(1,31,0,0)) Check(!needsKeep, "Old campfire-only lookup must be skipped.");
+            if (fixes.GetName().Version == new Version(1,31,1,0)) Check(needsKeep, "Missing keep guard.");
+            if (needsKeep)
+            {
+                var instructions = HarmonyLib.PatchProcessor.GetOriginalInstructions(keep).ToList();
+                var generator = new System.Reflection.Emit.DynamicMethod("probe", typeof(void), Type.EmptyTypes).GetILGenerator();
+                var result = FixesKeepLookupCorrection.ReplaceLookup(instructions, generator).ToList();
+                Check(result.Count == instructions.Count + 8, "Keep lookup was not guarded.");
+                var broken = instructions.Where(i => !(i.operand is MethodInfo m && m.Name == "TryGetBuildingById")).ToList();
+                Check(FixesKeepLookupCorrection.ReplaceLookup(broken, generator).SequenceEqual(broken), "Broken rebuild changed foreign input.");
+            }
+            FixesHookContract.Entrances(fixes, true, true);
+            FixesHookContract.Capture(fixes);
+            var tent = FixesHookContract.Tent(fixes);
+            using (var definition = new DynamicMethodDefinition(tent))
+            using (var il = new ILContext(definition.Definition) { ReferenceBag = RuntimeILReferenceBag.Instance })
+                il.Invoke(ctx => FixesSiegeTentDirectionCorrection.Correct(ctx, () => true));
+            var method = FixesHookContract.Harassment(fixes);
+            Console.WriteLine("Validated Fixes " + fixes.GetName().Version);
             using (var definition = new DynamicMethodDefinition(method))
             using (var il = new ILContext(definition.Definition))
             {
@@ -100,6 +120,43 @@ namespace TrappedUnitRescueTest.Tests
                     member.DeclaringType.FullName == typeof(FixesHarassmentOrderCorrection).FullName && member.Name == "Emit");
                 Check(call.Previous.OpCode == Mono.Cecil.Cil.OpCodes.Ldarg_2 &&
                     call.Next.OpCode == Mono.Cecil.Cil.OpCodes.Ret, "The real generator did not pass its displaced instructions.");
+            }
+        }
+
+        private static void VerifyRebuild(string path, MethodInfo generator)
+        {
+            using (var module = ModuleDefinition.ReadModule(path))
+            {
+                var method = (MethodDefinition)module.LookupToken(generator.MetadataToken);
+                method.Name += "_rebuilt";
+                module.Assembly.Name.Version = new Version(9, 0, 0, 0);
+                module.Mvid = Guid.NewGuid();
+                var rebuilt = LoadCopy(module, "Rebuilt");
+                FixesHookContract.Entrances(rebuilt, true, true);
+                FixesHookContract.Capture(rebuilt);
+                FixesHookContract.Tent(rebuilt);
+                Check(FixesHookContract.Harassment(rebuilt).Name == method.Name, "Renumbered delegate not found.");
+
+                var il = method.Body.GetILProcessor();
+                il.InsertBefore(method.Body.Instructions.First(), il.Create(Mono.Cecil.Cil.OpCodes.Nop));
+                var changed = LoadCopy(module, "Changed");
+                try { FixesHookContract.Harassment(changed); }
+                catch (InvalidOperationException ex) when (ex.Message.StartsWith("Changed Fixes delegate"))
+                {
+                    Console.WriteLine("PASS: new version, MVID and delegate name accepted, modified generator rejected.");
+                    return;
+                }
+                throw new InvalidOperationException("Modified generator accepted.");
+            }
+        }
+
+        private static Assembly LoadCopy(ModuleDefinition module, string suffix)
+        {
+            module.Assembly.Name.Name = "Fixes" + suffix;
+            using (var stream = new MemoryStream())
+            {
+                module.Write(stream);
+                return Assembly.Load(stream.ToArray());
             }
         }
 

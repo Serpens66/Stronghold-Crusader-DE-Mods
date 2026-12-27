@@ -9,10 +9,13 @@
     </Style>
     <Style x:Key="SectionHeader" TargetType="{x:Type TextBlock}"><Setter Property="Foreground" Value="#FFF2D48A"/><Setter Property="FontWeight" Value="Bold"/><Setter Property="FontSize" Value="18"/></Style>
   </Grid.Resources>
-  <ScrollViewer HorizontalScrollBarVisibility="Auto"
+  <ScrollViewer HorizontalScrollBarVisibility="Disabled"
                 VerticalScrollBarVisibility="Auto">
       <StackPanel Margin="10">
         <TextBlock Text="{Binding TitleText}" Foreground="White" FontSize="22" FontWeight="Bold" Margin="0,0,0,10"/>
+        <Border Visibility="{Binding InstallationWarningVisibility}" Background="#DD4A160F" BorderBrush="#FFFFB347" BorderThickness="3" CornerRadius="4" Padding="14,10" Margin="0,0,0,12">
+          <TextBlock Text="{Binding InstallationWarning}" Foreground="#FFFFE0A3" FontSize="18" FontWeight="Bold" TextWrapping="Wrap"/>
+        </Border>
         <Border Visibility="{Binding HookFailureVisibility}" Background="#DD4A160F" BorderBrush="#FFFF7777" BorderThickness="3" CornerRadius="4" Padding="14,10" Margin="0,0,0,12">
           <StackPanel>
             <TextBlock Text="{Binding HookFailureNoticeText}" Foreground="#FFFFE0A3" FontSize="18" FontWeight="Bold" TextWrapping="Wrap"/>

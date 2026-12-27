@@ -2,6 +2,14 @@
 
 **Lesen, wenn:** ein Fehler im Script Extender oder im externen Fixes-Mod gefunden bzw. umgangen wird oder Fixes-bezogene Präferenzen, Presets, Merge-/Exportlogik oder Belagerungsfunktionen betroffen sind. Gilt zusätzlich zur Root-`AGENTS.md`.
 
+## Verbindliche Kompatibilitätsregel für Fremdmods und Script Extender
+
+- **Stillschweigendes Abschalten wegen Version, Modul-ID, Dateihash oder geändertem Code ist absolut unzulässig.** Das gilt auch für frühe Rückgaben, optionale Integrationen, indirekte Freigaben und Multiplayer-Abstimmungen. Die Regel gilt für neue und überarbeitete Funktionen, Reviews und Updates.
+- Im Regelfall muss die Integration mit älteren und künftigen kompatiblen Builds automatisch funktionieren. Den tatsächlich benötigten Vertrag der geladenen Funktion prüfen, etwa Signaturen, aufgelöste Referenzen, Daten- und Kontrollfluss, aktive Hook-Handles und Live-Spannen. Keine Bindung an eine Paketversion, feste MVID, einen DLL-Hash, Methodentoken, compilervergebene Namen oder einen rohen IL-Hash als alleinigen Kompatibilitätsnachweis. Ein Vergleich geladener und gelesener Modulidentität zur Zuordnung von Analysedaten bleibt sinnvoll. Der separate Hashvertrag der nativen Spiel-DLL bleibt gültig.
+- Nur wenn eine unabhängige Prüfung nachweislich nicht sicher möglich ist, darf eine eng begrenzte Bindung bestehen. Grund, betroffene Funktion und Wiederprüfung dokumentieren. Jede dadurch entfallende Funktion mindestens einmal pro Start mit Modname, erkannter Version (oder „unbekannt“), Funktion, konkretem Grund und Auswirkung protokollieren. Kein stilles Überspringen und kein ungeprüftes Aktivieren.
+- Nachweislich unnötige Korrektur (z. B. alte Implementierung ohne Fehler oder bereits behoben) als Info, unbekannter Vertrag als Warning, technischer Installationsfehler, Live-Konflikt oder verlorene zugesagte MP-Sicherheit als Error. Fehlende optionale Mod und bewusst ausgeschaltete Option sind keine Kompatibilitätsfehler. Vor einem Eingriff Original prüfen, unabhängige Funktionen erhalten und MP-Freigaben absichern.
+- Mit verfügbaren realen Versionen testen. Unverwandte Änderungen und verschobene Metadaten müssen akzeptiert, relevante inkompatible Änderungen sicher und mit Diagnose abgelehnt werden.
+
 ## Umgang mit Fehlern externer Komponenten
 
 - Der Autor von Script Extender und Fixes-Mod akzeptiert keine Änderungen mehr, auch keine Bugfixes. Deshalb **keine Autorenreports** für diese beiden Projekte; stattdessen untersuchen, wie wir den Fehler möglichst risikoarm in eigenen Mods oder APIShared korrigieren.

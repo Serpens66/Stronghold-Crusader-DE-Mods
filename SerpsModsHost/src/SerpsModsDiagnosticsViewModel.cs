@@ -141,6 +141,31 @@ namespace SerpsModsHost
             "Expected", expectedCount,
             "Validated", validatedCount,
             "Registered", registeredCount);
+        private int duplicates;
+        public string InstallationWarning
+        {
+            get
+            {
+                string key = PackErrorLog.InstallationKey(duplicates, ErrorLog.DeploymentBlocked);
+                return key.Length == 0 ? string.Empty : SerpLocalization.Get(key, "Count", duplicates);
+            }
+        }
+        public Visibility InstallationWarningVisibility =>
+            duplicates > 0 || ErrorLog.DeploymentBlocked ? Visibility.Visible : Visibility.Collapsed;
+
+        internal void SetDuplicates(int count)
+        {
+            if (duplicates == count) return;
+            duplicates = count;
+            RefreshInstallationWarning();
+        }
+
+        private void RefreshInstallationWarning()
+        {
+            OnPropertyChanged(nameof(InstallationWarning));
+            OnPropertyChanged(nameof(InstallationWarningVisibility));
+        }
+
         public string ErrorsText => ErrorLog.HasErrors ? ErrorLog.Text : NoErrorsText;
         public Visibility ErrorVisibility => ErrorLog.HasErrors ? Visibility.Visible : Visibility.Collapsed;
 
@@ -328,6 +353,7 @@ namespace SerpsModsHost
 
         private void RefreshErrorProperties()
         {
+            RefreshInstallationWarning();
             OnPropertyChanged(nameof(ErrorsText));
             OnPropertyChanged(nameof(ErrorVisibility));
             OnPropertyChanged(nameof(LatestHookFailure));

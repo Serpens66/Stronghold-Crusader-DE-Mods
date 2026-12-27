@@ -79,3 +79,6 @@ Common.ModSettingsSearchStateAll=Alle
 Common.ModSettingsSearchStateActive=Aktiv
 Common.ModSettingsSearchStateInactive=Inaktiv
 Common.ModSettingsSearchStateHelp=Eingestellte Werte filtern. Checkboxen werden nach ihrem Häkchen bewertet; Slider nach ihren angegebenen Neutralwerten (sonst -1 und 0). Gemischte Zeilen erscheinen in beiden Filtern. Übergeordnete Schalter bleiben unberücksichtigt.
+SerpsModsHost.ReinstallDuplicates=Mehrfach installierte Mods ({Count}). Schließe das Spiel und sichere deine Einstellungen. Entferne die in LogOutput.log aufgeführten alten Kopien. Installiere die betroffenen Mods neu und nutze pro Mod nur eine Quelle. Kopiere neue Dateien nicht über alte Installationen.
+SerpsModsHost.RepairUpdater=Workshop-Updates sind nach mehreren Installationsversuchen des Script Extenders blockiert. Prüfe den Installationsfehler in LogOutput.log. Schließe das Spiel, sichere deine Einstellungen und behebe die Ursache, bevor du den Anweisungen im Log für einen neuen Versuch folgst.
+SerpsModsHost.ReinstallAll=Mehrfach installierte Mods ({Count}) und blockierte Workshop-Updates. Schließe das Spiel und sichere Einstellungen und eigene Dateien. Behebe das in LogOutput.log gemeldete Installationsproblem des Script Extenders. Entferne die alten Mods und installiere alle Mods neu. Nutze pro Mod nur eine Quelle. Behalte deine Spielstände.

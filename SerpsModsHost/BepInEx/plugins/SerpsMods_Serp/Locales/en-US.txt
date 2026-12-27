@@ -79,3 +79,6 @@ Common.ModSettingsSearchStateAll=All
 Common.ModSettingsSearchStateActive=Active
 Common.ModSettingsSearchStateInactive=Inactive
 Common.ModSettingsSearchStateHelp=Filter configured values. Checkboxes use their check mark; sliders use their declared inactive values (otherwise -1 and 0). Mixed rows appear in both filters. Parent switches are ignored.
+SerpsModsHost.ReinstallDuplicates=Multiple copies detected for {Count} mods. Close the game and back up your settings. Remove the old copies listed in LogOutput.log, then reinstall the affected mods using one source per mod. Do not copy over old files.
+SerpsModsHost.RepairUpdater=Workshop updates are blocked after repeated Script Extender installation attempts. Check LogOutput.log for the deployment error. Close the game, back up your settings and fix the installation problem before following the retry instructions in the log.
+SerpsModsHost.ReinstallAll=Multiple copies detected for {Count} mods and Workshop updates are blocked. Close the game and back up settings and personal files. Resolve the Script Extender deployment problem shown in LogOutput.log. Remove the old mods and reinstall all mods cleanly using one source per mod. Keep your saves.

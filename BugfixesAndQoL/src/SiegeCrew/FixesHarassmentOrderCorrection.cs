@@ -3,7 +3,7 @@ using System.Diagnostics;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
-using System.Security.Cryptography;
+using BugfixesAndQoL.FixesCompatibility;
 using System.Threading;
 using APIShared.DependencyBootstrap;
 using APIShared.Patching;
@@ -26,7 +26,6 @@ namespace BugfixesAndQoL.SiegeCrew
     public static class FixesHarassmentOrderCorrection
     {
         private const string HookId = "BugfixesAndQoL.FixesHarassmentOrder";
-        private const string GeneratorBody = "C2207FFA99D98028D89B0710B8D603171F4AD00E1AFE2A308EF148F3096D98F8";
         private const string NativeSha256 = "FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2";
         private const int SiteRva = 0x2EFCB;
         private static readonly byte[] SiteBytes =
@@ -51,11 +50,13 @@ namespace BugfixesAndQoL.SiegeCrew
                 if (context?.Target.Guid != "fixes" || context.Owner.Guid != "BugfixesAndQoL_Serp" ||
                     context.LoadedType.Assembly.ManifestModule.ModuleVersionId != context.LoadedModuleVersionId)
                     throw new InvalidOperationException("The selected Fixes plugin identity is unavailable.");
-                var type = context.LoadedType.Assembly.GetType("Fixes.Detours.FixesAIDetours+<>c", true);
-                var generator = type.GetMethod("<.ctor>b__7_0", BindingFlags.Instance | BindingFlags.NonPublic,
-                    null, new[] { typeof(Assembler), typeof(ReadOnlySpan<NativeInstruction>), typeof(ulong) }, null);
-                if (generator == null || generator.ReturnType != typeof(void) || !IsKnownGenerator(generator))
-                    throw new InvalidOperationException("The Fixes 1.31.1 harassment order generator has changed.");
+                MethodInfo generator;
+                try { generator = FixesHookContract.Harassment(context.LoadedType.Assembly); }
+                catch (Exception mismatch)
+                {
+                    Shared.DebugLogHelper.LogWarning(log, $"Fixes {context.LoadedType.Assembly.GetName().Version}: harassment order correction skipped. {mismatch.Message}");
+                    return;
+                }
 
                 activation = Marshal.AllocHGlobal(sizeof(int));
                 SetEnabled(false);
@@ -81,14 +82,6 @@ namespace BugfixesAndQoL.SiegeCrew
         internal static unsafe void SetEnabled(bool enabled)
         {
             if (activation != IntPtr.Zero) Volatile.Write(ref *(int*)activation, enabled && fixesOptionEnabled ? 1 : 0);
-        }
-
-        internal static bool IsKnownGenerator(MethodInfo method)
-        {
-            var body = method.GetMethodBody()?.GetILAsByteArray();
-            if (body == null) return false;
-            using (var sha = SHA256.Create())
-                return BitConverter.ToString(sha.ComputeHash(body)).Replace("-", "") == GeneratorBody;
         }
 
         internal static void CorrectGenerator(ILContext il)

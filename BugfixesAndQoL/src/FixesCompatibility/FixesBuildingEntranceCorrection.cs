@@ -31,7 +31,6 @@ namespace BugfixesAndQoL.FixesCompatibility
         private const int TileYLookupRva = 0x3AAE2A4, RowOffsetTableRva = 0x402FF2C, RowStride = 12, MapExtent = 800;
         private const int EmploymentRolesRva = 0x2E4E20, PathBypassTableRva = 0x2E4FE0;
         private const int AuditedTypeCount = (int)eStructs.STRUCT_WATERPOT + 1;
-        private static readonly Guid ReviewedFixesModule = new Guid("335354dd-f147-4b9c-947f-477ec936e480");
         private static readonly byte[] Prologue = { 0x53,0x55,0x56,0x57,0x41,0x54,0x41,0x55,0x41,0x56,0x41,0x57,0x48,0x83,0xEC,0x78 };
         [UnmanagedFunctionPointer(CallingConvention.Winapi)]
         private delegate int Entrance(IntPtr manager, int buildingId, int ordinal, int expansion);
@@ -66,12 +65,22 @@ namespace BugfixesAndQoL.FixesCompatibility
 
         internal static void Install(CrusaderLibraryLoadContext context, bool referenceHashMatches, ManualLogSource log)
         {
-            if (image != null || !referenceHashMatches ||
-                !Chainloader.PluginInfos.TryGetValue("fixes", out var fixes) || fixes.Instance == null ||
-                fixes.Instance.GetType().Assembly.ManifestModule.ModuleVersionId != ReviewedFixesModule ||
-                (!FixesOptionEnabled(fixes, "EnableWorkersKeepPCLDependencyOriginFix") &&
-                 !FixesOptionEnabled(fixes, "EnableStuckOxGruntsFix")))
+            if (image != null || !Chainloader.PluginInfos.TryGetValue("fixes", out var fixes) || fixes.Instance == null)
                 return;
+            bool workers = FixesOptionEnabled(fixes, log, "EnableWorkersKeepPCLDependencyOriginFix");
+            bool oxen = FixesOptionEnabled(fixes, log, "EnableStuckOxGruntsFix");
+            if (!workers && !oxen) return;
+            if (!referenceHashMatches)
+            {
+                Shared.DebugLogHelper.LogError(log, $"Fixes {fixes.Metadata.Version}: building entrance correction disabled, unverified game image.");
+                return;
+            }
+            try { FixesHookContract.Entrances(fixes.Instance.GetType().Assembly, workers, oxen); }
+            catch (Exception mismatch)
+            {
+                Shared.DebugLogHelper.LogWarning(log, $"Fixes {fixes.Metadata.Version}: building entrance correction skipped. {mismatch.Message}");
+                return;
+            }
 
             HookTransaction candidate = null;
             bool publishing = false;
@@ -138,8 +147,12 @@ namespace BugfixesAndQoL.FixesCompatibility
             }
         }
 
-        private static bool FixesOptionEnabled(PluginInfo fixes, string name) =>
-            fixes.Instance.Config.TryGetEntry<bool>("Pathfinding", name, out var option) && option.Value;
+        private static bool FixesOptionEnabled(PluginInfo fixes, ManualLogSource log, string name)
+        {
+            if (fixes.Instance.Config.TryGetEntry<bool>("Pathfinding", name, out var option)) return option.Value;
+            Shared.DebugLogHelper.LogWarning(log, $"Fixes {fixes.Metadata.Version}: building entrance correction skipped for missing Pathfinding.{name}.");
+            return false;
+        }
 
         private static bool CheckIntegrity() =>
             Volatile.Read(ref checkHooks)?.Invoke() == true &&

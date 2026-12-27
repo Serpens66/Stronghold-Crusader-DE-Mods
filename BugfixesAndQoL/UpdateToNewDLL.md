@@ -39,8 +39,11 @@ Keep entry tile at `0x379AFB0+owner*0x583C`, use the packed-tile inverse Y table
 The complete explicit search body and the two type tables are checked against
 the pristine image before publication and at the mission boundary. Agreement
 `building-entrance-fixes-v2` prevents one-sided activation in multiplayer.
-Fixes 1.31.1 is identified by its audited
-assembly module ID.
+[FixesHookContract](src/FixesCompatibility/FixesHookContract.cs) checks the active
+hook registrations and delegate bodies independently of the assembly version
+and module ID. Run the TrappedUnitRescue test executable with `--fixes <path-to-fixes.dll>`
+once per supported build. Check both 1.31.0 and 1.31.1. A changed implementation
+requires a new audit before accepting its fingerprint.
 
 In Koop 6.0, the first Fixes hook made ox respawn and worker assignment depend
 on the region of a peer-local context unit. The second could veto the vanilla

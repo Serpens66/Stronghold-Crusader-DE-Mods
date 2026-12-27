@@ -156,7 +156,7 @@ namespace BugfixesAndQoL.TrappedUnitRescue
             return type == null ? Normalize(member.FullName) : TypeKey(type);
         }
 
-        private static string Body(MethodDefinition method)
+        internal static string Body(MethodDefinition method)
         {
             var instructions = method.Body.Instructions;
             var text = new StringBuilder();

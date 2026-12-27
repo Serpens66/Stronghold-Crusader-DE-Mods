@@ -7,6 +7,11 @@ internal static class Program
     {
         try
         {
+            if (args.Length == 2 && args[0] == "--fixes")
+            {
+                FixesHarassmentOrderFixture.VerifyLoadedGenerator(args[1]);
+                return 0;
+            }
             if(args.Length!=1)throw new ArgumentException("Pass the explicitly selected absolute APIShared plugin package directory.");
             BugfixesAndQoL.TrappedUnitRescue.Tests.MountedScannerGatedFixture.Run(args[0]);
             FixesHarassmentOrderFixture.Run();
@@ -42,5 +47,13 @@ internal static class Program
             return 0;
         }
         catch(Exception error){Console.Error.WriteLine(error);return 1;}
+    }
+}
+
+namespace BugfixesAndQoL
+{
+    internal static class BugfixesAndQoLPlugin
+    {
+        internal const string PluginGuid = "BugfixesAndQoL_Serp";
     }
 }

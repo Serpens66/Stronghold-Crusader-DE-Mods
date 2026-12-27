@@ -27,7 +27,6 @@ namespace BugfixesAndQoL.FixesCompatibility
         private const int SearchRva = 0xEAD8C, SearchLength = 0x1E;
         private const BindingFlags Methods = BindingFlags.Public | BindingFlags.NonPublic |
             BindingFlags.Static | BindingFlags.Instance;
-        private static readonly Guid FixesModule = new Guid("335354dd-f147-4b9c-947f-477ec936e480");
         private static readonly List<SafeIlHook> writers = new List<SafeIlHook>();
         private static Assembly assembly;
         private static bool configured, inspected, startupEnabled;
@@ -43,8 +42,6 @@ namespace BugfixesAndQoL.FixesCompatibility
 
         internal static void Configure(PluginInfo fixes)
         {
-            Version version = fixes.Metadata.Version;
-            if (version.Major != 1 || version.Minor != 31 || version.Build != 1) return;
             configured = true;
             assembly = fixes.Instance.GetType().Assembly;
             if (fixes.Instance.Config.TryGetEntry<bool>("SmarterSiegeAssassins", "Enabled", out var option))
@@ -59,10 +56,10 @@ namespace BugfixesAndQoL.FixesCompatibility
             {
                 string nativePath = Path.Combine(Paths.GameRootPath, "Stronghold Crusader Definitive Edition_Data",
                     "Plugins", "x86_64", "CrusaderDE.dll");
-                if (assembly?.ManifestModule.ModuleVersionId != FixesModule ||
+                if (assembly == null ||
                     Shared.DebugLogHelper.GetFileSha256(nativePath) != GatehouseLivingCapture.NativeDefinition.Sha256 ||
                     context.ModuleHandle == IntPtr.Zero)
-                    throw new InvalidOperationException("The Fixes 1.31.1 siege capture contract is unavailable.");
+                    throw new InvalidOperationException("Fixes siege capture configuration or game image unavailable.");
                 module = unchecked((ulong)context.ModuleHandle.ToInt64());
                 originalDeparture = context.Memory.Slice(DepartureRva, DepartureLength).ToArray();
                 originalSearch = context.Memory.Slice(SearchRva, SearchLength).ToArray();
@@ -72,6 +69,12 @@ namespace BugfixesAndQoL.FixesCompatibility
                 flags = (NativeFlagArray)detours.GetField(FlagField, Methods).GetValue(null);
                 if (startupEnabled)
                 {
+                    try { FixesHookContract.Capture(assembly); }
+                    catch (Exception mismatch)
+                    {
+                        Shared.DebugLogHelper.LogWarning(log, $"Fixes {assembly.GetName().Version}: siege capture agreement unavailable. Multiplayer fallback cannot be verified. {mismatch.Message}");
+                        return;
+                    }
                     if (flags == null || flags.Length != 9 || flags.Address == 0 || !NativeHooksIntact())
                         throw new InvalidOperationException("Fixes did not install both expected siege search hooks.");
                     FixesCaptureTribeCorrection.SuppressSiegeCapture = () => Volatile.Read(ref suppressed) != 0;
@@ -98,7 +101,7 @@ namespace BugfixesAndQoL.FixesCompatibility
             if (!selected && inspected &&
                 (startupEnabled ? NativeHooksIntact() && CanSuppress() : VanillaSearchIntact())) return null;
             return selected ? "The agreed Fixes siege capture callback or search hooks are unavailable."
-                : "Cannot safely suppress all Fixes 1.31.1 siege capture paths on this peer.";
+                : "Cannot safely suppress all Fixes siege capture paths on this peer.";
         }
 
         private static bool CanSuppress()
