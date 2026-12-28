@@ -1,0 +1,38 @@
+{
+  "enabled": true,
+  "quitWhenDone": true,
+  "series": "MP-coop-esc-retry",
+  "role": "client",
+  "relay": [
+    {
+      "from": "host",
+      "step": "leave-final",
+      "checkpoint": "host-left-final"
+    }
+  ],
+  "steps": [
+    {"id": "network-mark", "do": "Mark", "args": ["network"]},
+    {"id": "menu", "do": "WaitMainMenu", "timeoutMs": 180000, "stopOnFail": true},
+    {"id": "extendeddata", "do": "ExpectPlugin", "args": ["APIShared_Serp", "present"], "stopOnFail": true},
+    {"id": "castleplanner", "do": "ExpectPlugin", "args": ["CastlePlanner_Serp", "present"], "stopOnFail": true},
+    {"id": "start-mark", "do": "Mark", "args": ["start"]},
+    {"id": "join", "do": "Mp.Follow", "args": ["lobby"], "timeoutMs": 180000, "stopOnFail": true},
+    {"id": "ready", "do": "Mp.Ready", "timeoutMs": 180000, "allowErrors": true, "stopOnFail": true},
+    {"id": "fast-mark", "do": "Mark", "args": ["fast"]},
+    {"id": "play", "do": "WaitMission", "args": ["any"], "timeoutMs": 240000, "stopOnFail": true},
+    {"id": "ticks", "do": "WaitTicks", "args": ["180"], "timeoutMs": 60000, "stopOnFail": true},
+    {"id": "fast-no-wait-chat", "do": "ExpectSince", "args": ["fast", "LOBBY_LAUNCH_RECEIVED.*\\[Mods\\] (Please wait|Bitte warten):", "0", "0"], "stopOnFail": true},
+    {"id": "final-settings", "do": "ExpectModSetting", "args": ["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings", "MultiplayerGameSpeedMaximum", "120"], "stopOnFail": true},
+    {"id": "one-start", "do": "ExpectSince", "args": ["start", "Mission started session=", "1", "1"], "stopOnFail": true},
+    {"id": "no-send-limit", "do": "ExpectSince", "args": ["network", "SendMessageToUser failed.*k_EResultLimitExceeded", "0", "0"], "stopOnFail": true},
+    {"id": "mission-checked", "do": "Coop.ExpectExtendedDataMission", "args": ["1", "A6B78DC2CCFBE0199C5C5927D3A2EEDD466AA5C686362AE3993E9B2B4F884526"], "stopOnFail": true},
+    {"id": "save-file", "do": "Mp.AwaitSaveFile", "timeoutMs": 150000, "stopOnFail": true},
+    {"id": "esc", "do": "Mp.EscLoad", "args": ["client", "reject"], "timeoutMs": 180000, "stopOnFail": true, "allowErrors": true},
+    {"id": "load", "do": "Mp.AwaitReload", "timeoutMs": 200000, "stopOnFail": true},
+    {"id": "reload-mp", "do": "Mp.ExpectRealMultiplayer", "stopOnFail": true},
+    {"id": "after-load", "do": "WaitTicks", "args": ["240"], "timeoutMs": 90000, "stopOnFail": true},
+    {"id": "saved-setting-loaded", "do": "Coop.ExpectReload", "args": ["1"], "timeoutMs": 90000, "stopOnFail": true},
+    {"id": "host-left-final", "do": "Paired.WaitCheckpoint", "args": ["host-left-final"], "timeoutMs": 120000, "stopOnFail": true},
+    {"id": "leave-final", "do": "QuitToMenu", "args": ["frontend"], "timeoutMs": 90000, "stopOnFail": true}
+  ]
+}

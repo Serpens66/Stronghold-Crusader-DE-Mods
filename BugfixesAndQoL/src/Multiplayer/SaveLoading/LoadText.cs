@@ -12,6 +12,7 @@ namespace BugfixesAndQoL.Multiplayer.SaveLoading
         private static readonly Dictionary<string, string> english = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["BugfixesAndQoL.MultiplayerLoad.ConfirmTitle"] = "End match?",
+            ["BugfixesAndQoL.MultiplayerLoad.ConfirmBody"] = "The current match will end. Unsaved progress will be lost. Everyone will join a private lobby where you can choose a save. If you cancel the selection, everyone stays in the lobby.",
             ["BugfixesAndQoL.MultiplayerLoad.RecoveryTitle"] = "Main menu",
             ["BugfixesAndQoL.MultiplayerLoad.WaitPeers"] = "Waiting for all players to enable multiplayer loading.",
             ["BugfixesAndQoL.MultiplayerLoad.Transition"] = "Moving the players to the multiplayer load lobby.",

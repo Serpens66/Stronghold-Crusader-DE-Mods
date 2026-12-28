@@ -1,0 +1,51 @@
+{
+  "enabled": true,
+  "quitWhenDone": true,
+  "series": "MP-esc-cancel",
+  "role": "host",
+  "saveEvidence": "round-trip",
+  "relay": [
+    {
+      "from": "client",
+      "step": "save-file",
+      "checkpoint": "client-save-stable"
+    },
+    {
+      "from": "client",
+      "step": "esc",
+      "checkpoint": "client-esc"
+    },
+    {
+      "from": "client",
+      "step": "saved-setting-loaded",
+      "checkpoint": "client-reload-live"
+    }
+  ],
+  "steps": [
+    {"id": "menu", "do": "WaitMainMenu", "timeoutMs": 180000, "stopOnFail": true, "allowErrors": true},
+    {"id": "defaults", "do": "ModSettingsDefaults", "args": ["000shcdese", "APIShared_Serp", "fixes", "InGameTestFramework_Serp"], "stopOnFail": true},
+    {"id": "enable-bugfixes", "do": "SetModSetting", "args": ["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings", "EnableMod", "true"], "stopOnFail": true},
+    {"id": "saved-setting", "do": "SetModSetting", "args": ["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings", "EnableSurrenderAndStatistics", "true"], "stopOnFail": true},
+    {"id": "enable-esc", "do": "SetModSetting", "args": ["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings", "EnableIngameMultiplayerSaveLoading", "true"], "timeoutMs": 90000, "stopOnFail": true},
+    {"id": "host", "do": "Mp.Host", "args": ["DoHostDefault", "private"], "timeoutMs": 70000, "stopOnFail": true},
+    {"id": "map", "do": "Lobby.SelectMap", "args": ["4spielerkarte.map"], "stopOnFail": true},
+    {"id": "autotrade-off", "do": "Lobby.AutoTrade", "args": ["off"], "stopOnFail": true},
+    {"id": "members", "do": "Mp.WaitMembers", "args": ["2"], "timeoutMs": 300000, "stopOnFail": true},
+    {"id": "ready", "do": "Mp.Ready", "args": ["after-peers"], "timeoutMs": 180000, "stopOnFail": true, "allowErrors": true},
+    {"id": "play", "do": "Lobby.Play", "timeoutMs": 240000, "stopOnFail": true},
+    {"id": "real-mp", "do": "Mp.ExpectRealMultiplayer", "stopOnFail": true},
+    {"id": "before-save", "do": "WaitTicks", "args": ["180"], "timeoutMs": 60000, "stopOnFail": true},
+    {"id": "autotrade-new", "do": "ExpectGameState", "args": ["MP_AllowAutoTrading", "False"], "stopOnFail": true},
+    {"id": "saved-setting-before", "do": "ExpectModSetting", "args": ["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings", "EnableSurrenderAndStatistics", "true"], "stopOnFail": true},
+    {"id": "save-file", "do": "Mp.SaveConfirmed", "timeoutMs": 60000, "stopOnFail": true},
+    {"id": "client-file", "do": "Paired.WaitCheckpoint", "args": ["client-save-stable"], "timeoutMs": 90000, "stopOnFail": true},
+    {"id": "esc", "do": "Mp.EscLoad", "args": ["host", "cancel"], "timeoutMs": 180000, "stopOnFail": true},
+    {"id": "wait-peer", "do": "Paired.WaitCheckpoint", "args": ["client-esc"], "timeoutMs": 90000, "stopOnFail": true},
+    {"id": "load", "do": "Mp.LoadSave", "args": ["saved-settings"], "timeoutMs": 180000, "stopOnFail": true},
+    {"id": "reload-mp", "do": "Mp.ExpectRealMultiplayer", "stopOnFail": true},
+    {"id": "after-load", "do": "WaitTicks", "args": ["240"], "timeoutMs": 90000, "stopOnFail": true},
+    {"id": "saved-setting-loaded", "do": "ExpectModSetting", "args": ["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings", "EnableSurrenderAndStatistics", "true"], "stopOnFail": true},
+    {"id": "client-live", "do": "Paired.WaitCheckpoint", "args": ["client-reload-live"], "timeoutMs": 90000, "stopOnFail": true},
+    {"id": "leave-final", "do": "QuitToMenu", "args": ["frontend"], "timeoutMs": 90000, "stopOnFail": true}
+  ]
+}

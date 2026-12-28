@@ -227,7 +227,7 @@ namespace BugfixesAndQoL
             FileHeader selectedHeader,
             bool ignoreRefresh)
         {
-            bool eligible = IsActive && IsEligibleMapMode(self);
+            bool eligible = IsActive && IsEligibleMapMode(self) && !Multiplayer.SaveLoading.LobbyBridge.PreparingHost;
             if (!eligible)
                 setupRestorePending = false;
 
@@ -256,7 +256,8 @@ namespace BugfixesAndQoL
         {
             LobbyPreparationOverride.Begin(self);
             multiplayerShowSetupTrampoline(self);
-            if (!IsActive || !IsEligibleMapMode(self))
+            // The temporary built-in map must not restore or replace the player's choice.
+            if (!IsActive || !IsEligibleMapMode(self) || Multiplayer.SaveLoading.LobbyBridge.PreparingHost)
             {
                 setupRestorePending = false;
                 LobbyPreparationOverride.Apply(self);
@@ -565,7 +566,7 @@ namespace BugfixesAndQoL
 
         private static bool CanRememberMap(FRONT_Multiplayer self) =>
             self != null &&
-            !LobbyPreparationOverride.IsActive &&
+            !LobbyPreparationOverride.IsActive && !Multiplayer.SaveLoading.LobbyBridge.PreparingHost &&
             LobbyMapSelectionPolicy.HasMapAuthority(
                 FRONT_Multiplayer.skirmishGame,
                 self.currentLobby != null,

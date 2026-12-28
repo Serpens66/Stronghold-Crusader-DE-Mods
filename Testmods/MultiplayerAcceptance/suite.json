@@ -120,6 +120,7 @@
     "Mp.Host",
     "Mp.Join",
     "Mp.Leave",
+    "Mp.EscLoad",
     "Mp.LoadSave",
     "Mp.Ready",
     "Mp.Save",
@@ -707,6 +708,10 @@
       "role": "host",
       "client": "MP-save-fixture-7.1-client.json"
     },
+    {"id": "MP-esc-retry-host", "role": "host", "client": "MP-esc-retry-client.json", "mods": ["BugfixesAndQoL"]},
+    {"id": "MP-esc-retry-client", "role": "client", "mods": ["BugfixesAndQoL"]},
+    {"id": "MP-esc-cancel-host", "role": "host", "client": "MP-esc-cancel-client.json", "mods": ["BugfixesAndQoL"]},
+    {"id": "MP-esc-cancel-client", "role": "client", "mods": ["BugfixesAndQoL"]},
     {
       "id": "MP-save-round-trip-client",
       "role": "client"

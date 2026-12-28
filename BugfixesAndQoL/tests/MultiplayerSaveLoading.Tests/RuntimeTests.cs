@@ -68,10 +68,6 @@ internal static class RuntimeReceiptTests
 {
     private static int checks, sends;
     private static bool rejectSend;
-    private static int readyCalls;
-    private static bool readyThrows;
-    private static LocalReadyResult readyResult;
-    private static Action duringReady;
     private static bool hasModal, hasRequester;
     private static int popups, loadDialogs;
     private static readonly BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
@@ -93,13 +89,6 @@ internal static class RuntimeReceiptTests
         return false;
     }
     private static bool ReportPrefix() => false;
-    private static bool ReadyPrefix(ref LocalReadyResult __result)
-    {
-        readyCalls++;
-        duringReady?.Invoke();
-        if (readyThrows) throw new InvalidOperationException("fixture-ready-failed");
-        __result = readyResult; return false;
-    }
     private static bool ModalPrefix(ref bool __result) { __result = hasModal; return false; }
     private static bool RequesterPrefix(ref bool __result) { __result = hasRequester; return false; }
     private static bool PopupPrefix() { popups++; return false; }
@@ -109,11 +98,6 @@ internal static class RuntimeReceiptTests
     private static APIShared.Savegames.SaveLoadDialogContext Request(Enums.RequesterTypes type)
         => (APIShared.Savegames.SaveLoadDialogContext)Activator.CreateInstance(typeof(APIShared.Savegames.SaveLoadDialogContext),
             BindingFlags.Instance | BindingFlags.NonPublic, null, new object[] { 1L, type }, null);
-
-    private static APIShared.Lobby.LobbyActionNotification ReadyAction(ulong lobby, string command = "Ready",
-        bool before = true, bool after = false, bool originalInvoked = true)
-        => (APIShared.Lobby.LobbyActionNotification)Activator.CreateInstance(typeof(APIShared.Lobby.LobbyActionNotification),
-            BindingFlags.Instance | BindingFlags.NonPublic, null, new object[] { lobby, command, before, after, originalInvoked }, null);
 
     private sealed class Frame : APIShared.Presentation.IUiFrameWorkRegistration
     {
@@ -155,16 +139,14 @@ internal static class RuntimeReceiptTests
         var harmony = new HarmonyLib.Harmony("MultiplayerSaveLoadTest.RuntimeReceiptFixture");
         var send = typeof(SaveLoadRuntime).GetMethod("Send", Private);
         var report = typeof(SaveLoadRuntime).GetMethod("Report", Private | BindingFlags.Public);
-        var ready = typeof(LobbyBridge).GetMethod("TryReady", BindingFlags.Static | BindingFlags.NonPublic);
         var modal = typeof(LobbyBridge).GetMethod("HasModal", BindingFlags.Static | BindingFlags.NonPublic);
         var requester = typeof(LobbyBridge).GetMethod("HasSaveRequester", BindingFlags.Static | BindingFlags.NonPublic);
         var loadDialog = typeof(LobbyBridge).GetMethod("OpenLoadDialog", BindingFlags.Static | BindingFlags.NonPublic);
-        var popup = typeof(CrusaderDE.HUD_ConfirmationPopup).GetMethod("ShowConfirmation", BindingFlags.Static | BindingFlags.Public,
-            null, new[] { typeof(string), typeof(Action), typeof(Action), typeof(bool), typeof(bool) }, null);
+        var popup = typeof(CrusaderDE.HUD_ConfirmationPopup).GetMethod("ShowConfirmationMessage", BindingFlags.Static | BindingFlags.Public,
+            null, new[] { typeof(string), typeof(Action), typeof(Action), typeof(string), typeof(bool), typeof(bool) }, null);
         var text = typeof(SerpLocalization).GetMethod("Get", new[] { typeof(string) });
         harmony.Patch(send, prefix: new HarmonyLib.HarmonyMethod(typeof(RuntimeReceiptTests), nameof(SendPrefix)));
         harmony.Patch(report, prefix: new HarmonyLib.HarmonyMethod(typeof(RuntimeReceiptTests), nameof(ReportPrefix)));
-        harmony.Patch(ready, prefix: new HarmonyLib.HarmonyMethod(typeof(RuntimeReceiptTests), nameof(ReadyPrefix)));
         harmony.Patch(modal, prefix: new HarmonyLib.HarmonyMethod(typeof(RuntimeReceiptTests), nameof(ModalPrefix)));
         harmony.Patch(requester, prefix: new HarmonyLib.HarmonyMethod(typeof(RuntimeReceiptTests), nameof(RequesterPrefix)));
         harmony.Patch(loadDialog, prefix: new HarmonyLib.HarmonyMethod(typeof(RuntimeReceiptTests), nameof(LoadDialogPrefix)));
@@ -189,9 +171,8 @@ internal static class RuntimeReceiptTests
             Invoke(runtime, "Apply", receipt);
             Check(sends == 1 && Get<LoadPacket>(runtime, "acknowledgementRetry") != null && frame.Continuous,
                 "Rejected final receipt was not cached with continuing frame work.");
-            long readyDeadline = Get<long>(runtime, "readyDeadline");
-            Check(Get<bool>(runtime, "readyPending") && frame.Delays.Last() == TimeSpan.FromSeconds(1),
-                "Actual release did not schedule deferred Ready.");
+            Check(frame.Delays.Count == 0 && !Get<bool>(runtime, "loadMenuPending"),
+                "Client release scheduled a lobby command instead of awaiting the host.");
             long deadline = Get<long>(runtime, "acknowledgementDeadline");
             Check(deadline > System.Diagnostics.Stopwatch.GetTimestamp(), "Receipt did not receive a bounded deadline.");
             var duplicateRelease = new LoadPacket { Kind = LoadMessageKind.ReleaseLobby, Session = protocol.Session,
@@ -200,7 +181,6 @@ internal static class RuntimeReceiptTests
             Check(duplicate.Accepted && duplicate.Effects == LoadEffect.None, "Duplicate release repeated local effects.");
             Invoke(runtime, "Apply", duplicate);
             Check(Get<long>(runtime, "acknowledgementDeadline") == deadline, "Duplicate failed receipt extended its deadline.");
-            Check(Get<long>(runtime, "readyDeadline") == readyDeadline, "Duplicate release reset the Ready deadline.");
             Set(runtime, "nextAcknowledgementRetry", 0L); Invoke(runtime, "PumpReceipts");
             Check(sends == 3 && Get<LoadPacket>(runtime, "acknowledgementRetry") != null &&
                 Get<long>(runtime, "acknowledgementDeadline") == deadline, "Failed retry lost cache or renewed its deadline.");
@@ -216,7 +196,6 @@ internal static class RuntimeReceiptTests
                 "Retired receipt acted on a replacement world.");
             var requested = typeof(LoadBarrier).GetField("requested", BindingFlags.NonPublic | BindingFlags.Static);
             Check((int)requested.GetValue(null) == 0, "Retired receipt parked a replacement world.");
-            AutoReady(runtime, frame, protocol);
             RetryAdmission(runtime, platform);
             LoadMenu(runtime, platform, lobby);
             PreferenceSnapshot(platform);
@@ -228,7 +207,6 @@ internal static class RuntimeReceiptTests
             LoadBarrier.Release();
             harmony.Unpatch(send, HarmonyLib.HarmonyPatchType.Prefix, harmony.Id);
             harmony.Unpatch(report, HarmonyLib.HarmonyPatchType.Prefix, harmony.Id);
-            harmony.Unpatch(ready, HarmonyLib.HarmonyPatchType.Prefix, harmony.Id);
             harmony.Unpatch(modal, HarmonyLib.HarmonyPatchType.Prefix, harmony.Id);
             harmony.Unpatch(requester, HarmonyLib.HarmonyPatchType.Prefix, harmony.Id);
             harmony.Unpatch(loadDialog, HarmonyLib.HarmonyPatchType.Prefix, harmony.Id);
@@ -351,9 +329,15 @@ internal static class RuntimeReceiptTests
         platform.activeLobby = lobby; popups = loadDialogs = 0; hasModal = hasRequester = false;
         Invoke(runtime, "Apply", completed);
         Check(Get<bool>(runtime, "loadMenuPending") && popups == 0, "Host completion opened the save dialog synchronously.");
-        Invoke(runtime, "PumpLoadMenu");
-        Check(loadDialogs == 0 && popups == 0 && Get<bool>(runtime, "loadMenuPending"), "Save dialog preceded automatic Ready completion.");
-        Set(runtime, "readyPending", false); hasModal = true; Invoke(runtime, "PumpLoadMenu");
+        lobby.isHost = true;
+        Check(runtime.IsRetryLobby(lobby), "Returned host cannot retry without toggling Ready.");
+        lobby.isHost = false;
+        Check(!runtime.IsRetryLobby(lobby), "Client could retry a host save.");
+        lobby.isHost = true;
+        lobby.id = new Steamworks.CSteamID(21);
+        Check(!runtime.IsRetryLobby(lobby), "Replacement lobby inherited the combined Save button.");
+        lobby.id = new Steamworks.CSteamID(20);
+        hasModal = true; Invoke(runtime, "PumpLoadMenu");
         Check(loadDialogs == 0 && popups == 0 && Get<bool>(runtime, "loadMenuPending"), "Save dialog replaced a foreign modal.");
         hasModal = false; Invoke(runtime, "PumpLoadMenu"); Invoke(runtime, "PumpLoadMenu");
         Check(loadDialogs == 1 && popups == 0 && !Get<bool>(runtime, "loadMenuPending"),
@@ -364,6 +348,7 @@ internal static class RuntimeReceiptTests
         hasRequester = false; Invoke(runtime, "PumpLoadMenu");
         Check(loadDialogs == 1 && popups == 0, "Closing the manual requester reopened the deferred load menu.");
 
+        Check(runtime.IsRetryLobby(lobby), "Closing the dialog lost the returned host's retry scope.");
         // The opening and cancellation both happen between pumps; visibility alone
         // cannot retain that user choice. Exercise the actual registered callback.
         Set(runtime, "loadMenuPending", true);
@@ -392,106 +377,6 @@ internal static class RuntimeReceiptTests
         Check(loadDialogs == 1 && popups == 0 && !Get<bool>(runtime, "loadMenuPending"), "Changed lobby received a stale save dialog.");
     }
 
-    private static void AutoReady(SaveLoadRuntime runtime, Frame frame, LoadProtocol completed)
-    {
-        readyCalls = 0; readyThrows = false; readyResult = LocalReadyResult.Waiting;
-        Set(runtime, "released", true);
-        Invoke(runtime, "ScheduleAutoReady");
-        long deadline = Get<long>(runtime, "readyDeadline");
-        long now = System.Diagnostics.Stopwatch.GetTimestamp();
-        Check(deadline > now && deadline <= now + System.Diagnostics.Stopwatch.Frequency * 90L,
-            "Ready waiting period is not bounded to ninety seconds.");
-        Invoke(runtime, "PumpAutoReady");
-        Check(readyCalls == 0 && Get<bool>(runtime, "readyPending"), "Ready command fired before the initial delay.");
-        Set(runtime, "nextReady", 0L); Invoke(runtime, "PumpAutoReady");
-        Check(readyCalls == 1 && Get<bool>(runtime, "readyPending") && Get<int>(runtime, "readyAttempts") == 0 &&
-            Get<long>(runtime, "readyDeadline") == deadline && frame.Delays.Last() == TimeSpan.FromSeconds(1),
-            "Map waiting consumed a rejection or extended the waiting deadline.");
-        Set(runtime, "readyDeadline", 0L); Set(runtime, "nextReady", 0L); Invoke(runtime, "PumpAutoReady");
-        Check(readyCalls == 1 && !Get<bool>(runtime, "readyPending"), "Expired map waiting invoked Ready or kept retrying.");
-
-        Invoke(runtime, "ScheduleAutoReady"); readyResult = LocalReadyResult.Rejected;
-        int before = readyCalls;
-        for (int attempt = 1; attempt <= 5; attempt++)
-        {
-            Set(runtime, "nextReady", 0L); Invoke(runtime, "PumpAutoReady");
-            Check(Get<int>(runtime, "readyAttempts") == attempt && readyCalls == before + attempt,
-                "Rejected Ready attempts were not counted exactly once.");
-            if (attempt < 5)
-                Check(Get<bool>(runtime, "readyPending") && frame.Delays.Last() == TimeSpan.FromSeconds(1 << attempt),
-                    "Rejected Ready did not schedule exponential backoff.");
-        }
-        Check(!Get<bool>(runtime, "readyPending"), "Five rejections did not stop automatic Ready.");
-        Invoke(runtime, "PumpAutoReady"); Check(readyCalls == before + 5, "Rejected command retried past the limit.");
-
-        foreach (LocalReadyResult result in new[] { LocalReadyResult.Ready, LocalReadyResult.NotCurrent })
-        {
-            Invoke(runtime, "ScheduleAutoReady"); readyResult = result;
-            Set(runtime, "nextReady", 0L); Invoke(runtime, "PumpAutoReady"); before = readyCalls;
-            Check(!Get<bool>(runtime, "readyPending"), "Terminal Ready result kept the loop active.");
-            readyResult = LocalReadyResult.Rejected; // A later native reset must remain under user control.
-            Invoke(runtime, "PumpAutoReady"); Check(readyCalls == before, "Terminal Ready was reasserted after a later native reset.");
-        }
-        Invoke(runtime, "ScheduleAutoReady"); readyThrows = true;
-        Set(runtime, "nextReady", 0L); Invoke(runtime, "PumpAutoReady"); readyThrows = false;
-        Check(!Get<bool>(runtime, "readyPending"), "Ready exception did not stop retries.");
-        Check(!Get<bool>(runtime, "ownReadyInvocation"), "Ready exception retained autonomous invocation ownership.");
-
-        ManualReadyIntent(runtime);
-
-        foreach (string guard in new[] { "active", "released", "failurePending", "recovering", "readyLobby" })
-        {
-            Invoke(runtime, "ScheduleAutoReady");
-            if (guard == "active") Set(runtime, "protocol", new LoadProtocol(2, 1, new ulong[] { 1, 2 }, 10, 1000));
-            else if (guard == "released") Set(runtime, guard, false);
-            else if (guard == "readyLobby") Set(runtime, guard, completed.LobbyId + 1);
-            else Set(runtime, guard, true);
-            before = readyCalls; Set(runtime, "nextReady", 0L); Invoke(runtime, "PumpAutoReady");
-            Check(readyCalls == before && !Get<bool>(runtime, "readyPending"), "Ready escaped its runtime guard: " + guard);
-            Set(runtime, "protocol", completed); Set(runtime, "released", true);
-            Set(runtime, "failurePending", false); Set(runtime, "recovering", false);
-        }
-    }
-
-    private static void ManualReadyIntent(SaveLoadRuntime runtime)
-    {
-        Invoke(runtime, "ScheduleAutoReady");
-        int before = readyCalls;
-        // A manual Ready followed by Unready before the first pump must stay unready.
-        Invoke(runtime, "LobbyActionObserved", ReadyAction(20, before: false, after: true));
-        Check(Get<bool>(runtime, "readyPending"), "Manual Ready-on cancelled the pending action as an Unready.");
-        Invoke(runtime, "LobbyActionObserved", ReadyAction(20));
-        Set(runtime, "nextReady", 0L); Invoke(runtime, "PumpAutoReady");
-        Check(!Get<bool>(runtime, "readyPending") && readyCalls == before, "Manual Unready before first pump was reasserted.");
-
-        Invoke(runtime, "ScheduleAutoReady"); readyResult = LocalReadyResult.Rejected;
-        Set(runtime, "nextReady", 0L); Invoke(runtime, "PumpAutoReady"); before = readyCalls;
-        Invoke(runtime, "LobbyActionObserved", ReadyAction(20));
-        Set(runtime, "nextReady", 0L); Invoke(runtime, "PumpAutoReady");
-        Check(!Get<bool>(runtime, "readyPending") && readyCalls == before, "Manual Unready during retry backoff was reasserted.");
-
-        Invoke(runtime, "ScheduleAutoReady");
-        foreach (var notification in new[] { ReadyAction(21), ReadyAction(20, command: "Play"),
-            ReadyAction(20, originalInvoked: false), ReadyAction(20, before: false), ReadyAction(20, after: true) })
-        {
-            Invoke(runtime, "LobbyActionObserved", notification);
-            Check(Get<bool>(runtime, "readyPending"), "Nonmanual/old/unexecuted action cancelled Ready intent.");
-        }
-        readyResult = LocalReadyResult.Waiting;
-        duringReady = () => Invoke(runtime, "LobbyActionObserved", ReadyAction(20));
-        try { Set(runtime, "nextReady", 0L); Invoke(runtime, "PumpAutoReady"); }
-        finally { duringReady = null; }
-        Check(Get<bool>(runtime, "readyPending") && !Get<bool>(runtime, "ownReadyInvocation"),
-            "Own Ready callback cancelled intent or retained invocation ownership.");
-        // A settings-driven reset has no Ready command notification and cannot cancel intent.
-        before = readyCalls; Set(runtime, "nextReady", 0L); Invoke(runtime, "PumpAutoReady");
-        Check(readyCalls == before + 1 && Get<bool>(runtime, "readyPending"), "A state-only reset suppressed the pending command.");
-        readyResult = LocalReadyResult.Ready;
-        Set(runtime, "nextReady", 0L); Invoke(runtime, "PumpAutoReady"); before = readyCalls;
-        Invoke(runtime, "LobbyActionObserved", ReadyAction(20));
-        Invoke(runtime, "PumpAutoReady");
-        Check(!Get<bool>(runtime, "readyPending") && readyCalls == before, "Manual Unready after success reactivated automatic Ready.");
-    }
 }
 
 internal static class LoadWireTests

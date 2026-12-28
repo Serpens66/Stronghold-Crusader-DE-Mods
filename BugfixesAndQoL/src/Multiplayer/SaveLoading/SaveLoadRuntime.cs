@@ -41,10 +41,8 @@ namespace BugfixesAndQoL.Multiplayer.SaveLoading
         private string creationError;
         private LoadPacket releaseRetry, acknowledgementRetry;
         private long nextReleaseRetry, nextAcknowledgementRetry, acknowledgementDeadline;
-        private ulong readyLobby;
-        private long readyDeadline, nextReady;
-        private int readyAttempts;
-        private bool readyPending, loadMenuPending, ownReadyInvocation;
+        private ulong retryLobby;
+        private bool loadMenuPending;
         private Action<string, string, int> chat;
         private long Now => Stopwatch.GetTimestamp();
         private bool Active => protocol != null && !protocol.IsTerminal;
@@ -73,8 +71,9 @@ namespace BugfixesAndQoL.Multiplayer.SaveLoading
             if (!SaveLoadDialogEvents.IsAvailable) throw new InvalidOperationException("Native save requester observations are unavailable.");
             SaveLoadDialogEvents.Register(BugfixesAndQoLPlugin.PluginGuid, "load-intent",
                 new SaveLoadDialogCallbacks { Opened = SaveRequesterOpened });
-            if (!LobbyActionEvents.TryRegisterObserver(BugfixesAndQoLPlugin.PluginGuid, "ready-intent", LobbyActionObserved, out reason))
-                throw new InvalidOperationException(reason);
+            // Use the shared command chain so ordinary lobbies retain all Vanilla gates.
+            APIShared.Events.LobbyHooks.RegisterButton(BugfixesAndQoLPlugin.PluginGuid, "return-load", LobbyButton);
+            APIShared.Events.LobbyHooks.RegisterUpdate(BugfixesAndQoLPlugin.PluginGuid, "return-load", LobbyUpdate);
             LobbyBridge.Validate();
             hooks = new Harmony(BugfixesAndQoLPlugin.PluginGuid + ".save-load");
             foreach (string name in new[] { "StartGame", "StartSave" })
@@ -101,7 +100,7 @@ namespace BugfixesAndQoL.Multiplayer.SaveLoading
             // worker. A later Vanilla retry/start must retain that launch permission.
             runtime.nextLobby = __instance.activeLobby?.identifier ?? 0;
             runtime.acknowledgementRetry = null;
-            runtime.readyPending = false;
+            runtime.retryLobby = 0;
             runtime.loadMenuPending = false;
         }
         private static Exception CreationReturned(Exception __exception)
@@ -129,7 +128,7 @@ namespace BugfixesAndQoL.Multiplayer.SaveLoading
             if (lifecycle.Current?.SessionId != notification.Context.SessionId) return;
             if (Active) { Fail("Unexpected mission start during group return."); return; }
             protocol = null; peers = null; compatible.Clear();
-            readyPending = false;
+            retryLobby = 0;
             loadMenuPending = false;
             stopped = joined = released = failurePending = recovering = false;
             sourceMission = notification.Context.SessionId;
@@ -177,13 +176,13 @@ namespace BugfixesAndQoL.Multiplayer.SaveLoading
         {
             Main(); if (LoadEnabled() != true) return;
             ulong session = sourceLobby;
-            HUD_ConfirmationPopup.ShowConfirmation(LoadText.Get("BugfixesAndQoL.MultiplayerLoad.ConfirmTitle"), () => {
+            HUD_ConfirmationPopup.ShowConfirmationMessage(LoadText.Get("BugfixesAndQoL.MultiplayerLoad.ConfirmTitle"), () => {
                 if (sourceLobby != session || LoadEnabled() != true) return;
                 try {
                     Begin();
                     Apply(protocol.Begin(System.Guid.NewGuid().ToString("N"), Now));
                 } catch (Exception error) { Fail(error.Message); }
-            }, () => { });
+            }, () => { }, LoadText.Get("BugfixesAndQoL.MultiplayerLoad.ConfirmBody"), tall: true);
         }
         private void Begin()
         {
@@ -249,7 +248,6 @@ namespace BugfixesAndQoL.Multiplayer.SaveLoading
                 // Clients must permit the ordinary native loader before acknowledging.
                 released = true; LoadBarrier.AllowLaunch();
                 Report("LOBBY_RELEASED id=" + protocol.LobbyId);
-                ScheduleAutoReady();
             }
             bool cancelling = (step.Effects & LoadEffect.Cancelled) != 0;
             string sendFailure = null;
@@ -313,8 +311,9 @@ namespace BugfixesAndQoL.Multiplayer.SaveLoading
             {
                 retired.Add(protocol.Operation); frame.SetContinuous(false); menu.Invalidate();
                 Report("LOAD_MENU_READY id=" + protocol.LobbyId);
-                // Ready guards can open a native error popup. Finish this one-shot local
-                // action before opening the requester.
+                // The direct requester does not need the new-map Ready command.
+                // Keep the combined Load button available if a preparation later fails.
+                retryLobby = protocol.LobbyId;
                 loadMenuPending = true;
                 frame.RequestAfter(TimeSpan.FromSeconds(1));
             }
@@ -337,7 +336,6 @@ namespace BugfixesAndQoL.Multiplayer.SaveLoading
             try
             {
                 PumpReceipts();
-                PumpAutoReady();
                 PumpLoadMenu();
                 if (failurePending || recovering)
                 {
@@ -409,15 +407,32 @@ namespace BugfixesAndQoL.Multiplayer.SaveLoading
             }
             catch (Exception error) { Fail(error.Message); }
         }
-        private void ScheduleAutoReady()
+        internal bool IsRetryLobby(Platform_Multiplayer.MPLobby lobby) =>
+            retryLobby != 0 && lobby != null && lobby.identifier == retryLobby && lobby.isHost &&
+            protocol?.IsCompleted == true && protocol.IsHost && protocol.LobbyId == retryLobby &&
+            !failurePending && !recovering && ReferenceEquals(lobby, Platform_Multiplayer.Instance.activeLobby);
+
+        private bool OwnsLoadButton(FRONT_Multiplayer front) =>
+            retryLobby != 0 && !ReferenceEquals(front, null) && IsRetryLobby(front.currentLobby) &&
+            front.panelActive && MainViewModel.viewModelLoaded && MainViewModel.Instance.Show_MPGameCreation &&
+            !FRONT_Multiplayer.skirmishGame && !FRONT_Multiplayer.coopGame && !FRONT_Multiplayer.customCoopGame;
+
+        private void LobbyUpdate(Action<FRONT_Multiplayer> next, FRONT_Multiplayer front)
         {
-            readyLobby = protocol.LobbyId; readyAttempts = 0;
-            readyDeadline = Now + Stopwatch.Frequency * 90L;
-            nextReady = Now + Stopwatch.Frequency;
-            readyPending = true;
-            // Let the enclosing frontend update and initial settings/map refresh finish.
-            frame.RequestAfter(TimeSpan.FromSeconds(1));
+            next(front);
+            // Vanilla writes IsEnabled every update. Change only this lobby's Load
+            // control, leaving ordinary Ready/Play and all save checks intact.
+            if (OwnsLoadButton(front)) LobbyBridge.UpdateLoadButton(front);
         }
+
+        private void LobbyButton(Action<FRONT_Multiplayer, string> next, FRONT_Multiplayer front, string command)
+        {
+            if (command != "Load" || !OwnsLoadButton(front)) { next(front, command); return; }
+            if (!LobbyBridge.CanOpen(front)) return;
+            loadMenuPending = false;
+            OpenNativeLoad();
+        }
+
         private void SaveRequesterOpened(SaveLoadDialogContext context)
         {
             Main();
@@ -428,50 +443,6 @@ namespace BugfixesAndQoL.Multiplayer.SaveLoading
             // Remember the opening event even if the user closes it between frame callbacks.
             loadMenuPending = false;
             Report("SAVE_DIALOG_CANCELLED native requester opened.");
-        }
-        private void LobbyActionObserved(LobbyActionNotification notification)
-        {
-            Main();
-            if (!readyPending || ownReadyInvocation || notification.Command != "Ready" ||
-                !notification.OriginalInvoked || !notification.ReadyBefore || notification.ReadyAfter ||
-                protocol?.IsCompleted != true || notification.LobbyId != readyLobby ||
-                protocol.LobbyId != readyLobby || Platform_Multiplayer.Instance.activeLobby?.identifier != readyLobby) return;
-            // Only an executed Ready toggle is user intent; settings/map resets are not.
-            readyPending = false;
-            Report("AUTO_READY_STOP manual unready.");
-        }
-        private void PumpAutoReady()
-        {
-            if (!readyPending) return;
-            if (Active || failurePending || recovering || !released || protocol?.IsCompleted != true ||
-                protocol.LobbyId != readyLobby)
-            { readyPending = false; return; }
-            if (Now < nextReady) { frame.RequestAfter(TimeSpan.FromSeconds(1)); return; }
-            if (Now >= readyDeadline)
-            { readyPending = false; Report("AUTO_READY_STOP timeout; manual Ready remains available."); return; }
-            try
-            {
-                LocalReadyResult result;
-                ownReadyInvocation = true;
-                try { result = LobbyBridge.TryReady(readyLobby, host, peers, self); }
-                finally { ownReadyInvocation = false; }
-                if (result == LocalReadyResult.Ready || result == LocalReadyResult.NotCurrent)
-                {
-                    readyPending = false;
-                    Report(result == LocalReadyResult.Ready ? "AUTO_READY_CONFIRMED" : "AUTO_READY_STOP lobby changed or launch pending.");
-                    return;
-                }
-                // The real command retains all guards. Bound rejected attempts and back off;
-                // never keep reasserting Ready after success or a later Vanilla reset.
-                if (result == LocalReadyResult.Rejected && ++readyAttempts >= 5)
-                { readyPending = false; Report("AUTO_READY_STOP rejected; manual Ready remains available."); return; }
-                int seconds = result == LocalReadyResult.Rejected ? 1 << readyAttempts : 1;
-                if (result == LocalReadyResult.Rejected) Report("AUTO_READY_RETRY attempt=" + readyAttempts);
-                nextReady = Now + Stopwatch.Frequency * seconds;
-                frame.RequestAfter(TimeSpan.FromSeconds(seconds));
-            }
-            catch (Exception error)
-            { readyPending = false; Report("AUTO_READY_STOP " + error.Message); }
         }
         private void PumpLoadMenu()
         {
@@ -485,7 +456,7 @@ namespace BugfixesAndQoL.Multiplayer.SaveLoading
                 // A manually opened native requester already fulfils this pending action.
                 // Do not reopen a second dialog after its confirmation or cancellation.
                 if (LobbyBridge.HasSaveRequester()) { loadMenuPending = false; return; }
-                if (readyPending || LobbyBridge.HasModal())
+                if (LobbyBridge.HasModal())
                 { frame.RequestAfter(TimeSpan.FromSeconds(1)); return; }
                 loadMenuPending = false;
                 OpenNativeLoad();

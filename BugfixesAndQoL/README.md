@@ -359,9 +359,9 @@ A ready host can load a normal multiplayer save without another human player. Mi
 
 ### Load another save together during multiplayer
 
-The enabled-by-default host option **Load a save during a multiplayer match** is under **QoL → Game setup, multiplayer and spectators**. During a match, the host can use **Load** in the ESC menu. After confirmation, the current match ends and everyone automatically joins the same private lobby, without entering a lobby code again. The normal load dialog shows ordinary and Coop Trail saves together and keeps the usual save checks. Each player is initially set Ready; choosing Unready afterwards is respected.
+The enabled-by-default host option **Load a save during a multiplayer match** is under **QoL → Game setup, multiplayer and spectators**. During a match, the host can use **Load** in the ESC menu. After confirmation, the current match ends and everyone automatically joins the same private lobby, without entering a lobby code again. The normal load dialog shows ordinary and Coop Trail saves together and keeps the usual save checks. Nobody has to select **Ready** to load. The temporary lobby uses the built-in **Close Encounters** map when available. It leaves your remembered map and AI choices intact.
 
-Cancelling the load dialog leaves the group together in the lobby; it does not resume the old match. All participants need compatible mod support and matching copies of the chosen save. The host can change this option between matches, and loading a save or selecting a Trail does not overwrite it. Remove the old **Multiplayer Save Load Test** from every PC when installing this integrated version.
+If a save is rejected, the host can choose **Load** again in the same lobby. Cancelling the selection lets the group set up a new match or choose **Load** again. The old match has ended and unsaved progress is lost. All participants need compatible mod support and matching copies of the chosen save. The host can change this option between matches, and loading a save or selecting a Trail does not overwrite it. Remove the old **Multiplayer Save Load Test** from every PC when installing this integrated version.
 
 ### Surrender
 Active players receive a confirmed Surrender button that kills their lord through the normal game rules, preserving the natural defeat and statistics flow.
