@@ -46,6 +46,7 @@ namespace InGameTestFramework
             Runner.Register("Mp.Save", s => GameSteps.Do(() => EngineInterface.TriggerMPSave(s.Arg(0) + ".msv")));
             Runner.Register("Mp.SaveConfirmed", SaveConfirmed);
             Runner.Register("Mp.AwaitSaveFile", AwaitSaveFile);
+            Runner.Register("Mp.EscLoad", EscLoad);
             Runner.Register("Mp.LoadSave", MpLoadSave);
             Runner.Register("Mp.AwaitReload", AwaitReload);
             Runner.Register("Mp.ExpectRealMultiplayer", ExpectRealMultiplayer);
@@ -558,7 +559,7 @@ namespace InGameTestFramework
             long before = Interlocked.Read(ref FrameworkPlugin.StartedSession);
             if (step.Arg(0, "") == "saved-settings")
             {
-                foreach (Wait wait in LoadWithSavedModSettings(RunSaveName(), acceptSavedOnly: FRONT_Multiplayer.coopGame)) yield return wait;
+                foreach (Wait wait in LoadWithSavedModSettings(RunSaveName(), acceptSavedOnly: FRONT_Multiplayer.coopGame || escLobby != 0)) yield return wait;
             }
             else if (step.Arg(1, "") == "saved-settings")
             {
@@ -589,12 +590,18 @@ namespace InGameTestFramework
             yield return new Until("enabled lobby Load button", () =>
             {
                 if (!LobbyReady() || !Lobby.currentLobby.isHost) return false;
-                var button = FRONT_Multiplayer.coopGame && MainViewModel.Instance.Show_CoopHostJoinedPane
+                var button = escLobby != 0 ? EscMember(Lobby, "RefLoadButton") as Noesis.Button :
+                    FRONT_Multiplayer.coopGame && MainViewModel.Instance.Show_CoopHostJoinedPane
                     ? FRONT_CoopTrail1.Instance?.RefLoadButton : Lobby.FindName("LoadButton") as Noesis.Button;
                 return button?.IsVisible == true && button.IsEnabled;
             });
+            if (escLobby != 0) CheckEscLobby(true);
             Lobby.ButtonClicked("Load");
+            foreach (Wait wait in SelectSavedSettings(wanted, acceptSavedOnly)) yield return wait;
+        }
 
+        private static IEnumerable<Wait> SelectSavedSettings(string wanted, bool acceptSavedOnly)
+        {
             var model = MainViewModel.Instance;
             HUD_LoadSaveRequester requester = null;
             yield return new Until("multiplayer Load requester", () => model.Show_HUD_LoadSaveRequesterMP &&

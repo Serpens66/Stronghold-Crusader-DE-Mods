@@ -8,8 +8,6 @@ using Steamworks;
 
 namespace BugfixesAndQoL.Multiplayer.SaveLoading
 {
-    internal enum LocalReadyResult { NotCurrent, Waiting, Ready, Rejected }
-
     // Calls the same Vanilla frontend/transport primitives as the ordinary lobby return.
     // Save eligibility and transport remain Vanilla-owned; no original-map or Lord rules.
     internal static class LobbyBridge
@@ -17,7 +15,8 @@ namespace BugfixesAndQoL.Multiplayer.SaveLoading
         private const BindingFlags Instance = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
         // This is the audited CreateLobby UI protocol value, not ELobbyType's numeric value.
         private const int VanillaPrivateLobbyMode = 4;
-        private static FieldInfo chat, pendingExit, loading, ready, locked, setup, selectedHeader, startTime, mapValid, closing;
+        private static FieldInfo chat, pendingExit, loading, ready, locked, setup, selectedHeader, startTime, loadButton, closing, playerCap, pendingHost;
+        internal static bool PreparingHost { get; private set; }
         private static Action<Platform_Multiplayer, string, int> sendSaveCrc;
         internal static MethodInfo CreationResultMethod { get; private set; }
 
@@ -28,7 +27,10 @@ namespace BugfixesAndQoL.Multiplayer.SaveLoading
             loading = Field(typeof(FRONT_Multiplayer), "MPGameLoading", typeof(bool));
             ready = Field(typeof(FRONT_Multiplayer), "MPLocalReady", typeof(bool));
             locked = Field(typeof(FRONT_Multiplayer), "MPLocalReadyLocked", typeof(bool));
-            mapValid = Field(typeof(FRONT_Multiplayer), "MPMapValid", typeof(bool));
+            loadButton = Field(typeof(FRONT_Multiplayer), "RefLoadButton", typeof(Noesis.Button));
+            playerCap = Field(typeof(FRONT_Multiplayer), "PlayerCap", typeof(int));
+            pendingHost = Field(typeof(FRONT_Multiplayer), "pendingMPHost", typeof(bool));
+            FrontMethod("populateMapList", new[] { typeof(FileHeader), typeof(bool) });
             closing = Field(typeof(FRONT_Multiplayer), "closePanelDisplayed", typeof(bool));
             setup = Field(typeof(FRONT_Multiplayer), "MPsetupData", typeof(EngineInterface.MultiplayerSetupData));
             selectedHeader = Field(typeof(FRONT_Multiplayer), "selectedMPHeader", typeof(FileHeader));
@@ -103,10 +105,26 @@ namespace BugfixesAndQoL.Multiplayer.SaveLoading
             if (created == null || callback == null) throw new ArgumentNullException(created == null ? nameof(created) : nameof(callback));
             // doOpen(fromNew:false) deliberately does not run native initialization. Obtain
             // normal fresh lobby defaults after retirement, never from the old live mission.
+            var map = SelectLobbyMap(MapFileManager.Instance.GetMultiplayerMaps(0, true, humanCount, true, false, false), humanCount);
             var defaults = EngineInterface.initMultiplayerGame(false);
-            Platform_Multiplayer.Instance.CreateLobby(name ?? string.Empty, string.Empty, string.Empty,
-                humanCount, 0, VanillaPrivateLobbyMode, defaults.ToString(), 0, created, callback, -1,
+            Platform_Multiplayer.Instance.CreateLobby(name ?? string.Empty, map.display_filename, map.fileName,
+                humanCount, 0, VanillaPrivateLobbyMode, defaults.ToString(), unchecked((int)map.crc), created, callback, -1,
                 clearGameMembers: false);
+        }
+
+        // Publish a base-game map from the very first Steam callback. A workshop
+        // entry with an identical name must never become the temporary selection.
+        internal static FileHeader SelectLobbyMap(IEnumerable<FileHeader> maps, int humans)
+        {
+            FileHeader fallback = null;
+            foreach (var header in maps)
+            {
+                if (header == null || !header.builtinMap || header.maxPlayers < humans ||
+                    string.IsNullOrWhiteSpace(header.fileName)) continue;
+                if (string.Equals(header.fileName, "Close Encounters", StringComparison.OrdinalIgnoreCase)) return header;
+                if (fallback == null || header.maxPlayers > fallback.maxPlayers) fallback = header;
+            }
+            return fallback ?? throw new InvalidOperationException("No built-in multiplayer map fits the loading group.");
         }
 
         private static void Detach(Platform_Multiplayer multiplayer)
@@ -125,6 +143,21 @@ namespace BugfixesAndQoL.Multiplayer.SaveLoading
             // doOpen(fromNew:false) preserves this static flag. The new lobby is generic;
             // retaining a previous Custom-Coop choice would republish type=1/maxPlayers=2.
             FRONT_Multiplayer.customCoopGame = false;
+            PrepareHost(lobby);
+        }
+
+        private static void PrepareHost(Platform_Multiplayer.MPLobby lobby)
+        {
+            var map = MapFileManager.Instance.GetHeaderFromFileNameMP(lobby.mapFileName);
+            if (map == null || !map.builtinMap || unchecked((int)map.crc).ToString(System.Globalization.CultureInfo.InvariantCulture) != lobby.crc)
+                throw new InvalidOperationException("The private lobby's built-in map changed during creation.");
+            PreparingHost = true;
+            try { SetupHost(lobby, map); }
+            finally { PreparingHost = false; }
+        }
+
+        private static void SetupHost(Platform_Multiplayer.MPLobby lobby, FileHeader map)
+        {
             var multiplayer = Platform_Multiplayer.Instance;
             var view = MainViewModel.Instance;
             view.Show_HUD_MissionOver = false;
@@ -143,13 +176,20 @@ namespace BugfixesAndQoL.Multiplayer.SaveLoading
             view.Show_CoopConnectedChatVisible = false;
             front.currentLobby = lobby;
             multiplayer.SetActiveLobby(lobby);
+            // fromNew:false preserves Steam ownership but also stale setup fields.
+            pendingHost.SetValue(front, false);
+            playerCap.SetValue(front, map.maxPlayers);
+            selectedHeader.SetValue(front, map);
             front.doOpen(false, false, null, false);
             front.currentLobby = lobby;
             multiplayer.SetActiveLobby(lobby);
             Invoke(front, "updateSteamIDMappings", Type.EmptyTypes);
+            Invoke(front, "ShowSetupScreen", Type.EmptyTypes);
+            front.ButtonClicked("ClearFilter");
+            // Vanilla's selection callback also updates the radar and keep positions.
+            Invoke(front, "populateMapList", new[] { typeof(FileHeader), typeof(bool) }, map, false);
             Invoke(front, "UpdateRadarShieldPositions", Type.EmptyTypes);
             Invoke(front, "UpdateHostInfo", new[] { typeof(bool) }, false);
-            Invoke(front, "ShowSetupScreen", Type.EmptyTypes);
             loading.SetValue(front, false);
             ready.SetValue(front, false);
             locked.SetValue(front, false);
@@ -180,25 +220,15 @@ namespace BugfixesAndQoL.Multiplayer.SaveLoading
                 MatchesHumans(lobby, expectedPeers, self) && !(bool)loading.GetValue(front);
         }
 
-        internal static LocalReadyResult TryReady(ulong lobbyId, ulong hostId, ulong[] expectedPeers, ulong self)
+        internal static bool CanOpen(FRONT_Multiplayer front) =>
+            string.IsNullOrEmpty(front.currentLobby.startGame) &&
+            !(bool)loading.GetValue(front) && !(bool)closing.GetValue(front) &&
+            APIShared.Savegames.MultiplayerSavePreparation.Current == null && !HasModal();
+
+        internal static void UpdateLoadButton(FRONT_Multiplayer front)
         {
-            // The singleton getter constructs UI; never touch it before Vanilla loaded it.
-            if (!MainViewModel.viewModelLoaded) return LocalReadyResult.NotCurrent;
-            if (!IsLobbyReady(lobbyId, hostId, expectedPeers, self)) return LocalReadyResult.NotCurrent;
-            var front = MainViewModel.Instance.FRONTMultiplayer;
-            if (Director.instance == null || Director.instance.MultiplayerGame || Director.instance.SimRunning ||
-                !string.IsNullOrEmpty(front.currentLobby.startGame) || (bool)closing.GetValue(front))
-                return LocalReadyResult.NotCurrent;
-            // Ready is a toggle. Never unready a player who already accepted this lobby.
-            if ((bool)ready.GetValue(front)) return LocalReadyResult.Ready;
-            // A normal launch guard can open a confirmation and replace its callbacks.
-            // Never run that autonomous command over an existing confirmation/requester.
-            if (HasModal()) return LocalReadyResult.Waiting;
-            if (!front.currentLobby.isHost && !(bool)mapValid.GetValue(front)) return LocalReadyResult.Waiting;
-            // Keep the real UI entry: APIShared, ExtendedData and other registered guards
-            // must see the attempt. A normal return does not prove that Ready was accepted.
-            front.ButtonClicked("Ready");
-            return (bool)ready.GetValue(front) ? LocalReadyResult.Ready : LocalReadyResult.Rejected;
+            if (loadButton.GetValue(front) is Noesis.Button button)
+                button.IsEnabled = CanOpen(front);
         }
 
         internal static bool HasSaveRequester()
@@ -245,7 +275,8 @@ namespace BugfixesAndQoL.Multiplayer.SaveLoading
         {
             var front = Front();
             var multiplayer = Platform_Multiplayer.Instance;
-            if (front.currentLobby == null || !front.currentLobby.isHost || !ReferenceEquals(front.currentLobby, multiplayer.activeLobby))
+            var lobby = front.currentLobby;
+            if (lobby == null || !lobby.isHost || !ReferenceEquals(lobby, multiplayer.activeLobby))
                 throw new InvalidOperationException("Only the current loading-lobby host can open its save requester.");
             MainViewModel.Instance.FrontEndMenu.UpdateFrontMenuPopupScale();
             // The normal MP requester lists both kinds; its rows retain Vanilla's
@@ -254,7 +285,14 @@ namespace BugfixesAndQoL.Multiplayer.SaveLoading
             HUD_LoadSaveRequester.OpenLoadSaveRequester(Enums.RequesterTypes.LoadMultiplayerGame, (name, header) => {
                 multiplayer.HostLoadGame(header.fileName);
                 startTime.SetValue(front, DateTime.UtcNow.AddMilliseconds(500));
-            }, () => Invoke(front, "updateRadarTexture", new[] { typeof(FileHeader) }, selectedHeader.GetValue(front)),
+            }, () => {
+                if (!ReferenceEquals(lobby, multiplayer.activeLobby) || !ReferenceEquals(lobby, front.currentLobby)) return;
+                // The exact handoff roster was sealed. Cancelling leaves a normal
+                // private lobby where the host may also invite players again.
+                if (!SteamMatchmaking.SetLobbyJoinable(lobby.id, true))
+                    IngameSaveLoadFeature.Runtime?.Report("LOBBY_REOPEN_FAILED id=" + lobby.identifier);
+                Invoke(front, "updateRadarTexture", new[] { typeof(FileHeader) }, selectedHeader.GetValue(front));
+            },
                 front.currentLobby.CountHumanPlayers() - 1);
         }
 

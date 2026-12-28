@@ -30,7 +30,8 @@ internal static class LobbyBridgeTests
             "Native lobby completion observer contract is unavailable.");
         RejectUnparkedDrain();
         Membership();
-        ReadyBeforeUiLoaded();
+        ModalBeforeUiLoaded();
+        BuiltInMap();
         GenericHostMode();
         AllSaveChecks();
         Console.WriteLine("LobbyBridge: " + checks + " checks passed.");
@@ -205,9 +206,25 @@ internal static class LobbyBridgeTests
         fixturePlatform = null; fixtureHeader = null; fixtureSetup = null;
     }
 
-    private static void ReadyBeforeUiLoaded()
+    private static void BuiltInMap()
     {
-        foreach (string name in new[] { "TryReady", "HasModal", "HasSaveRequester" })
+        var workshop = new FileHeader { fileName = "Close Encounters", maxPlayers = 8 };
+        var small = new FileHeader { fileName = "Small", maxPlayers = 2, builtinMap = true };
+        var fallback = new FileHeader { fileName = "Other", maxPlayers = 8, builtinMap = true };
+        var preferred = new FileHeader { fileName = "CLOSE ENCOUNTERS", maxPlayers = 8, builtinMap = true };
+        Check(LobbyBridge.SelectLobbyMap(new[] { workshop, fallback, preferred }, 2) == preferred,
+            "The host selected a remembered or workshop map.");
+        Check(LobbyBridge.SelectLobbyMap(new[] { workshop, small, fallback }, 8) == fallback,
+            "Fallback must be built in and fit every human.");
+        bool rejected = false;
+        try { LobbyBridge.SelectLobbyMap(new[] { workshop, small }, 3); }
+        catch (InvalidOperationException) { rejected = true; }
+        Check(rejected, "Unavailable built-in selection must not silently use a workshop map.");
+    }
+
+    private static void ModalBeforeUiLoaded()
+    {
+        foreach (string name in new[] { "HasModal", "HasSaveRequester" })
         {
             var target = typeof(LobbyBridge).GetMethod(name,
                 System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
@@ -221,9 +238,8 @@ internal static class LobbyBridgeTests
                 Check(reads.Length == 1, name + " no longer has its explicit UI-load guard.");
                 reads[0].OpCode = OpCodes.Ldc_I4_0;
                 reads[0].Operand = null;
-                object result = method.Generate().Invoke(null,
-                    name == "TryReady" ? new object[] { 0UL, 0UL, null, 0UL } : Array.Empty<object>());
-                Check(name == "TryReady" ? (LocalReadyResult)result == LocalReadyResult.NotCurrent : !(bool)result,
+                object result = method.Generate().Invoke(null, Array.Empty<object>());
+                Check(!(bool)result,
                     name + " accessed or reported unloaded UI.");
             }
         }

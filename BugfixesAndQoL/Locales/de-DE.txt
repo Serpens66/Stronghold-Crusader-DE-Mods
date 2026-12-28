@@ -722,6 +722,7 @@ BugfixesAndQoL.EnableIngameMultiplayerSaveLoading=Spielstand während einer Mehr
 BugfixesAndQoL.EnableIngameMultiplayerSaveLoadingHelp=Erlaubt dem Host, in einer laufenden Mehrspielerpartie über Laden im ESC-Menü einen Spielstand auszuwählen. Nach Bestätigung endet die aktuelle Partie und alle Mitspieler wechseln automatisch gemeinsam in eine private Lobby. Der normale Ladedialog zeigt normale und Koop-Spielstände gemeinsam; seine bisherigen Prüfungen bleiben erhalten. Bei Abbruch bleibt die Gruppe in der Lobby, die alte Partie wird nicht fortgesetzt. Alle Mitspieler benötigen kompatible Unterstützung. Diese Host-Präferenz bleibt unabhängig von Trail- und Save-Regeln sowie dem Gameplay-Hauptschalter; Änderungen gelten ab der nächsten Partie.
 BugfixesAndQoL.SettingsRework.Reason.EnableIngameMultiplayerSaveLoading=Persönliche Host-Präferenz: gemeinsam einen anderen Spielstand laden, ohne die Lobby erneut manuell suchen zu müssen.
 BugfixesAndQoL.MultiplayerLoad.ConfirmTitle=Beenden?
+BugfixesAndQoL.MultiplayerLoad.ConfirmBody=Die laufende Partie endet. Ungespeicherter Fortschritt geht verloren. Alle wechseln in eine private Lobby, in der du einen Spielstand auswählst. Brichst du die Auswahl ab, bleibt ihr in der Lobby.
 BugfixesAndQoL.MultiplayerLoad.RecoveryTitle=Hauptmenü
 BugfixesAndQoL.MultiplayerLoad.WaitPeers=Warte, bis alle Spieler das Laden im Mehrspieler aktivieren.
 BugfixesAndQoL.MultiplayerLoad.Transition=Die Spieler wechseln in die Mehrspieler-Ladelobby.

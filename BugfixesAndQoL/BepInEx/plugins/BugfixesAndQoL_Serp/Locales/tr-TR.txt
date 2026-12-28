@@ -722,6 +722,7 @@ BugfixesAndQoL.EnableIngameMultiplayerSaveLoading=Load a save during a multiplay
 BugfixesAndQoL.EnableIngameMultiplayerSaveLoadingHelp=Allows the host to choose a save with Load in the ESC menu during a multiplayer match. Confirming ends the current match and automatically moves all participants together to a private lobby. The normal load dialog lists ordinary and cooperative saves together; its existing checks remain in effect. Cancelling leaves the group in the lobby and does not resume the old match. All participants need compatible support. This host preference stays independent of Trail and save rules and the gameplay master switch; changes apply from the next match.
 BugfixesAndQoL.SettingsRework.Reason.EnableIngameMultiplayerSaveLoading=Personal host preference: load another save together without finding and joining the lobby manually again.
 BugfixesAndQoL.MultiplayerLoad.ConfirmTitle=Bitir?
+BugfixesAndQoL.MultiplayerLoad.ConfirmBody=Mevcut maç sona erecek ve kaydedilmemiş ilerleme kaybolacak. Herkes özel bir lobiye katılacak. Burada bir kayıt seçebilirsin. Seçimi iptal edersen herkes lobide kalacak.
 BugfixesAndQoL.MultiplayerLoad.RecoveryTitle=Ana menü
 BugfixesAndQoL.MultiplayerLoad.WaitPeers=Tüm oyuncuların çok oyunculu yüklemeyi etkinleştirmesi bekleniyor.
 BugfixesAndQoL.MultiplayerLoad.Transition=Oyuncular çok oyunculu yükleme lobisine taşınıyor.

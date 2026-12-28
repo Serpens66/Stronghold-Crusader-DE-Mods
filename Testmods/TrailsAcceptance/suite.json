@@ -15,6 +15,8 @@
     "Trail.Selectors"
   ],
   "tests": [
+    {"id": "MP-coop-esc-retry-host", "role": "host", "client": "MP-coop-esc-retry-client.json", "mods": ["BugfixesAndQoL", "CastlePlanner"]},
+    {"id": "MP-coop-esc-retry-client", "role": "client", "mods": ["BugfixesAndQoL", "CastlePlanner"]},
     {
       "id": "MP-coop-late-ready-client",
       "role": "client",
@@ -44,6 +46,18 @@
         "BugfixesAndQoL"
       ],
       "client": "MP-coop-leave-ready-client.json"
+    },
+    {
+      "id": "MP-coop-rejoin-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-coop-rejoin-host",
+      "role": "host",
+      "client": "MP-coop-rejoin-client.json",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
     },
     {
       "id": "MP-coop-trail-client",
@@ -254,6 +268,19 @@
       "client": "MP-coop-extendeddata-client.json",
       "mods": [
         "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "MP-coop-veto-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-coop-veto-host",
+      "role": "host",
+      "client": "MP-coop-veto-client.json",
+      "mods": [
+        "BugfixesAndQoL",
+        "CastlePlanner"
       ]
     },
     {

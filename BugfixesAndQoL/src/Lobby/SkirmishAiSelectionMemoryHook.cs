@@ -980,7 +980,7 @@ namespace BugfixesAndQoL
         private bool IsMemoryActive()
         {
             return settings.EnableMod && settings.RememberAiAivSettings &&
-                !LobbyPreparationOverride.IsActive;
+                !LobbyPreparationOverride.IsActive && !Multiplayer.SaveLoading.LobbyBridge.PreparingHost;
         }
 
         internal void RecordSelection(FRONT_Multiplayer.MPAIVInfo info)
