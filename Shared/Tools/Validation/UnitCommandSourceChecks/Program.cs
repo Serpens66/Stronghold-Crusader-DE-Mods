@@ -74,6 +74,13 @@ void AddProject(string relative)
 foreach (var relative in projects) AddProject(relative);
 int errors = 0;
 var usageReport = args.Contains("--api-usage-report") ? new ApiUsageReport(root) : null;
+// The source-only check does not evaluate Directory.Build.targets. Read its linked
+// runtime I/O consumers so that compilation sees the same shared helper as MSBuild.
+var ioConsumers = XDocument.Load(Path.Combine(root, "Directory.Build.targets")).Descendants("_RuntimeIOConsumer")
+    .SelectMany(item => System.Text.RegularExpressions.Regex.Matches((string)item.Attribute("Include") ?? "",
+        @"WithMetadataValue\('Filename',\s*'([^']+)'\)").Cast<System.Text.RegularExpressions.Match>())
+    .Select(match => match.Groups[1].Value).ToHashSet(StringComparer.OrdinalIgnoreCase);
+var ioSource = Path.Combine(root, "Shared", "Runtime", "Persistence", "PersonalDataIO.cs");
 foreach (var relative in orderedProjects)
 {
     var project = Path.Combine(root, relative);
@@ -131,6 +138,9 @@ foreach (var relative in orderedProjects)
         sources = sources.Concat(Directory.GetFiles(Path.Combine(folder, "src"), "*.DevDiag.cs", SearchOption.AllDirectories)).Distinct().ToArray();
     sources = sources.Where(p => !removedSources.Contains(p) &&
         (diagnosticsEnabled || !p.EndsWith(".DevDiag.cs", StringComparison.OrdinalIgnoreCase))).ToArray();
+    if (sources.Any(p => ioConsumers.Contains(Path.GetFileNameWithoutExtension(p))) &&
+        !sources.Contains(ioSource, StringComparer.OrdinalIgnoreCase))
+        sources = sources.Append(ioSource).ToArray();
     var trees = sources.Select(p => CSharpSyntaxTree.ParseText(File.ReadAllText(p), parse, p)).ToList();
     if (coreProject && xml.Descendants().Any(e => e.Name.LocalName == "ImplicitUsings" && e.Value == "enable"))
         trees.Add(CSharpSyntaxTree.ParseText("global using System; global using System.Collections.Generic; global using System.IO; global using System.Linq; global using System.Net.Http; global using System.Threading; global using System.Threading.Tasks;", parse, "ImplicitUsings.g.cs"));

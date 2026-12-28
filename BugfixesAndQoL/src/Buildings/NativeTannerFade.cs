@@ -261,7 +261,7 @@ namespace BugfixesAndQoL
         // info) for every loaded module there, which cost ~40 ms at startup.
         private static string GetLoadedModulePath(IntPtr handle)
         {
-            for (uint size = 260; size <= 32768; size *= 2)
+            for (uint size = 512; size <= 32768; size *= 2)
             {
                 var buffer = new char[size];
                 uint length = GetModuleFileName(handle, buffer, size);

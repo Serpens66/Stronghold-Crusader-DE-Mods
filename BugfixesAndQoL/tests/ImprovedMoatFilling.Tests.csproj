@@ -48,6 +48,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Program.cs" />
+    <Compile Include="..\..\APIShared\src\Internal\RuntimeIO.cs" Condition="Exists('..\..\APIShared\src\Internal\RuntimeIO.cs')" />
     <Compile Include="..\..\APIShared\src\Buildings\Gatehouse\GatehouseDrawbridgeCoupling.cs"><Link>GatehouseDrawbridgeCoupling.cs</Link></Compile>
     <Compile Include="..\src\Core\Native\NativeInstructionReplayEmitter.cs"><Link>NativeInstructionReplayEmitter.cs</Link></Compile>
     <Compile Include="KeepFlagRotationTests.cs" />

@@ -24,8 +24,8 @@ namespace Shared
 
         public static string GetFileSha256(string path)
         {
-            string fullPath = Path.GetFullPath(path);
-            var info = new FileInfo(fullPath);
+            string fullPath = Shared.RuntimeFiles.FullPath(path);
+            var info = new Shared.RuntimeFiles.Metadata(fullPath);
             long length = info.Length;
             DateTime written = info.LastWriteTimeUtc;
             lock (fileHashSync)
@@ -42,7 +42,7 @@ namespace Shared
             }
 
             string hash;
-            using (FileStream stream = File.OpenRead(fullPath))
+            using (FileStream stream = Shared.RuntimeFiles.OpenRead(fullPath))
             using (SHA256 sha256 = SHA256.Create())
                 hash = BitConverter.ToString(sha256.ComputeHash(stream)).Replace("-", string.Empty);
             lock (fileHashSync)
@@ -74,8 +74,8 @@ namespace Shared
             try
             {
                 string store = PersistentHashPath();
-                if (store == null || !File.Exists(store)) return false;
-                foreach (string line in File.ReadAllLines(store))
+                if (store == null) return false;
+                foreach (string line in PersonalDataIO.ReadCacheLines(store))
                 {
                     string[] cells = line.Split('\t');
                     if (cells.Length == 4 && string.Equals(cells[0], fullPath, StringComparison.OrdinalIgnoreCase) &&
@@ -103,28 +103,20 @@ namespace Shared
 
         private static void WritePersistentHash(string fullPath, long length, DateTime written, string hash)
         {
-            string temporary = null;
             try
             {
                 string store = PersistentHashPath();
                 if (store == null) return;
                 var lines = new List<string>();
-                if (File.Exists(store))
-                    foreach (string line in File.ReadAllLines(store))
-                        if (!line.StartsWith(fullPath + "\t", StringComparison.OrdinalIgnoreCase)) lines.Add(line);
+                foreach (string line in PersonalDataIO.ReadCacheLines(store))
+                    if (!line.StartsWith(fullPath + "\t", StringComparison.OrdinalIgnoreCase)) lines.Add(line);
                 lines.Add(string.Join("\t", fullPath, length.ToString(CultureInfo.InvariantCulture),
                     written.Ticks.ToString(CultureInfo.InvariantCulture), hash));
-                Directory.CreateDirectory(Path.GetDirectoryName(store));
-                // Unique per write: every mod links its own copy of this file and its own lock.
-                temporary = store + "." + Guid.NewGuid().ToString("N") + ".tmp";
-                File.WriteAllLines(temporary, lines);
-                if (File.Exists(store)) File.Replace(temporary, store, null);
-                else File.Move(temporary, store);
-                temporary = null;
+                // Each linked copy has its own lock. Publish uses unique, short sibling names.
+                PersonalDataIO.Publish(PersonalDataIO.Normalize(store),
+                    new System.Text.UTF8Encoding(false).GetBytes(string.Join(Environment.NewLine, lines) + Environment.NewLine), true);
             }
             catch (Exception) { /* The store only saves time on the next start. */ }
-            if (temporary != null)
-                try { File.Delete(temporary); } catch (Exception) { }
         }
 
         private readonly struct CachedFileHash
@@ -329,14 +321,14 @@ namespace Shared
                     "Plugins",
                     "x86_64",
                     "CrusaderDE.dll");
-                if (!File.Exists(path))
+                if (!Shared.RuntimeFiles.Exists(path))
                 {
                     LogError(log, $"{label} cannot verify CrusaderDE.dll because the installed file was not found: path={path}.");
                     return false;
                 }
 
                 string actualHash = GetFileSha256(path);
-                long fileSize = new FileInfo(path).Length;
+                long fileSize = new Shared.RuntimeFiles.Metadata(path).Length;
                 if (string.Equals(actualHash, CurrentNativeSha256, StringComparison.OrdinalIgnoreCase))
                 {
                     if (logSuccess)
@@ -389,7 +381,7 @@ namespace Shared
             {
                 string path = Path.Combine(BepInEx.Paths.GameRootPath, "Stronghold Crusader Definitive Edition_Data",
                     "Plugins", "x86_64", "CrusaderDE.dll");
-                return File.Exists(path) ? GetFileSha256(path) : string.Empty;
+                return Shared.RuntimeFiles.Exists(path) ? GetFileSha256(path) : string.Empty;
             }
             catch { return string.Empty; }
         }
@@ -404,7 +396,7 @@ namespace Shared
                     "Plugins",
                     "x86_64",
                     "CrusaderDE.dll");
-                if (!File.Exists(path))
+                if (!Shared.RuntimeFiles.Exists(path))
                     return false;
 
                 return string.Equals(

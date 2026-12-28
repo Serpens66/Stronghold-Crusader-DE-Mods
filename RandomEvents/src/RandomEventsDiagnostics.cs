@@ -266,10 +266,11 @@ namespace RandomEvents
         public static string DescribeScriptExtenderBinary()
         {
             string path = typeof(GameNetworkAPI).Assembly.Location;
-            var file = new FileInfo(path); FileVersionInfo version = FileVersionInfo.GetVersionInfo(path);
+            var file = new Shared.RuntimeFiles.Metadata(path);
+            string version = Shared.RuntimeFiles.ReadViaShortPath(path, p => FileVersionInfo.GetVersionInfo(p).FileVersion);
             string hash;
-            using (FileStream stream = File.OpenRead(path)) using (SHA256 sha256 = SHA256.Create()) hash = ToHex(sha256.ComputeHash(stream));
-            return $"path={path}, version={version.FileVersion}, size={file.Length}, sha256={hash}";
+            using (FileStream stream = Shared.RuntimeFiles.OpenRead(path)) using (SHA256 sha256 = SHA256.Create()) hash = ToHex(sha256.ComputeHash(stream));
+            return $"path={path}, version={version}, size={file.Length}, sha256={hash}";
         }
 
         private static byte[] Verify<T>(T packet, Func<T, T, bool> equals, string label)

@@ -55,6 +55,15 @@ namespace Pathfinding.Movement.Tests
             string suite = TestWorkDirectory.New("PathfindingMigration");
             int caseNumber = 0;
             Func<string> next = () => { string path = Path.Combine(suite, "case-" + ++caseNumber); Directory.CreateDirectory(path); return path; };
+            {
+                string root = next();
+                while (root.Length < 300) root = Path.Combine(root, "lange-Dokumente-ä");
+                Write(SettingsPath(root, "BugfixesAndQoL_Serp"), Value(false));
+                var plan = Create(root); plan.Prepare(Defaults());
+                check(File.Exists(JournalPath(root)), "long Unicode journal survives the first save");
+                var restarted = Create(root); restarted.Prepare(Defaults()); Apply(restarted, root, Value(true));
+                check(!Read(SettingsPath(root, "Pathfinding_Serp")), "long Unicode journal restores saved false on restart");
+            }
             foreach (int schema in new[] { 0, 1, 2, 3 })
             {
                 string root = next(), source = SettingsPath(root, "BugfixesAndQoL_Serp"), target = SettingsPath(root, "Pathfinding_Serp");

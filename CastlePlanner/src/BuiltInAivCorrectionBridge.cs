@@ -33,9 +33,9 @@ namespace CastlePlanner
             string path = Path.Combine(directory, $"{key}-{identity}.aivjson");
             lock (fileWrite)
             {
-                Directory.CreateDirectory(directory);
-                if (!File.Exists(path) || !string.Equals(File.ReadAllText(path), text, StringComparison.Ordinal))
-                    File.WriteAllText(path, text, utf8);
+                Shared.RuntimeFiles.CreateDirectory(directory);
+                if (!Shared.RuntimeFiles.Exists(path) || !string.Equals(Shared.RuntimeFiles.ReadAllText(path), text, StringComparison.Ordinal))
+                    Shared.RuntimeFiles.WriteAllText(path, text, utf8);
             }
             return path;
         }

@@ -19,6 +19,7 @@
     <ExtenderDir Condition="'$(ExtenderDir)' == ''">$(GameDir)\BepInEx\plugins\000shcdese</ExtenderDir>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="..\..\APIShared\src\Internal\RuntimeIO.cs" Condition="Exists('..\..\APIShared\src\Internal\RuntimeIO.cs')" />
     <Compile Include="..\..\APIShared\src\Localization\TextCatalog.cs" />
     <Compile Include="..\..\APIShared\src\Localization\UiText.cs" />
     <EmbeddedResource Include="..\..\APIShared\Locales\en-US.txt"><LogicalName>APIShared.Locales.en-US.txt</LogicalName></EmbeddedResource>

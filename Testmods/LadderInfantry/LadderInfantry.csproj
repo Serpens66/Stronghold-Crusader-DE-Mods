@@ -21,6 +21,7 @@
     <Reference Include="APIShared"><HintPath>$(ApiSharedDir)\APIShared.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="SHCDESE"><HintPath>$(ExtenderDir)\SHCDESE.dll</HintPath><Private>false</Private></Reference>
   </ItemGroup>
-  <ItemGroup><Compile Include="src\*.cs"/><Compile Include="..\..\Shared\Runtime\Diagnostics\DebugLogHelper.cs"><Link>Shared\Runtime\Diagnostics\DebugLogHelper.cs</Link></Compile><Content Include="info.json"><CopyToOutputDirectory>Always</CopyToOutputDirectory></Content></ItemGroup>
+  <ItemGroup><Compile Include="src\*.cs"/><Compile Include="..\..\Shared\Runtime\Diagnostics\DebugLogHelper.cs"><Link>Shared\Runtime\Diagnostics\DebugLogHelper.cs</Link></Compile>
+    <Compile Include="..\..\Shared\Runtime\Persistence\PersonalDataIO.cs"><Link>Shared\Runtime\Persistence\PersonalDataIO.cs</Link></Compile><Content Include="info.json"><CopyToOutputDirectory>Always</CopyToOutputDirectory></Content></ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets"/>
 </Project>

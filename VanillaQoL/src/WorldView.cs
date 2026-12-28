@@ -37,10 +37,10 @@ namespace VanillaQoL
                 attempted=true;
                 try
                 {
-                    var path=new StringBuilder(1024);
+                    var path=new StringBuilder(32768);
                     int n=GetModuleFileNameW(module,path,path.Capacity);
                     if(n<=0 || n>=path.Capacity || IntPtr.Size!=8) throw new InvalidOperationException("Native module");
-                    using(var file=File.OpenRead(path.ToString()))
+                    using(var file=Shared.RuntimeFiles.OpenRead(path.ToString()))
                     using(var sha=SHA256.Create())
                         if(BitConverter.ToString(sha.ComputeHash(file)).Replace("-","")!=GatehouseTargetMarkerHeightPolicy.NativeSha256)
                             throw new InvalidOperationException("Unsupported CrusaderDE.dll");

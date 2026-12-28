@@ -111,7 +111,7 @@ namespace ExtraFeatures
         {
             try
             {
-                if ((File.GetAttributes(path) & FileAttributes.Directory) != 0) throw new IOException("Settings path is a directory: " + path);
+                if ((Shared.RuntimeFiles.GetAttributes(path) & FileAttributes.Directory) != 0) throw new IOException("Settings path is a directory: " + path);
                 return true;
             }
             catch (FileNotFoundException) { return false; }
@@ -122,7 +122,7 @@ namespace ExtraFeatures
         {
             startupEnemyProximity = null;
             if (!EnemyProximityFileExists(path)) return;
-            var payload = MessagePackSerializer.Deserialize<Dictionary<string, byte[]>>(File.ReadAllBytes(path));
+            var payload = MessagePackSerializer.Deserialize<Dictionary<string, byte[]>>(Shared.RuntimeFiles.ReadAllBytes(path));
             if (payload == null) return;
             if (payload.TryGetValue("__SerpPresetSchemaVersion", out byte[] versionBytes))
             {

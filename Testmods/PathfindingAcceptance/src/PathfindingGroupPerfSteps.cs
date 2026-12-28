@@ -150,14 +150,15 @@ namespace InGameTestFramework
 
         private static void PerfFrameHook() => perfWindow?.Frame();
 
-        private static void BeginGroupPerf()
+        private static void BeginGroupPerf(string[] methods = null)
         {
             Runner.Require(perfPatches == null && perfWindow == null, "group perf instrumentation is already active");
             var prefix = AccessTools.Method(typeof(PathfindingHoverSteps), nameof(PerfPrefix));
             var plain = AccessTools.Method(typeof(PathfindingHoverSteps), nameof(PerfPostfix));
             var flag = AccessTools.Method(typeof(PathfindingHoverSteps), nameof(PerfPostfixBool));
-            var targets = PerfResolveMethods(PerfMethods);
-            var missing = PerfMethods.Where(name => targets.All(method => method.Name != name)).ToList();
+            methods ??= PerfMethods;
+            var targets = PerfResolveMethods(methods);
+            var missing = methods.Where(name => targets.All(method => method.Name != name)).ToList();
             Runner.Require(missing.Count == 0, $"Pathfinding build lacks the measured methods: {string.Join(", ", missing)}");
             lock (perfGate) { perfStats.Clear(); perfActive = true; }
             perfPatches = new List<(MethodBase, MethodInfo, MethodInfo)>();

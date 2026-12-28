@@ -13,7 +13,7 @@ internal static class Program
         try
         {
             root = TestWorkDirectory.New("personal-data");
-            Basic(); Precedence(); Failures(); Cleanup(); Bounds(); InvalidBackup(); LongPaths(); MissingLongLegacy(); Documents(); LegacyPathConstruction(); ExplicitReset();
+            Basic(); Precedence(); Failures(); Cleanup(); Bounds(); InvalidBackup(); LongPaths(); RuntimePaths(); MissingLongLegacy(); Documents(); LegacyPathConstruction(); ExplicitReset();
             Console.WriteLine("PASS: " + checks + " personal-data persistence/migration checks; runtime=" +
                 (Type.GetType("Mono.Runtime") == null ? Environment.Version.ToString() : "Unity Mono") + "; fixture=" + root);
             return 0;
@@ -189,6 +189,56 @@ internal static class Program
         file.Delete();
         Check(new PersonalDataFile(target, legacy).ReadAllText() == null, "long delete preserves receipt");
         Check(!PersonalDataIO.IsWindows || PersonalDataIO.Extended(@"\\server\share\folder\file") == @"\\?\UNC\server\share\folder\file", "UNC namespace conversion");
+    }
+
+    private static void RuntimePaths()
+    {
+        string prefix = At("runtime");
+        while (prefix.Length < 315) prefix = Path.Combine(prefix, "Dokumente-å-测试");
+        string child = Path.Combine(prefix, "nested");
+        RuntimeFiles.CreateDirectory(child);
+        string file = Path.Combine(child, "Überblick.txt");
+        RuntimeFiles.WriteAllText(file, "first", new UTF8Encoding(true));
+        RuntimeFiles.AppendAllText(file, Environment.NewLine + "last");
+        Check(RuntimeFiles.ReadAllLines(file)[1] == "last" && RuntimeFiles.ReadAllText(file).StartsWith("first"), "long text, byte order mark and append");
+        Check(RuntimeFiles.GetFiles(At("runtime"), "*.txt", SearchOption.AllDirectories).Length == 1, "long descendant from short root");
+        Check(RuntimeFiles.DirectoryExists(child) && !RuntimeFiles.Exists(child) && RuntimeFiles.GetDirectories(prefix)[0] == child, "long directory discovery");
+        Check(RuntimeFiles.GetFileSystemEntries(child)[0] == file && RuntimeFiles.Exists(file), "long file discovery");
+        var meta = new RuntimeFiles.Metadata(file);
+        Check(meta.Exists && meta.LastWriteTimeUtc.Year >= 2020 && meta.Length == RuntimeFiles.ReadAllBytes(file).Length, "long metadata");
+        using (var input = RuntimeFiles.OpenRead(file, FileShare.ReadWrite | FileShare.Delete))
+            Check(input.ReadByte() == 0xef, "long map stream and UTF-8 preamble");
+        string temp = Path.Combine(prefix, "temporary.sav");
+        RuntimeFiles.WriteAllBytes(temp, Bytes("replacement"));
+        RuntimeFiles.PublishSave(temp, file);
+        Check(!RuntimeFiles.Exists(temp) && RuntimeFiles.ReadAllText(file) == "replacement", "long save publication");
+        string normal = RuntimeFiles.CreateStage(root, "autosave.sav", out bool normalRelocated);
+        try
+        {
+            bool fits = !PersonalDataIO.IsWindows || Path.Combine(root, Path.GetFileName(normal), "autosave.sav").Length < 248;
+            Check(fits ? !normalRelocated && Path.GetDirectoryName(normal) == root : normalRelocated,
+                "ordinary save stays on the same volume when the workspace permits it");
+        }
+        finally { RuntimeFiles.DeleteDirectory(normal); }
+        string stage = RuntimeFiles.CreateStage(prefix, "autosave.sav", out bool relocated);
+        try
+        {
+            string pending = Path.Combine(stage, "autosave.sav");
+            Check(!PersonalDataIO.IsWindows || (relocated && pending.Length < 248), "native save callback gets a short ordinary path");
+            File.WriteAllText(pending, "valid");
+            RuntimeFiles.PublishSave(pending, file, relocated);
+            Check(RuntimeFiles.ReadAllText(file) == "valid", "temporary save copied back to destination volume");
+            Check(RuntimeFiles.ReadViaShortPath(file, p => File.ReadAllText(p)) == "valid", "legacy reader gets a short ordinary path");
+        }
+        finally { RuntimeFiles.DeleteDirectory(stage, true); }
+        string image = Path.Combine(prefix, "module.dll");
+        var assembly = typeof(Program).Assembly;
+        RuntimeFiles.WriteAllBytes(image, File.ReadAllBytes(assembly.Location));
+        Check(RuntimeFiles.ReadViaShortPath(image, p => System.Reflection.AssemblyName.GetAssemblyName(p).Name) == assembly.GetName().Name, "assembly metadata through a short path");
+        Check(RuntimeFiles.ReadViaShortPath(image, p => System.Diagnostics.FileVersionInfo.GetVersionInfo(p).FileVersion) ==
+            System.Diagnostics.FileVersionInfo.GetVersionInfo(assembly.Location).FileVersion, "file version through a short path");
+        RuntimeFiles.DeleteDirectory(prefix, true);
+        Check(!RuntimeFiles.DirectoryExists(prefix) && !RuntimeFiles.Exists(file), "long nested removal");
     }
 
     private static void Documents()

@@ -854,7 +854,7 @@ namespace CastlePlanner
                 fileName);
             try
             {
-                if (!File.Exists(fullPath))
+                if (!Shared.RuntimeFiles.Exists(fullPath))
                     throw new FileNotFoundException(
                         "Bundled directional Drawbridge image was not found.",
                         fullPath);
@@ -870,7 +870,7 @@ namespace CastlePlanner
                 texture.wrapMode = TextureWrapMode.Clamp;
                 if (!ImageConversion.LoadImage(
                         texture,
-                        File.ReadAllBytes(fullPath),
+                        Shared.RuntimeFiles.ReadAllBytes(fullPath),
                         false))
                 {
                     Object.Destroy(texture);
@@ -1105,12 +1105,12 @@ namespace CastlePlanner
                 fileName);
             try
             {
-                if (!File.Exists(fullPath))
+                if (!Shared.RuntimeFiles.Exists(fullPath))
                     throw new FileNotFoundException(
                         "Vanilla help image was not found.",
                         fullPath);
 
-                byte[] pngBytes = File.ReadAllBytes(fullPath);
+                byte[] pngBytes = Shared.RuntimeFiles.ReadAllBytes(fullPath);
                 var texture = new Texture2D(
                     2,
                     2,

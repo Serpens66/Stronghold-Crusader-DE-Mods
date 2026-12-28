@@ -109,7 +109,7 @@ namespace Pathfinding.UnitCommands
             ProbeCursorWithRegionReject(id, unit, x, y, tick, -1, out _);
 
         private bool ProbeCursorWithRegionReject(int id, GameUnit* unit, int x, int y, int tick,
-            int movementStart, out bool usedLadder)
+            int movementStart, out bool usedLadder, bool wallCursor = false)
         {
             usedLadder = false;
             bool fromMovementStart = movementStart >= 0;
@@ -123,7 +123,17 @@ namespace Pathfinding.UnitCommands
                 // The ground proof helpers read Current. A member rule probe can start at Next2.
                 if (!fromMovementStart && TryRejectCursorNativeTarget(unit, x, y)) return false;
                 eligible = TryGetCursorRejectKey(unit, x, y, tick, out key, movementStart);
-                groundEligible = !fromMovementStart && TryGetCursorGroundInputs(unit, x, y, tick, out ground);
+                groundEligible = (!fromMovementStart || wallCursor) && TryGetCursorGroundInputs(unit, x, y, tick, out ground);
+                if (groundEligible && fromMovementStart)
+                {
+                    // Rat 8: the crest and the attackers can share a PCL despite a closed gate.
+                    // Only a matching Current start and a single ordinary segment (ManualLadderProbe)
+                    // can reuse a closed ground set. Never transfer it to another Next2 position.
+                    GetNativeMovementStart(unit, out int sx, out int sy);
+                    groundEligible = sx == unit->r_CurrentTilePositionX && sy == unit->r_CurrentTilePositionY &&
+                        movementStart == ground.Start && movementStart == unchecked((int)unit->r_CurrentPositionTileId) &&
+                        pathRegionGrid[movementStart] == pathRegionGrid[ground.Target] && CanUseVanillaRegionRejection();
+                }
             }
             catch (Exception) { if (batch != null) batch.Disabled = true; eligible = groundEligible = false; }
             if (eligible && batch.Rejections.ContainsKey(key)) { return false; }

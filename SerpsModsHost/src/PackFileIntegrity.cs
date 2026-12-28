@@ -20,14 +20,14 @@ namespace SerpsModsHost
             detail = string.Empty;
             try
             {
-                if (!Directory.Exists(directory))
+                if (!Shared.RuntimeFiles.DirectoryExists(directory))
                     return Damaged($"Missing mod directory for {mod.Guid}: {directory}", out detail);
 
                 string infoPath = Path.Combine(directory, "info.json");
-                if (!File.Exists(infoPath))
+                if (!Shared.RuntimeFiles.Exists(infoPath))
                     return Damaged($"Missing file for {mod.Guid}: info.json", out detail);
                 PackManifestJson.ReadStringProperties(
-                    File.ReadAllText(infoPath), "GUID", "Version", out string guid, out string version);
+                    Shared.RuntimeFiles.ReadAllText(infoPath), "GUID", "Version", out string guid, out string version);
                 if (!string.Equals(guid, mod.Guid, StringComparison.Ordinal))
                     return Damaged($"info.json identity mismatch for {mod.Guid}.", out detail);
                 if (IsNewerVersion(version, mod.Version))
@@ -39,9 +39,9 @@ namespace SerpsModsHost
                 foreach (PackFileRecord file in mod.Files ?? new System.Collections.Generic.List<PackFileRecord>())
                 {
                     string path = ResolveContainedPath(directory, file.Path);
-                    if (!File.Exists(path))
+                    if (!Shared.RuntimeFiles.Exists(path))
                         return Damaged($"Missing file for {mod.Guid}: {file.Path}", out detail);
-                    if (new FileInfo(path).Length != file.Size)
+                    if (new Shared.RuntimeFiles.Metadata(path).Length != file.Size)
                         return Damaged($"Size mismatch for {mod.Guid}/{file.Path}.", out detail);
                     if (!string.Equals(ComputeSha256(path), file.Sha256, StringComparison.OrdinalIgnoreCase))
                         return Damaged($"SHA-256 mismatch for {mod.Guid}/{file.Path}.", out detail);
@@ -71,8 +71,8 @@ namespace SerpsModsHost
         {
             if (string.IsNullOrWhiteSpace(relative) || Path.IsPathRooted(relative))
                 throw new InvalidDataException($"Invalid relative path: {relative}");
-            string fullParent = Path.GetFullPath(parent).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-            string full = Path.GetFullPath(Path.Combine(parent, relative.Replace('/', Path.DirectorySeparatorChar)));
+            string fullParent = Shared.RuntimeFiles.FullPath(parent).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            string full = Shared.RuntimeFiles.FullPath(Path.Combine(parent, relative.Replace('/', Path.DirectorySeparatorChar)));
             if (!full.StartsWith(fullParent, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException($"Path leaves its package root: {relative}");
             return full;
@@ -81,7 +81,7 @@ namespace SerpsModsHost
         private static string ComputeSha256(string path)
         {
             using (SHA256 sha = SHA256.Create())
-            using (FileStream stream = File.OpenRead(path))
+            using (FileStream stream = Shared.RuntimeFiles.OpenRead(path))
                 return BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", string.Empty).ToLowerInvariant();
         }
     }

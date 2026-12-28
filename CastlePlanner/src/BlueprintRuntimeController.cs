@@ -656,7 +656,7 @@ namespace CastlePlanner
 
             try
             {
-                string json = File.ReadAllText(fullPath);
+                string json = Shared.RuntimeFiles.ReadAllText(fullPath);
                 AivJsonDocument document = AivJsonReader.Parse(json);
                 AivSpawnOptions displayOptions = preview.IsPreviewActive
                     ? settings.GetLocalPreviewSpawnOptions()

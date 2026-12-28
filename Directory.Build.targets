@@ -28,5 +28,66 @@
   <ItemGroup Condition="'$(SerpDevDiagnostics)' == 'true'">
     <Compile Include="$(MSBuildProjectDirectory)\src\**\*.DevDiag.cs" Exclude="@(Compile)" />
   </ItemGroup>
+  <!-- Link the same Unicode I/O implementation into the owning mod and source-linked tests. -->
+  <ItemGroup>
+    <_RuntimeIOConsumer Include="@(Compile->WithMetadataValue('Filename','AbruptHostMigrationFix'))" />
+    <_RuntimeIOConsumer Include="@(Compile->WithMetadataValue('Filename','AivAicPresetStore'))" />
+    <_RuntimeIOConsumer Include="@(Compile->WithMetadataValue('Filename','AivCandidateFilePolicy'))" />
+    <_RuntimeIOConsumer Include="@(Compile->WithMetadataValue('Filename','AivFileCatalog'))" />
+    <_RuntimeIOConsumer Include="@(Compile->WithMetadataValue('Filename','AivJsonFileLoader'))" />
+    <_RuntimeIOConsumer Include="@(Compile->WithMetadataValue('Filename','AivLordJsonResolver'))" />
+    <_RuntimeIOConsumer Include="@(Compile->WithMetadataValue('Filename','AnchorRouting'))" />
+    <_RuntimeIOConsumer Include="@(Compile->WithMetadataValue('Filename','ApiSharedDependencyPolicy'))" />
+    <_RuntimeIOConsumer Include="@(Compile->WithMetadataValue('Filename','AreaDemolitionFeature'))" />
+    <_RuntimeIOConsumer Include="@(Compile->WithMetadataValue('Filename','AssassinNativeSearch'))" />
+    <_RuntimeIOConsumer Include="@(Compile->WithMetadataValue('Filename','AsyncPlacementEvaluation'))" />
+    <_RuntimeIOConsumer Include="@(Compile->WithMetadataValue('Filename','Autosave'))" />
+    <_RuntimeIOConsumer Include="@(Compile->WithMetadataValue('Filename','Blueprint'))" />
+    <_RuntimeIOConsumer Include="@(Compile->WithMetadataValue('Filename','BlueprintBuildingImageLibrary'))" />
+    <_RuntimeIOConsumer Include="@(Compile->WithMetadataValue('Filename','BlueprintRenderer'))" />
+    <_RuntimeIOConsumer Include="@(Compile->WithMetadataValue('Filename','BlueprintRuntimeController'))" />
+    <_RuntimeIOConsumer Include="@(Compile->WithMetadataValue('Filename','BuiltInAivCorrectionBridge'))" />
+    <_RuntimeIOConsumer Include="@(Compile->WithMetadataValue('Filename','CastlePlannerSettingsViewModel'))" />
+    <_RuntimeIOConsumer Include="@(Compile->WithMetadataValue('Filename','ClassicMapSizeReader'))" />
+    <_RuntimeIOConsumer Include="@(Compile->WithMetadataValue('Filename','CoopCustomLordSelectionFeature'))" />
+    <_RuntimeIOConsumer Include="@(Compile->WithMetadataValue('Filename','CrashBreadcrumbRecorder'))" />
+    <_RuntimeIOConsumer Include="@(Compile->WithMetadataValue('Filename','DebugLogHelper'))" />
+    <_RuntimeIOConsumer Include="@(Compile->WithMetadataValue('Filename','DuplicateInstallationDetector'))" />
+    <_RuntimeIOConsumer Include="@(Compile->WithMetadataValue('Filename','ExtraFeaturesViewModel.EnemyProximity'))" />
+    <_RuntimeIOConsumer Include="@(Compile->WithMetadataValue('Filename','FixesManagedContract'))" />
+    <_RuntimeIOConsumer Include="@(Compile->WithMetadataValue('Filename','FixesMountedScanner.Helpers'))" />
+    <_RuntimeIOConsumer Include="@(Compile->WithMetadataValue('Filename','FixesMountedScannerCorrection'))" />
+    <_RuntimeIOConsumer Include="@(Compile->WithMetadataValue('Filename','FormationFeature'))" />
+    <_RuntimeIOConsumer Include="@(Compile->WithMetadataValue('Filename','LegacyBfqolSettings'))" />
+    <_RuntimeIOConsumer Include="@(Compile->WithMetadataValue('Filename','LegacySpectatorSettings'))" />
+    <_RuntimeIOConsumer Include="@(Compile->WithMetadataValue('Filename','LobbyMapSelectionMemory'))" />
+    <_RuntimeIOConsumer Include="@(Compile->WithMetadataValue('Filename','LobbyRequestBuilder'))" />
+    <_RuntimeIOConsumer Include="@(Compile->WithMetadataValue('Filename','LocalAutosaveRuntime'))" />
+    <_RuntimeIOConsumer Include="@(Compile->WithMetadataValue('Filename','LordProfiles'))" />
+    <_RuntimeIOConsumer Include="@(Compile->WithMetadataValue('Filename','MapFileReader'))" />
+    <_RuntimeIOConsumer Include="@(Compile->WithMetadataValue('Filename','NativeBindings'))" />
+    <_RuntimeIOConsumer Include="@(Compile->WithMetadataValue('Filename','NativeBuildGuard'))" />
+    <_RuntimeIOConsumer Include="@(Compile->WithMetadataValue('Filename','NativePlacement'))" />
+    <_RuntimeIOConsumer Include="@(Compile->WithMetadataValue('Filename','NativeResolutionCache'))" />
+    <_RuntimeIOConsumer Include="@(Compile->WithMetadataValue('Filename','PackFileIntegrity'))" />
+    <_RuntimeIOConsumer Include="@(Compile->WithMetadataValue('Filename','PathfindingPlugin.Migration'))" />
+    <_RuntimeIOConsumer Include="@(Compile->WithMetadataValue('Filename','PlacementReader'))" />
+    <_RuntimeIOConsumer Include="@(Compile->WithMetadataValue('Filename','RandomEventsDiagnostics'))" />
+    <_RuntimeIOConsumer Include="@(Compile->WithMetadataValue('Filename','SaveDeletionPolicy'))" />
+    <_RuntimeIOConsumer Include="@(Compile->WithMetadataValue('Filename','SerpLocalization'))" />
+    <_RuntimeIOConsumer Include="@(Compile->WithMetadataValue('Filename','SerpsModsHostBootstrap'))" />
+    <_RuntimeIOConsumer Include="@(Compile->WithMetadataValue('Filename','SerpsModsHostPlugin'))" />
+    <_RuntimeIOConsumer Include="@(Compile->WithMetadataValue('Filename','SlotlessLadderSave'))" />
+    <_RuntimeIOConsumer Include="@(Compile->WithMetadataValue('Filename','SpectatorRuntime.Native'))" />
+    <_RuntimeIOConsumer Include="@(Compile->WithMetadataValue('Filename','TrailDeletionPolicy'))" />
+    <_RuntimeIOConsumer Include="@(Compile->WithMetadataValue('Filename','TrailMeshes'))" />
+    <_RuntimeIOConsumer Include="@(Compile->WithMetadataValue('Filename','VanillaMapEditorHook'))" />
+    <_RuntimeIOConsumer Include="@(Compile->WithMetadataValue('Filename','VanillaMapEditorPolicy'))" />
+    <_RuntimeIOConsumer Include="@(Compile->WithMetadataValue('Filename','WorkshopContentPaths'))" />
+    <_RuntimeIOConsumer Include="@(Compile->WithMetadataValue('Filename','WorldView'))" />
+  </ItemGroup>
+  <ItemGroup Condition="'@(_RuntimeIOConsumer)' != ''">
+    <Compile Include="$(MSBuildThisFileDirectory)Shared\Runtime\Persistence\PersonalDataIO.cs" Exclude="@(Compile->'%(FullPath)')" Link="Shared\PersonalDataIO.cs" />
+  </ItemGroup>
   <Import Project="$(MSBuildThisFileDirectory)Shared/Tools/Paths/Paths.targets" />
 </Project>

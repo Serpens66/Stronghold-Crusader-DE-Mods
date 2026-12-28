@@ -337,7 +337,7 @@ namespace CastlePlanner.AIVPlacement.Core
             string normalized = NormalizePath(path);
             try
             {
-                var info = new FileInfo(normalized);
+                var info = new Shared.RuntimeFiles.Metadata(normalized);
                 return info.Exists
                     ? new LobbyFileStamp(normalized, true, info.Length, info.LastWriteTimeUtc.Ticks)
                     : new LobbyFileStamp(normalized, false, 0, 0);
@@ -376,7 +376,7 @@ namespace CastlePlanner.AIVPlacement.Core
                 return string.Empty;
             try
             {
-                return System.IO.Path.GetFullPath(path);
+                return Shared.RuntimeFiles.FullPath(path);
             }
             catch
             {

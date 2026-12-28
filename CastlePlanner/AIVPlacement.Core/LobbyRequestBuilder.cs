@@ -208,7 +208,7 @@ namespace CastlePlanner.AIVPlacement.Core
                             LobbyCandidateSourceKind.File,
                             path,
                             candidate.Checksum,
-                            File.Exists(path)
+                            Shared.RuntimeFiles.Exists(path)
                                 ? LobbyRequestFailureKind.None
                                 : LobbyRequestFailureKind.AivFileUnavailable));
                     }
@@ -278,7 +278,7 @@ namespace CastlePlanner.AIVPlacement.Core
                 LobbyCandidateSourceKind.File,
                 path,
                 checksum,
-                File.Exists(path)
+                Shared.RuntimeFiles.Exists(path)
                     ? LobbyRequestFailureKind.None
                     : LobbyRequestFailureKind.AivFileUnavailable);
         }
@@ -313,7 +313,7 @@ namespace CastlePlanner.AIVPlacement.Core
                 return LobbyRequestFailureKind.MapUnavailable;
             if (!string.Equals(Path.GetExtension(mapPath), ".map", StringComparison.OrdinalIgnoreCase))
                 return LobbyRequestFailureKind.UnsupportedMapFile;
-            return File.Exists(mapPath)
+            return Shared.RuntimeFiles.Exists(mapPath)
                 ? LobbyRequestFailureKind.None
                 : LobbyRequestFailureKind.MapUnavailable;
         }
@@ -390,7 +390,7 @@ namespace CastlePlanner.AIVPlacement.Core
                 return string.Empty;
             try
             {
-                return Path.GetFullPath(path);
+                return Shared.RuntimeFiles.FullPath(path);
             }
             catch
             {

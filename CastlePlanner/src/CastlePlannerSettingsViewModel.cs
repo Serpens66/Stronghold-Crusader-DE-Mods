@@ -824,7 +824,7 @@ namespace CastlePlanner
             {
                 if (!string.IsNullOrEmpty(flagWarning))
                     Shared.DebugLogHelper.LogWarningLimited(log, "CastlePlanner/CastlePlannerSettingsViewModel/TryPrepareSelectedCastle", flagWarning);
-                string json = File.ReadAllText(filePath);
+                string json = Shared.RuntimeFiles.ReadAllText(filePath);
                 short[] raw = AivRawDataEncoder.Encode(AivJsonReader.Parse(json));
                 selection = new FreeCastleSelection
                 {

@@ -145,11 +145,7 @@ namespace Shared
             }
             try
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(path));
-                string temporary = path + ".tmp";
-                File.WriteAllText(temporary, text, new UTF8Encoding(false));
-                if (File.Exists(path)) File.Replace(temporary, path, null);
-                else File.Move(temporary, path);
+                PersonalDataIO.Publish(PersonalDataIO.Normalize(path), new UTF8Encoding(false).GetBytes(text), true);
                 return true;
             }
             catch (Exception)
@@ -164,8 +160,7 @@ namespace Shared
             if (path == null) return;
             try
             {
-                if (!File.Exists(path)) return;
-                string[] lines = File.ReadAllLines(path);
+                string[] lines = PersonalDataIO.ReadCacheLines(path);
                 if (lines.Length == 0) return;
                 string[] header = lines[0].Split('\t');
                 // Another native build or mod version invalidates every entry.

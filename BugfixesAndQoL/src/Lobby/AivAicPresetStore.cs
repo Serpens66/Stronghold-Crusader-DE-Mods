@@ -485,7 +485,7 @@ namespace BugfixesAndQoL
                 return string.Empty;
             try
             {
-                return Path.GetFullPath(Path.Combine(directory, name + extension))
+                return Shared.RuntimeFiles.FullPath(Path.Combine(directory, name + extension))
                     .Replace('/', '\\').TrimEnd('\\');
             }
             catch

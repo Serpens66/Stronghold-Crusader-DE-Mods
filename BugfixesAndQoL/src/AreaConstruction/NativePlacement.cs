@@ -68,7 +68,7 @@ namespace BugfixesAndQoL.AreaConstruction
                 throw new InvalidOperationException("Invalid native image range.");
             string dll = FindDll(context.ModuleHandle);
             using (var hash = SHA256.Create())
-            using (var stream = File.OpenRead(dll))
+            using (var stream = Shared.RuntimeFiles.OpenRead(dll))
             {
                 string actual = BitConverter.ToString(hash.ComputeHash(stream)).Replace("-", "");
                 if (!StringComparer.OrdinalIgnoreCase.Equals(actual, NativeHash))

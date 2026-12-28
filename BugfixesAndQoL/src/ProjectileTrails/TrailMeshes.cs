@@ -100,7 +100,9 @@ namespace BugfixesAndQoL.ProjectileTrails
                 throw new InvalidOperationException("Projectile trails need Shader Model 4.5 structured buffers.");
             if (Marshal.SizeOf<Echo>() != 24)
                 throw new InvalidOperationException("Projectile echo buffer layout differs from the shader.");
-            bundle = AssetBundle.LoadFromFile(path);
+            bundle = Shared.RuntimeFiles.Long(path)
+                ? AssetBundle.LoadFromMemory(Shared.RuntimeFiles.ReadAllBytes(path))
+                : AssetBundle.LoadFromFile(path);
             if (bundle == null)
                 throw new InvalidOperationException("Could not load the projectile shader bundle at " + path);
             shader = bundle.LoadAsset<Shader>(ShaderPath);

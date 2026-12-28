@@ -54,8 +54,8 @@ namespace Pathfinding.Engine
             internal static void Load(string directory)
             {
                 string path = Path.Combine(directory, Library);
-                if (!File.Exists(path)) throw new FileNotFoundException("Anchor core missing.", path);
-                if (LoadLibraryEx(path, IntPtr.Zero, 0x00000008) == IntPtr.Zero) throw new InvalidOperationException("Anchor core load failed: error " + Marshal.GetLastWin32Error());
+                if (!Shared.RuntimeFiles.Exists(path)) throw new FileNotFoundException("Anchor core missing.", path);
+                if (LoadLibraryEx(Shared.RuntimeFiles.NativePath(path), IntPtr.Zero, 0x00000008) == IntPtr.Zero) throw new InvalidOperationException("Anchor core load failed: error " + Marshal.GetLastWin32Error());
                 if (mma_contract() != Contract || Marshal.SizeOf(typeof(QueryResult)) != 32) throw new InvalidOperationException("Anchor core contract mismatch.");
             }
         }

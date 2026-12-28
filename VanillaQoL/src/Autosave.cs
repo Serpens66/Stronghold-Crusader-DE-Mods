@@ -50,30 +50,24 @@ namespace VanillaQoL
         internal static bool WriteSaveFile(string directory, Func<string, bool> write)
         {
             string destination = Path.Combine(directory, FileName);
-            // Keep partially written files outside Vanilla's top-level *.sav listing, on the same volume.
-            string staging = Path.Combine(directory, ".vanillaqol-autosave-" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(staging);
+            // Keep incomplete saves outside the visible listing and the native filename short.
+            string staging = Shared.RuntimeFiles.CreateStage(directory, FileName, out bool relocated);
             string temporary = Path.Combine(staging, FileName);
             try
             {
                 // Vanilla also returns false when the simulation never became safe to save.
                 bool written = write(temporary);
-                if (!written && !File.Exists(temporary))
+                if (!written && !Shared.RuntimeFiles.Exists(temporary))
                     return false;
                 if (!written || !HasCompleteSaveFrame(temporary))
                     throw new IOException("The game did not complete the save.");
 
-                if (File.Exists(destination))
-                    File.Replace(temporary, destination, null);
-                else
-                    File.Move(temporary, destination);
+                Shared.RuntimeFiles.PublishSave(temporary, destination, relocated);
                 return true;
             }
             finally
             {
-                if (File.Exists(temporary))
-                    File.Delete(temporary);
-                Directory.Delete(staging);
+                Shared.RuntimeFiles.CleanupSaveStage(temporary, staging, message => Plugin.Log?.LogWarning(message));
             }
         }
 
@@ -85,7 +79,7 @@ namespace VanillaQoL
             const int preambleBlocks = 6;
             const int directorySize = 4036;
             const int sectionCapacity = 200;
-            using (var reader = new BinaryReader(File.OpenRead(path)))
+            using (var reader = new BinaryReader(Shared.RuntimeFiles.OpenRead(path)))
             {
                 Stream stream = reader.BaseStream;
                 if (stream.Length < sizeof(uint) || reader.ReadUInt32() != saveMagic)

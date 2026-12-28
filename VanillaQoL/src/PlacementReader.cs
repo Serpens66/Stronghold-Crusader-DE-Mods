@@ -17,15 +17,15 @@ namespace AIVParser.Core
     {
         internal static bool IsPlanFile(string path)
         {
-            var file = new FileInfo(path);
+            var file = new Shared.RuntimeFiles.Metadata(path);
             if (!file.Exists || file.Length > 8*1024*1024 || (file.Attributes & FileAttributes.ReparsePoint) != 0) return false;
-            using (var stream = File.OpenRead(path))
+            using (var stream = Shared.RuntimeFiles.OpenRead(path))
                 return !(stream.ReadByte() == 'P' && stream.ReadByte() == 'K');
         }
         internal static AivJsonLoadResult Load(string path)
         {
             if(!IsPlanFile(path))throw new InvalidDataException("AIV format");
-            return LoadText(File.ReadAllText(path),path);
+            return LoadText(Shared.RuntimeFiles.ReadAllText(path),path);
         }
         internal static AivJsonLoadResult LoadText(string text,string source)
         {

@@ -412,10 +412,10 @@ namespace BugfixesAndQoL
         private static SaveFileSignature ReadRecoverySaveSignature()
         {
             string path = GetRecoverySavePath();
-            if (!File.Exists(path))
+            if (!Shared.RuntimeFiles.Exists(path))
                 return new SaveFileSignature(false, 0, 0);
 
-            var info = new FileInfo(path);
+            var info = new Shared.RuntimeFiles.Metadata(path);
             return new SaveFileSignature(true, info.Length, info.LastWriteTimeUtc.Ticks);
         }
 

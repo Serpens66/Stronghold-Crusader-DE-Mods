@@ -163,7 +163,7 @@ namespace VanillaQoL
             string normalized = path.Trim().Replace('/', '\\');
             try
             {
-                return Path.GetFullPath(normalized).TrimEnd('\\');
+                return Shared.RuntimeFiles.FullPath(normalized).TrimEnd('\\');
             }
             catch
             {

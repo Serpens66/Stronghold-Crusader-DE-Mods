@@ -115,10 +115,10 @@ namespace CastlePlanner
             string root,
             Action<string> warning)
         {
-            if (!Directory.Exists(root))
+            if (!Shared.RuntimeFiles.DirectoryExists(root))
                 return;
 
-            string[] files = Directory.GetFiles(root, "*.aivjson", SearchOption.TopDirectoryOnly);
+            string[] files = Shared.RuntimeFiles.GetFiles(root, "*.aivjson", SearchOption.TopDirectoryOnly);
             Array.Sort(files, StringComparer.OrdinalIgnoreCase);
             var effectivePaths = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (string bundledPath in files)
@@ -180,14 +180,14 @@ namespace CastlePlanner
                     Path.GetTempPath(),
                     CastlePlannerPlugin.PluginGuid,
                     "EffectiveVanillaAIV");
-                Directory.CreateDirectory(cacheDirectory);
+                Shared.RuntimeFiles.CreateDirectory(cacheDirectory);
                 string cachePath = Path.Combine(
                     cacheDirectory,
                     assetName.Substring("AIV/".Length));
-                if (!File.Exists(cachePath) ||
-                    !string.Equals(File.ReadAllText(cachePath), content, StringComparison.Ordinal))
+                if (!Shared.RuntimeFiles.Exists(cachePath) ||
+                    !string.Equals(Shared.RuntimeFiles.ReadAllText(cachePath), content, StringComparison.Ordinal))
                 {
-                    File.WriteAllText(cachePath, content, new UTF8Encoding(false));
+                    Shared.RuntimeFiles.WriteAllText(cachePath, content, new UTF8Encoding(false));
                 }
 
                 effectivePaths[assetName] = cachePath;
@@ -249,7 +249,7 @@ namespace CastlePlanner
 
         public bool TryResolve(string option, out string fullPath)
         {
-            if (!pathByOption.TryGetValue(option ?? string.Empty, out fullPath) || !File.Exists(fullPath))
+            if (!pathByOption.TryGetValue(option ?? string.Empty, out fullPath) || !Shared.RuntimeFiles.Exists(fullPath))
                 return false;
 
             const string vanillaPrefix = "[Vanilla] ";
@@ -263,7 +263,7 @@ namespace CastlePlanner
                 return true;
 
             fullPath = BuiltInAivCorrectionBridge.ResolveFile(asset, fullPath);
-            return File.Exists(fullPath);
+            return Shared.RuntimeFiles.Exists(fullPath);
         }
 
         public string GetDisplayName(string option)
@@ -379,7 +379,7 @@ namespace CastlePlanner
         private static string ComputeHash(string path, ushort flagProjectileType)
         {
             short[] raw = AivRawDataEncoder.Encode(
-                AivJsonReader.Parse(File.ReadAllText(path)));
+                AivJsonReader.Parse(Shared.RuntimeFiles.ReadAllText(path)));
             return FreeCastleProtocol.HashSelectionContent(
                 raw,
                 flagProjectileType);
@@ -390,13 +390,13 @@ namespace CastlePlanner
             bool forceRefresh,
             Action<string> warning = null)
         {
-            var info = new FileInfo(path);
+            var info = new Shared.RuntimeFiles.Metadata(path);
             ushort flagProjectileType = ResolveFlagProjectileType(
                 path,
                 out string lordPath,
                 out _);
-            FileInfo lordInfo = !string.IsNullOrEmpty(lordPath) && File.Exists(lordPath)
-                ? new FileInfo(lordPath)
+            Shared.RuntimeFiles.Metadata lordInfo = !string.IsNullOrEmpty(lordPath) && Shared.RuntimeFiles.Exists(lordPath)
+                ? new Shared.RuntimeFiles.Metadata(lordPath)
                 : null;
             if (!forceRefresh &&
                 fingerprintByPath.TryGetValue(path, out CachedFingerprint cached) &&
@@ -528,12 +528,12 @@ namespace CastlePlanner
         {
             string localAppData =
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            DirectoryInfo appData = Directory.GetParent(localAppData);
+            string appData = Path.GetDirectoryName(localAppData);
             if (appData == null)
                 return;
 
             string gameDataRoot = Path.Combine(
-                appData.FullName,
+                appData,
                 "LocalLow",
                 "Firefly Studios",
                 "Stronghold Crusader Definitive Edition");
@@ -548,13 +548,13 @@ namespace CastlePlanner
 
         private void AddRoot(string sourceName, string root)
         {
-            if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root))
+            if (string.IsNullOrWhiteSpace(root) || !Shared.RuntimeFiles.DirectoryExists(root))
                 return;
 
             string[] files;
             try
             {
-                files = Directory.GetFiles(root, "*.aivjson", SearchOption.AllDirectories);
+                files = Shared.RuntimeFiles.GetFiles(root, "*.aivjson", SearchOption.AllDirectories);
             }
             catch (Exception ex)
             {
@@ -595,10 +595,10 @@ namespace CastlePlanner
         private static string MakeRelativePath(string root, string file)
         {
             string normalizedRoot =
-                Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar) +
+                Shared.RuntimeFiles.FullPath(root).TrimEnd(Path.DirectorySeparatorChar) +
                 Path.DirectorySeparatorChar;
             Uri rootUri = new Uri(normalizedRoot, UriKind.Absolute);
-            Uri fileUri = new Uri(Path.GetFullPath(file), UriKind.Absolute);
+            Uri fileUri = new Uri(Shared.RuntimeFiles.FullPath(file), UriKind.Absolute);
             return Uri.UnescapeDataString(rootUri.MakeRelativeUri(fileUri).ToString())
                 .Replace('/', Path.DirectorySeparatorChar);
         }

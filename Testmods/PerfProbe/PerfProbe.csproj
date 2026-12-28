@@ -13,6 +13,7 @@
  <ItemGroup>
   <Compile Include="src/*.cs" Exclude="src/*.DevDiag.cs" /><Compile Include="Properties/AssemblyInfo.cs" />
   <Compile Include="../../Shared/Runtime/Diagnostics/DebugLogHelper.cs"><Link>Shared/DebugLogHelper.cs</Link></Compile>
+    <Compile Include="../../Shared/Runtime/Persistence/PersonalDataIO.cs"><Link>Shared/PersonalDataIO.cs</Link></Compile>
   <Compile Include="../../Shared/Runtime/Diagnostics/DevDiag.cs"><Link>Shared/DevDiag.cs</Link></Compile>
  </ItemGroup>
  <Import Project="$(MSBuildToolsPath)/Microsoft.CSharp.targets" />

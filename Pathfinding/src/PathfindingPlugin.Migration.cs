@@ -75,19 +75,19 @@ namespace Pathfinding
             try
             {
                 string own = Config.ConfigFilePath;
-                string text = File.Exists(own) ? File.ReadAllText(own) : string.Empty;
+                string text = Shared.RuntimeFiles.Exists(own) ? Shared.RuntimeFiles.ReadAllText(own) : string.Empty;
                 if (text.Contains("[Formation]")) return;
                 string old = Path.Combine(Path.GetDirectoryName(own), PreviousGuid + ".cfg");
-                if (!File.Exists(old)) return;
+                if (!Shared.RuntimeFiles.Exists(old)) return;
                 var lines = new List<string>();
                 bool inside = false;
-                foreach (string line in File.ReadAllLines(old))
+                foreach (string line in Shared.RuntimeFiles.ReadAllLines(old))
                 {
                     if (line.StartsWith("[", StringComparison.Ordinal)) inside = line.Trim() == "[Formation]";
                     if (inside) lines.Add(line);
                 }
                 if (lines.Count == 0) return;
-                File.AppendAllText(own, Environment.NewLine + string.Join(Environment.NewLine, lines) + Environment.NewLine);
+                Shared.RuntimeFiles.AppendAllText(own, Environment.NewLine + string.Join(Environment.NewLine, lines) + Environment.NewLine);
                 Config.Reload();
             }
             catch (Exception error) { LogMigrationError(error); }

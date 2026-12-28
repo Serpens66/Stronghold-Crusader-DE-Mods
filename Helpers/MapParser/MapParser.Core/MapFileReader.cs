@@ -25,7 +25,7 @@ namespace MapParser.Core
             {
                 throw new MapUnsupportedFormatException("Only SCDE .map and .trail files are supported.");
             }
-            return ParseOwned(File.ReadAllBytes(path), Path.GetFullPath(path));
+            return ParseOwned(Shared.RuntimeFiles.ReadAllBytes(path), Shared.RuntimeFiles.FullPath(path));
         }
 
         public static MapDocument Parse(Stream stream)

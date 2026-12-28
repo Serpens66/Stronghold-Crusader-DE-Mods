@@ -82,6 +82,8 @@ internal static partial class Program
             }
         }
 
+        var warnings = new List<string>();
+        Action<string> warn = warnings.Add;
         void Save(byte[] contents, bool complete)
         {
             write.Invoke(null, new object[] { directory, (Func<string, bool>)(path =>
@@ -90,7 +92,7 @@ internal static partial class Program
                     "game writes a staged save outside the visible save listing");
                 File.WriteAllBytes(path, contents);
                 return complete;
-            }) });
+            }), warn });
         }
 
         try
@@ -100,7 +102,7 @@ internal static partial class Program
             byte[] second = SaveFrame(2, archive: true);
             Save(first, true);
             Check(File.ReadAllBytes(local).SequenceEqual(first), "first autosave is published");
-            bool published = (bool)write.Invoke(null, new object[] { directory, (Func<string, bool>)(_ => false) });
+            bool published = (bool)write.Invoke(null, new object[] { directory, (Func<string, bool>)(_ => false), warn });
             Check(!published && File.ReadAllBytes(local).SequenceEqual(first),
                 "a refusal before writing can be retried without changing the previous save");
 
@@ -130,6 +132,39 @@ internal static partial class Program
             Check(Directory.GetFiles(directory, "*.sav", SearchOption.AllDirectories).Length == 1,
                 "only the completed local autosave remains");
             Check(Directory.GetDirectories(directory).Length == 0, "staging directories are removed");
+            Check(warnings.Count == 0, "ordinary staging cleanup needs no warning");
+
+            // The final name fits, but the stage needs a shorter root. Hold a
+            // read-only handle across publication, denying deletion of its source.
+            if (Environment.OSVersion.Platform == PlatformID.Win32NT)
+            {
+                string deep = Path.Combine(directory, "nested").PadRight(217, 's');
+                string pending = null;
+                FileStream reader = null;
+                try
+                {
+                    bool saved = (bool)write.Invoke(null, new object[] { deep, (Func<string, bool>)(path =>
+                    {
+                        pending = path;
+                        File.WriteAllBytes(path, first);
+                        reader = File.OpenRead(path);
+                        return true;
+                    }), warn });
+                    Check(saved && File.ReadAllBytes(Path.Combine(deep, Path.GetFileName(local))).SequenceEqual(first),
+                        "locked staging copy cannot turn a published autosave into a failure");
+                    Check(warnings.Count == 1 && warnings[0].Contains(Path.GetDirectoryName(pending)),
+                        "a cleanup warning identifies the retained staging directory");
+                }
+                finally
+                {
+                    reader?.Dispose();
+                    if (pending != null && File.Exists(pending))
+                    {
+                        File.Delete(pending);
+                        Directory.Delete(Path.GetDirectoryName(pending));
+                    }
+                }
+            }
         }
         finally { Directory.Delete(directory, recursive: true); }
     }

@@ -79,7 +79,8 @@ namespace BugfixesAndQoL.TrappedUnitRescue
                     context.LoadedType.Assembly.ManifestModule.ModuleVersionId!=context.LoadedModuleVersionId)
                     throw new InvalidOperationException("Selected provider identity unavailable.");
                 MountedScannerPlan plan;MountedScannerClassification classification;string reason;
-                using(var module=ModuleDefinition.ReadModule(context.Target.AssemblyPath))
+                using (var imageStream = global::Shared.RuntimeFiles.OpenRead(context.Target.AssemblyPath))
+                using(var module=ModuleDefinition.ReadModule(imageStream))
                     {
                     if(module.Mvid!=context.LoadedModuleVersionId)throw new InvalidOperationException("Loaded/disk Fixes differs.");
                     classification=MountedScannerContract.Classify(module,out plan,out reason);

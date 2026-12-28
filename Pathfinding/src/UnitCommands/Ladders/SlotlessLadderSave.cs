@@ -305,7 +305,7 @@ namespace Pathfinding.UnitCommands
         private static bool SameSaveFile(string archive, string mission) =>
             string.IsNullOrEmpty(archive) || string.IsNullOrEmpty(mission) ||
             !Path.IsPathRooted(archive) || !Path.IsPathRooted(mission) ||
-            string.Equals(Path.GetFullPath(archive), Path.GetFullPath(mission), StringComparison.OrdinalIgnoreCase);
+            string.Equals(Shared.RuntimeFiles.FullPath(archive), Shared.RuntimeFiles.FullPath(mission), StringComparison.OrdinalIgnoreCase);
 
         private bool RejectSave(string detail)
         {

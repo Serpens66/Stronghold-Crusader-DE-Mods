@@ -57,8 +57,8 @@ namespace Pathfinding
         {
             if (Available) return;
             string path = Path.Combine(directory ?? throw new ArgumentNullException(nameof(directory)), Library);
-            if (!File.Exists(path)) throw new FileNotFoundException("Native Assassin search missing.", path);
-            if (LoadLibraryEx(path, IntPtr.Zero, LoadWithAlteredSearchPath) == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error(), "Loading " + path + " failed");
+            if (!Shared.RuntimeFiles.Exists(path)) throw new FileNotFoundException("Native Assassin search missing.", path);
+            if (LoadLibraryEx(Shared.RuntimeFiles.NativePath(path), IntPtr.Zero, LoadWithAlteredSearchPath) == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error(), "Loading " + path + " failed");
             int contract = bfq_assassin_contract();
             if (contract != Contract) throw new InvalidOperationException($"Native Assassin search contract 0x{contract:X8}, expected 0x{Contract:X8}.");
             Available = true;

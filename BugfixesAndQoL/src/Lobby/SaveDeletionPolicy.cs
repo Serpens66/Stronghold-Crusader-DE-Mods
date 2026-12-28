@@ -45,7 +45,7 @@ namespace BugfixesAndQoL
 
             try
             {
-                string candidate = Path.GetFullPath(selectedPath);
+                string candidate = Shared.RuntimeFiles.FullPath(selectedPath);
                 string expectedExtension = multiplayer ? ".msv" : ".sav";
                 if (!string.Equals(
                         Path.GetExtension(candidate),
@@ -56,7 +56,7 @@ namespace BugfixesAndQoL
                 }
 
                 string parent = Path.GetDirectoryName(candidate);
-                string root = Path.GetFullPath(savesDirectory)
+                string root = Shared.RuntimeFiles.FullPath(savesDirectory)
                     .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
                 if (string.IsNullOrWhiteSpace(parent) ||
                     !string.Equals(
@@ -64,9 +64,9 @@ namespace BugfixesAndQoL
                         root,
                         StringComparison.OrdinalIgnoreCase) ||
                     !fileExists(candidate) ||
-                    (File.GetAttributes(candidate) &
+                    (Shared.RuntimeFiles.GetAttributes(candidate) &
                         (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0 ||
-                    (File.GetAttributes(root) & FileAttributes.ReparsePoint) != 0)
+                    (Shared.RuntimeFiles.GetAttributes(root) & FileAttributes.ReparsePoint) != 0)
                 {
                     return false;
                 }

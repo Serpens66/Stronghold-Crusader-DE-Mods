@@ -277,7 +277,7 @@ namespace BugfixesAndQoL
         private static bool CanSave() => IsPlaying() && CameraControls2D.instance != null &&
             PerfectPixelWithZoom.instance != null && GameMap.instance != null;
 
-        private static bool WriteSave()
+        private bool WriteSave()
         {
             float zoom = PerfectPixelWithZoom.instance.getZoom();
             var camera = CameraControls2D.instance.getScreenXYForSaveCentring(
@@ -285,36 +285,31 @@ namespace BugfixesAndQoL
             int centreX = -1, centreY = -1;
             GameMap.instance.getRotationCentre(ref centreX, ref centreY);
             return WriteSaveFile(ConfigSettings.GetSavesPath(),
-                path => EngineInterface.SaveSaveGame(path, camera.x, camera.y, centreX, centreY));
+                path => EngineInterface.SaveSaveGame(path, camera.x, camera.y, centreX, centreY),
+                message => Shared.DebugLogHelper.LogWarningLimited(log, "local-autosave/cleanup", message));
         }
 
-        internal static bool WriteSaveFile(string directory, Func<string, bool> write)
+        internal static bool WriteSaveFile(string directory, Func<string, bool> write, Action<string> warn)
         {
             string destination = Path.Combine(directory, FileName);
-            // Keep partially written files outside Vanilla's top-level *.sav listing, on the same volume.
-            string staging = Path.Combine(directory, ".serps-autosave-" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(staging);
+            // Keep incomplete saves outside the visible listing and the native filename short.
+            string staging = Shared.RuntimeFiles.CreateStage(directory, FileName, out bool relocated);
             string temporary = Path.Combine(staging, FileName);
             try
             {
                 // Vanilla also returns false when the simulation never became safe to save.
                 bool written = write(temporary);
-                if (!written && !File.Exists(temporary))
+                if (!written && !Shared.RuntimeFiles.Exists(temporary))
                     return false;
                 if (!written || !HasCompleteSaveFrame(temporary))
                     throw new IOException("The game did not complete the save.");
 
-                if (File.Exists(destination))
-                    File.Replace(temporary, destination, null);
-                else
-                    File.Move(temporary, destination);
+                Shared.RuntimeFiles.PublishSave(temporary, destination, relocated);
                 return true;
             }
             finally
             {
-                if (File.Exists(temporary))
-                    File.Delete(temporary);
-                Directory.Delete(staging);
+                Shared.RuntimeFiles.CleanupSaveStage(temporary, staging, warn);
             }
         }
 
@@ -326,7 +321,7 @@ namespace BugfixesAndQoL
             const int preambleBlocks = 6;
             const int directorySize = 4036;
             const int sectionCapacity = 200;
-            using (var reader = new BinaryReader(File.OpenRead(path)))
+            using (var reader = new BinaryReader(Shared.RuntimeFiles.OpenRead(path)))
             {
                 Stream stream = reader.BaseStream;
                 if (stream.Length < sizeof(uint) || reader.ReadUInt32() != saveMagic)

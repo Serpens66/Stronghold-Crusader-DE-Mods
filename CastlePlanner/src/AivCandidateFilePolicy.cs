@@ -14,7 +14,7 @@ namespace CastlePlanner
 
             byte[] header = new byte[HeaderLength];
             int length;
-            using (FileStream stream = File.OpenRead(path))
+            using (FileStream stream = Shared.RuntimeFiles.OpenRead(path))
                 length = stream.Read(header, 0, header.Length);
             return IsKnownNonJsonContainer(header, length);
         }
