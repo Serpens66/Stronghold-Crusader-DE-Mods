@@ -3,13 +3,19 @@
   "Author": "Serpens66",
   "Name": "Start Conditions",
   "Description": "Configures start resources and start troops in Stronghold Crusader Definitive Edition.",
-  "Version": "1.0.39",
+  "Version": "1.0.40",
   "Website": "https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/tree/main",
   "MinimumScriptExtenderVersion": "2.14.0",
   "MaximumScriptExtenderVersion": "",
   "Manifest": 1,
   "NetworkMode": 1,
   "SerpChangelog": [
+    {
+      "Version": "1.0.40",
+      "Changes": [
+        "Load translations and maintain diagnostic caches in deeply nested installation folders."
+      ]
+    },
     {
       "Version": "1.0.39",
       "Changes": [
