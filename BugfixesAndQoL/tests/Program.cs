@@ -3023,7 +3023,10 @@ namespace BugfixesAndQoL
                 featureSource.Contains("CoopInfoDictionaryField.GetValue(null) as IDictionary") &&
                 featureSource.Contains("CoopInfoListField.GetValue(null) as IList") &&
                 featureSource.Contains("ConfigSettings.SaveCoop();") &&
-                featureSource.Contains("File.Delete(coopFilePath);") &&
+                featureSource.Contains("savedFile = Shared.RuntimeFiles.ReadAllBytes(coopFilePath);") &&
+                featureSource.Contains("Shared.RuntimeFiles.Delete(coopFilePath);") &&
+                featureSource.Contains("Shared.RuntimeFiles.WriteAllBytes(coopFilePath, savedFile);") &&
+                !featureSource.Contains("File.Delete(coopFilePath);") &&
                 featureSource.Contains("FormatHistoryName(") &&
                 featureSource.Contains("button.Click += DeleteProgressButtonClicked;") &&
                 featureSource.Contains("button.Click -= DeleteProgressButtonClicked;") &&
