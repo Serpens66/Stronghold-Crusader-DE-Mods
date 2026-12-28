@@ -3,7 +3,7 @@
   "Author": "Serpens66",
   "Name": "Cheat Mod",
   "Description": "Provides optional host-controlled cheats for Stronghold Crusader Definitive Edition.",
-  "Version": "1.0.13",
+  "Version": "1.0.14",
   "Website": "https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/tree/main",
   "MinimumScriptExtenderVersion": "2.3.0",
   "MaximumScriptExtenderVersion": "",
@@ -16,6 +16,12 @@
   "Manifest": 1,
   "NetworkMode": 1,
   "SerpChangelog": [
+    {
+      "Version": "1.0.14",
+      "Changes": [
+        "Load translations and maintain diagnostic caches in deeply nested installation folders."
+      ]
+    },
     {
       "Version": "1.0.13",
       "Changes": [

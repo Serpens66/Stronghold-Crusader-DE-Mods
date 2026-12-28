@@ -17,7 +17,7 @@ namespace StartConditions
 
         public const string PluginGuid = "StartConditions_Serp";
         public const string PluginName = "Start Conditions";
-        public const string PluginVersion = "1.0.39";
+        public const string PluginVersion = "1.0.40";
 
         private StartConditionsRuntime runtime;
         private int libraryInitializationStarted;

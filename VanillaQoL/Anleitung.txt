@@ -1,4 +1,4 @@
-Vanilla QoL 0.7.0 für Stronghold Crusader Definitive Edition (Windows x64)
+Vanilla QoL 0.7.1 für Stronghold Crusader Definitive Edition (Windows x64)
 Testfassung. Der Funktionsumfang ist unvollständig. Einzelspieler und Schlachten wurden lokal getestet. Die gemeinsame Partie mit einem unveränderten Mitspieler ist noch zu prüfen.
 
 INSTALLATION & MOD CHECK (ENGLISH)  |  INSTALLATION UND MOD-PRÜFUNG (DEUTSCH)
