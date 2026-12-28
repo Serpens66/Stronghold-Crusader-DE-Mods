@@ -40,6 +40,7 @@ namespace Pathfinding.UnitCommands
 
         private static readonly byte[] AiKeepAccessSpan = { 0x48, 0x83, 0xEC, 0x38, 0x4C, 0x63, 0xD2 };
         private static readonly byte[] AiAssaultSpan = { 0x48, 0x89, 0x4C, 0x24, 0x08, 0x53 };
+        private static readonly byte[] OutpostSpan = { 0x48, 0x89, 0x4C, 0x24, 0x08, 0x56 };
 
         private static readonly NativeSiteSpan[] Sites =
         {
@@ -47,8 +48,15 @@ namespace Pathfinding.UnitCommands
             new NativeSiteSpan(CompletionRva, CompletionSpan.Length, NativeSiteMode.Exclusive),
             new NativeSiteSpan(AiKeepAccessRva, AiKeepAccessSpan.Length, NativeSiteMode.Exclusive),
             new NativeSiteSpan(AiAssaultRva, AiAssaultSpan.Length, NativeSiteMode.Exclusive),
+            new NativeSiteSpan(OutpostRva, OutpostSpan.Length, NativeSiteMode.Exclusive),
             new NativeSiteSpan(DefenseRva, DefenseSpanLength, NativeSiteMode.Exclusive),
             // Defence continuation: CALL 0xE2C60, TEST EAX,EAX, JZ (the accepted path resumes at 0x18E870).
+            new NativeSiteSpan(0x3E6A9, 10, NativeSiteMode.Observe,
+                "59BFBBAA5A05EF933E84F867A3E54D21652E7E76658F9607250937BEBABF596D"),
+            new NativeSiteSpan(0xDA1F9, 9, NativeSiteMode.Observe,
+                "EED3B380C621D431574C06A25797FCE614BA492FF568E03C4DB3265C1F222695"),
+            new NativeSiteSpan(0xDA47C, 9, NativeSiteMode.Observe,
+                "FB8E088F7163380518587FC3DE147461B055717A486AE7E955EAF71C6DEF6CD2"),
             new NativeSiteSpan(DefenseCall, 13, NativeSiteMode.Observe,
                 "1E8CC218694CC376812E074B530B92A7BB6E773A67808F419CBB63F36CFEF8A7"),
             new NativeSiteSpan(0x3C7B1, 13, NativeSiteMode.Observe,
@@ -113,6 +121,7 @@ namespace Pathfinding.UnitCommands
             this.commands = commands;
             aiKeepAccessCallback = CheckAiKeepAccess;
             aiAssaultCallback = DispatchAiAssault;
+            outpostCallback = DispatchOutpost;
             module = unchecked((ulong)context.ModuleHandle.ToInt64());
             placeWithoutPortal = PlaceWithoutPortal;
             tickWithoutPortal = TickWithoutPortal;
@@ -229,6 +238,7 @@ namespace Pathfinding.UnitCommands
             CheckOwnedSpan(CompletionRva, CompletionSpan, "building attack completion");
             CheckOwnedSpan(AiKeepAccessRva, AiKeepAccessSpan, "AI siege keep access");
             CheckOwnedSpan(AiAssaultRva, AiAssaultSpan, "AI siege assault");
+            CheckOwnedSpan(OutpostRva, OutpostSpan, "outpost update");
             CheckOwnedSpan(DefenseRva, DefenseSpan, "spearman ladder defence");
             VerifyObservedSites();
         }
@@ -276,6 +286,9 @@ namespace Pathfinding.UnitCommands
             aiAssaultHook = AuditedEntryDetour.Prepare(context.Memory, module, AiAssaultRva,
                 AiAssaultSpan, aiAssaultCallback, Feature + " AI siege assault");
             stockAiAssault = aiAssaultHook.Original;
+            outpostHook = AuditedEntryDetour.Prepare(context.Memory, module, OutpostRva,
+                OutpostSpan, outpostCallback, Feature + " outpost update");
+            stockOutpost = outpostHook.Original;
             PrepareDefenseHook();
         }
 
@@ -395,9 +408,10 @@ namespace Pathfinding.UnitCommands
             NativePatchGuard.Watch(completionHook, Feature);
             AuditedEntryDetour.Publish(aiKeepAccessHook, aiKeepAccessCallback, Feature + " AI siege keep access");
             AuditedEntryDetour.Publish(aiAssaultHook, aiAssaultCallback, Feature + " AI siege assault");
+            AuditedEntryDetour.Publish(outpostHook, outpostCallback, Feature + " outpost update");
             PublishDefenseHook();
             publishedIntegrity = NativePatchGuard.CaptureIntegrity(
-                new IHook[] { arrivalHook, completionHook, aiKeepAccessHook, aiAssaultHook, defenseHook }, Feature);
+                new IHook[] { arrivalHook, completionHook, aiKeepAccessHook, aiAssaultHook, outpostHook, defenseHook }, Feature);
             placement.SetEnabled(true);
             climbTick.SetEnabled(true);
             ready = true;
@@ -478,6 +492,7 @@ namespace Pathfinding.UnitCommands
         {
             defenseHook?.Dispose();
             aiAssaultHook?.Dispose();
+            outpostHook?.Dispose();
             aiKeepAccessHook?.Dispose();
             completionHook?.Dispose();
             arrivalHook?.Dispose();

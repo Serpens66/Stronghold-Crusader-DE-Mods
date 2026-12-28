@@ -575,6 +575,7 @@ namespace Pathfinding.UnitCommands
             internal bool SpreadAttack, BuildingPairsConsumed;
             internal HashSet<int> SlotlessUnitAttackChosen;
             internal int SlotlessObservedTargetTile;
+            internal bool OutpostBuildingLadder;
             internal int SlotlessBuildingAttackMember;
             internal SlotlessLadderApproach SlotlessBuildingAttackRoute;
             internal Dictionary<QueueUnitIdentity, int> QueueBuildingAssignments;

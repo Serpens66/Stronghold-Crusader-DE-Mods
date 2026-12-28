@@ -8,6 +8,36 @@ namespace Pathfinding.UnitCommands
 {
     internal sealed unsafe partial class UnitCommandPathRuntime
     {
+        // 123090 can discard all DA020 pairs because its ground flood cannot cross
+        // a private ladder. Supply a leader witness only for that failed outpost order.
+        private void SeedOutpostBuildingLadder(int tribeId, byte* manager, byte* first)
+        {
+            var command = activeAttackCommand;
+            if (!manualBuildingAttackReady || nativeManualProbe || !CanDispatchSlotlessLadders ||
+                command == null || command.TribeId != tribeId || command.Command != TribeAICommand.AttackBuilding ||
+                !IsCurrentSlotlessBuildingAttack(command) ||
+                !GameTribeManagerAPI.Instance.TryGetTribeById(tribeId, out var tribe) || tribe == null ||
+                !TryReadManualAttackMember(tribe->r_LeaderUnitId, tribeId, out var leader) ||
+                leader->r_ControllableForPlayerId != tribe->r_PlayerIdOwner || !IsManualBuildingMelee(leader) ||
+                !CanClimbSlotlessLadders(leader) || CanUseAssassinClimb(leader) ||
+                !TryValidateHostileBuildingTarget(command.TargetValue1, unchecked((uint)command.TargetValue2),
+                    tribe->r_PlayerIdOwner, out var building) ||
+                SlotlessLadderCandidate.Runtime?.HasTeamLadder(tribe->r_PlayerIdOwner) != true) return;
+
+            BeginNativeProbeBatch();
+            try
+            {
+                command.ManualBuildingAttackApproaches = CaptureManualBuildingAttackApproaches(command.TargetValue1, building);
+                if (!TryResolveSlotlessBuildingAttack(command, leader, tribe->r_LeaderUnitId,
+                    out int approach, out int footprint, out _)) return;
+                command.Placement ??= new MeleePlacement();
+                command.OutpostBuildingLadder = true;
+                WriteBuildingApproachCandidate(manager, 0, new BuildingApproachCandidate(approach, footprint, 1));
+                *(int*)(first + PathManagerFloodResultStride + BuildingCandidateApproachTileOffset) = 0;
+            }
+            finally { EndNativeProbeBatch(); }
+        }
+
         private bool TryResolveSlotlessBuildingAttack(AttackCommandScope command, GameUnit* unit, int unitId,
             out int approach, out int footprint, out SlotlessLadderApproach route)
         {

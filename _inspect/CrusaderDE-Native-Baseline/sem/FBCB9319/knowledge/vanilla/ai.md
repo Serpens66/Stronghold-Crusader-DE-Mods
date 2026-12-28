@@ -389,3 +389,7 @@ Player-record bases: Extender `GamePlayerResources` pointer = `0x379ADD0 + p*0x5
 - [PREBUILT_WORKSHOP_BOTH.md](../PREBUILT_WORKSHOP_BOTH.md): workshop Both production at completed start; diagnostic correction.
 - [RAID_RETARGET.md](../RAID_RETARGET.md): raid target selection and attack access; BugfixesAndQoL raid fix.
 - Secondary: [Findings/Outposts.md](../../../../../../Findings/Outposts.md), [Findings/AIDefensePatrol.md](../../../../../../Findings/AIDefensePatrol.md), [AI_PreplacedBuildings report](../../../../../AI_PreplacedBuildings_AIV_Vanilla_Report.md).
+
+### Outpost movement and ladders
+
+- The Keep-door fallback in 0x30620 requires 0x3E650 (leader to target, 0xE2610 mode 0). A ladder alone cannot release this move. Failure returns without selecting another player. [confirmed, disassembly] ([evidence](../OUTPOST_ATTACK_RETARGET.md#outpost-movement-and-ladders-2026-12-28))

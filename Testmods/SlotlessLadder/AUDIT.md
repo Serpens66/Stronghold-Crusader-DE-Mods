@@ -208,3 +208,15 @@ Mit der lokal gebauten Test-DLL werden die neuen Einstiege im separaten Offline-
 
     $native = 'E:/ProgrammeE/Steam/steamapps/common/Stronghold Crusader Definitive Edition/Stronghold Crusader Definitive Edition_Data/Plugins/x86_64/CrusaderDE.dll'
     dotnet run --project Testmods/SlotlessLadder/tests/NativeLadderHooks.Tests/NativeLadderHooks.Tests.csproj -c Release -- $native
+
+
+## KI-Leiterwege und Outposts am 28.12.2026
+
+Die Szenarien `ladder-vanilla-ai-*` und `ladder-pathfinding-ai-*` verwenden dieselbe Karte und dieselben Lorddateien. Für die eigenen Lordordner in CustomLords die Daten aus Testmods/CustomLords verwenden. DoNothingEngageCover braucht zusätzlich DoNothing.aivjson als DoNothingEngageCover.aivjson. DoNothingDoor braucht DoNothing.lordjson als DoNothingDoor.lordjson. Die Suite prüft die Dateihashes. Spieler 1 greift an, Spieler 2 ist der erste Gegner und Spieler 3 der später zugängliche Gegner.
+
+- `gate` prüft die Verbindung vom eigenen Bergfried über das Tor sowie den Befehl zur tatsächlichen Lordkachel nach Öffnung des zweiten Zugangs. Vanilla 6/6, Pathfinding aus 1.0.45 0/6 in Phase 5, korrigiert 6/6. Kein beobachteter Gegnerwechsel.
+- `chain` lässt zunächst den Abstieg fehlen. Erst nach 500 Ticks wird die innere Leiter aufgestellt. Alle sechs Kämpfer erreichten in beiden Varianten den Hof.
+- `post` und `door` verfolgen den vom Außenposten erzeugten Trupp über die Freigabe hinaus. In den korrigierten Läufen erreichte sein Anführer die Mauer nach dem Gebäudeauftrag sowie nach dem Befehl zur Bergfriedtür. Vanilla griff bei fehlenden Gebäudezielen die Mauer an. Der Mauerangriff hat weiter Vorrang, wenn die native Auswahl ihn trifft.
+- `ladder-pathfinding-ai-stress` prüft 9.999 lebende Einheiten auf Back to Back. Die Messung betrifft die sechs angreifenden Streitkolbenkämpfer. Sie bewertet keine zusätzliche Einzelprüfung aller KI-Gruppen.
+
+[Lokaler Laufbericht mit Versionen, Messgrenzen und Laufnummern](../../.work/t/laddai/001/Leitertests.md)

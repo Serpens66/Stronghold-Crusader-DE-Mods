@@ -32,7 +32,7 @@ namespace Pathfinding.UnitCommands
 
     internal static class SlotlessLadderCandidate
     {
-        internal const string MultiplayerId = "slotless-ladder-v14";
+        internal const string MultiplayerId = "slotless-ladder-v15";
         private static volatile bool multiplayerAdmitted;
 
         internal static SlotlessLadderRuntime Runtime { get; private set; }

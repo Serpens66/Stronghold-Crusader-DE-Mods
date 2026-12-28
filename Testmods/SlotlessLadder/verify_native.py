@@ -251,6 +251,25 @@ def verify(dll, baseline):
     ], "AI ladder deployment and keep-access probes are separate native decisions")
 
     check_instructions([
+        (0x30B61, "call", "0x30620"),
+        (0x30620, "mov", "qword ptr [rsp + 8], rcx"),
+        (0x30625, "push", "rsi"),
+        (0x309A6, "call", "0x3e650"),
+        (0x309C3, "call", "0x11dd10"),
+        (0x30A33, "call", "0xda020"),
+        (0x30ABC, "call", "0x3e650"),
+        (0x30AD5, "call", "0x11dd10"),
+        (0x3E66A, "xor", "ebx, ebx"),
+        (0x3E66C, "mov", "dword ptr [rsp + 0x20], ebx"),
+        (0x3E6A9, "call", "0xe2610"),
+        (0x3E6AE, "test", "eax, eax"),
+        (0xDA1F9, "call", "0xe2610"),
+        (0xDA1FE, "test", "eax, eax"),
+        (0xDA47C, "call", "0xe2610"),
+        (0xDA481, "test", "eax, eax"),
+    ], "outpost-only update, approach rings and leader admission")
+
+    check_instructions([
         (0x3C7B1, "call", "0xcf400"),
         (0x3C7B6, "test", "eax, eax"),
         (0x3C805, "call", "0x3b450"),

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using APIShared;
 using RedBird.Backends.NativeX64;
@@ -11,6 +12,22 @@ namespace Pathfinding.UnitCommands
 {
     internal sealed unsafe partial class NativeLadderHooks
     {
+        private const int OutpostRva = 0x30620;
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate void OutpostDelegate(IntPtr manager, int tribe);
+        private readonly OutpostDelegate outpostCallback;
+        private OutpostDelegate stockOutpost;
+        private NativeDetour<OutpostDelegate> outpostHook;
+
+        private void DispatchOutpost(IntPtr manager, int tribe)
+        {
+            var parent = UnitCommandPathRuntime.CurrentOutpost;
+            UnitCommandPathRuntime.CurrentOutpost = ready && runtime.HasActiveLadders
+                ? new UnitCommandPathRuntime.OutpostFrame { Tribe = tribe } : default;
+            try { stockOutpost(manager, tribe); }
+            finally { UnitCommandPathRuntime.CurrentOutpost = parent; }
+        }
+
         private const int AiKeepAccessRva = 0xCF400, AiAssaultRva = 0x3B450;
 
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
@@ -72,36 +89,80 @@ namespace Pathfinding.UnitCommands
             AITribeStorageRole16.SiegeMoat
         };
 
-        internal bool HasAiSiegeLadder(SlotlessLadderRuntime ladder, int attacker, int defender) =>
-            PrepareAiLadderAssault(ladder, attacker, defender).Player != 0;
+        // A strategic query is synchronous on the simulation thread. Reuse storage, never
+        // connectivity: installation, removal, ownership and region ids can all change.
+        private readonly List<SlotlessLadderRuntime.InstalledLadder> aiLadders =
+            new List<SlotlessLadderRuntime.InstalledLadder>();
+        private readonly HashSet<int> aiReached = new HashSet<int>();
+        private readonly Queue<int> aiFrontier = new Queue<int>();
 
-        internal AiLadderAssault PrepareAiLadderAssault(SlotlessLadderRuntime ladder, int attacker, int defender = 0)
+        private bool HasAiLadderPath(SlotlessLadderRuntime ladder, int player, int source, int target)
+        {
+            if (nativePathManager == IntPtr.Zero || originalRegionPairReachability == null ||
+                source <= 0 || target <= 0 || source == target) return false;
+            aiLadders.Clear();
+            ladder.CollectInstalled(aiLadders);
+            var players = GamePlayerManagerAPI.Instance;
+            aiReached.Clear();
+            aiFrontier.Clear();
+            aiReached.Add(source);
+            aiFrontier.Enqueue(source);
+            // Stock CF400 searches from the defender back to the attacker. Keep native
+            // portal admission (including captured gates) for every leg between ladder ends.
+            while (aiFrontier.Count != 0)
+            {
+                int current = aiFrontier.Dequeue();
+                if (current != source && Connected(current, target)) return true;
+                for (int i = aiLadders.Count - 1; i >= 0; --i)
+                {
+                    var edge = aiLadders[i];
+                    int a = edge.FootComponent, b = edge.CrestComponent;
+                    if (a <= 0 || b <= 0 || a == b || !players.IsPlayerIdValid(edge.Owner) ||
+                        !players.IsPlayerAlliedTo(player, edge.Owner)) continue;
+                    if (current != a && current != b && !Connected(current, a) && !Connected(current, b)) continue;
+                    if (a == target || b == target) return true;
+                    if (aiReached.Add(a)) aiFrontier.Enqueue(a);
+                    if (aiReached.Add(b)) aiFrontier.Enqueue(b);
+                    aiLadders[i] = aiLadders[aiLadders.Count - 1];
+                    aiLadders.RemoveAt(aiLadders.Count - 1);
+                }
+            }
+            return false;
+
+            bool Connected(int from, int to) => from == to || QueryGroupRegionPreservingState(
+                player, from, to, (int)PathConnectionQueryMode.IncludeAll) != 0;
+        }
+
+        internal bool HasAiSiegeLadder(SlotlessLadderRuntime ladder, int attacker, int defender)
         {
             var players = GamePlayerManagerAPI.Instance;
             if (!CanDispatchSlotlessLadders || !CanUseVanillaRegionRejection() || !players.IsPlayerIdValid(attacker) ||
                 !players.IsAIPlayer(attacker) || !players.TryGetPlayerResourcesById(attacker, out var own) ||
-                own == null || (defender != 0 && own->r_SiegeAttackTargetPlayerId != defender))
+                own == null || own->r_SiegeAttackTargetPlayerId != defender ||
+                !players.IsPlayerIdValid(defender) || players.IsPlayerAlliedTo(attacker, defender) ||
+                !players.TryGetPlayerResourcesById(defender, out var enemy) || enemy == null ||
+                !IsValidTileId((int)own->r_KeepTileId) || !IsValidTileId((int)enemy->r_KeepTileId))
+                return false;
+            return HasAiLadderPath(ladder, attacker, unchecked((short)pathRegionGrid[(int)enemy->r_KeepTileId]),
+                unchecked((short)pathRegionGrid[(int)own->r_KeepTileId]));
+        }
+
+        // Phase six already chose to assault. Only the actual Lord order needs coordinates.
+        internal AiLadderAssault PrepareAiLadderAssault(SlotlessLadderRuntime ladder, int attacker)
+        {
+            var players = GamePlayerManagerAPI.Instance;
+            if (!CanDispatchSlotlessLadders || !CanUseVanillaRegionRejection() || !players.IsPlayerIdValid(attacker) ||
+                !players.IsAIPlayer(attacker) || !players.TryGetPlayerResourcesById(attacker, out var own) || own == null)
                 return default;
-            defender = (int)own->r_SiegeAttackTargetPlayerId;
+            int defender = (int)own->r_SiegeAttackTargetPlayerId;
             if (!players.IsPlayerIdValid(defender) || players.IsPlayerAlliedTo(attacker, defender) ||
                 !players.TryGetPlayerResourcesById(defender, out var enemy) || enemy == null ||
                 !UnitAccess.TryGetById((int)enemy->r_LordUnitId, out GameUnit* lord, out _) ||
                 !UnitAccess.IsReallyAlive(lord) || lord->r_GlobalId != enemy->r_LordUnitGlobalId ||
-                lord->r_ControllableForPlayerId != defender)
+                lord->r_ControllableForPlayerId != defender || !IsValidTileId((int)lord->r_CurrentPositionTileId) ||
+                !ladder.HasTeamLadder(attacker))
                 return default;
-            int destination = (int)lord->r_CurrentPositionTileId;
-            if (!IsValidTileId(destination) || !IsValidTileId((int)own->r_KeepTileId) ||
-                !IsValidTileId((int)enemy->r_KeepTileId))
-                return default;
-            int source = unchecked((short)pathRegionGrid[(int)own->r_KeepTileId]);
-            int target = unchecked((short)pathRegionGrid[(int)enemy->r_KeepTileId]);
-            if (source <= 0 || target <= 0 || source == target || unchecked((short)pathRegionGrid[destination]) != target)
-                return default;
-
-            // CF400 asks for a team connection. Unit permission belongs to the later concrete order.
-            return ladder.HasAiSiegeConnection(attacker, source, target)
-                ? new AiLadderAssault { Player = attacker, X = lord->r_CurrentTilePositionX, Y = lord->r_CurrentTilePositionY }
-                : default;
+            return new AiLadderAssault { Player = attacker, X = lord->r_CurrentTilePositionX, Y = lord->r_CurrentTilePositionY };
         }
 
         private static bool IsAiLadderAssaultMove(TribeIssueOrderMoveHereEventArgs args, GameTribe* tribe)
