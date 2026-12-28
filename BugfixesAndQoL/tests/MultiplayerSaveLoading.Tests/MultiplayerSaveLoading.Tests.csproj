@@ -48,6 +48,7 @@
     <Compile Include="..\..\src\Multiplayer\SaveLoading\*.cs" />
     <Compile Include="..\..\..\Shared\Runtime\Localization\SerpLocalization.cs"><Link>Shared\SerpLocalization.cs</Link></Compile>
     <Compile Include="..\..\..\Shared\Runtime\Diagnostics\DebugLogHelper.cs"><Link>Shared\DebugLogHelper.cs</Link></Compile>
+    <Compile Include="..\..\..\Shared\Runtime\Persistence\PersonalDataIO.cs"><Link>Shared\PersonalDataIO.cs</Link></Compile>
     <Compile Include="FixtureHost.cs" />
     <Compile Include="FeatureGateTests.cs" />
     <Content Include="..\..\Locales\*.txt"><Link>Locales\%(Filename)%(Extension)</Link><CopyToOutputDirectory>Always</CopyToOutputDirectory></Content>
