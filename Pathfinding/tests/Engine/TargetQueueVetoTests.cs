@@ -49,7 +49,14 @@ namespace Pathfinding {
   private bool manualBuildingAttackReady=true, nativeManualProbe, ManualCommandsEnabled;
   private int mapEpoch;
   private readonly AttackCommandScope activeAttackCommand=new();
+  // Ordinary Vanilla receipts must never enter the outpost branch.
+  private static (int Tribe, int Target) CurrentOutpost => default;
+  private static bool CanClimbSlotlessLadders(GameUnit* unit)=>throw new Exception("unexpected outpost check");
+  private static bool CanUseAssassinClimb(GameUnit* unit)=>throw new Exception("unexpected assassin check");
+  private static bool TryResolveSlotlessBuildingAttack(AttackCommandScope command,GameUnit* unit,int id,
+      out int approach,out int footprint,out SlotlessLadderApproach route)=>throw new Exception("unexpected ladder route");
   private sealed class AttackCommandScope {
+   internal bool OutpostBuildingLadder;
    internal int MapEpoch;
    internal int TribeId=1;
    internal TribeAICommand Command=TribeAICommand.AttackBuilding;
