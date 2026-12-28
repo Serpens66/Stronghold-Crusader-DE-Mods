@@ -3,19 +3,26 @@
   "Author": "Serpens66",
   "Name": "Bugfixes and QoL",
   "Description": "Bug fixes and quality-of-life improvements for Stronghold Crusader Definitive Edition.",
-  "Version": "1.0.282",
+  "Version": "1.0.283",
   "Website": "https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/tree/main",
   "MinimumScriptExtenderVersion": "2.14.4",
   "MaximumScriptExtenderVersion": "",
   "Dependencies": [
     {
       "GUID": "APIShared_Serp",
-      "MinimumVersion": "0.101.0"
+      "MinimumVersion": "0.102.12"
     }
   ],
   "Manifest": 1,
   "NetworkMode": 1,
   "SerpChangelog": [
+    {
+      "Version": "1.0.283",
+      "Changes": [
+        "Use the built-in Close Encounters map when returning to the lobby to load a save. A Workshop map remembered by the host no longer blocks players who do not have it.",
+        "Keep the Load button for the host available after a failed or cancelled selection. Preserve the previous map and AI choices."
+      ]
+    },
     {
       "Version": "1.0.282",
       "Changes": [
