@@ -20,7 +20,7 @@ Reject {Resolve-WorkshopOptions @('/modpack','/branch:invalid')}
 [void][IO.Directory]::CreateDirectory($root)
 $init=Invoke-ApiRepositoryProcess 'git' @('init','--initial-branch=main',$root);Check ($init.ExitCode -eq 0) 'Init failed'
 foreach($relative in @('Shared/Tools/Paths/WorkPaths.ps1','Shared/Tools/ApiSharedRepository/RepositoryProcess.Common.ps1','Shared/Tools/ApiSharedRepository/MainSource.Common.ps1',
- 'Shared/Tools/Steam/ModpackSource.Common.ps1','Shared/Tools/Steam/WorkshopOptions.Common.ps1','Shared/Tools/Steam/WorkshopWorkflow.ps1',
+ 'Shared/Tools/Steam/ModpackReleaseInputs.ps1','Shared/Tools/Steam/ModpackSource.Common.ps1','Shared/Tools/Steam/WorkshopOptions.Common.ps1','Shared/Tools/Steam/WorkshopWorkflow.ps1',
  'Shared/Tools/Steam/WorkshopWorkflow.Common.ps1','Shared/Tools/Steam/WorkshopPublisherScope.ps1','Shared/Tools/Steam/WorkspaceReleaseRetention.ps1','Shared/Tools/Steam/WorkshopOutputRetention.ps1','Shared/Tools/Steam/SteamWorkshopHistory.ps1',
  'Shared/Tools/Steam/PublishedModpack.Common.ps1','Shared/Tools/Steam/ReleaseAssetCache.ps1','Shared/Tools/Steam/ApiSharedSdkPolicy.ps1',
  'CreateSteamModPack.bat','UploadWorkshop.bat')){Put $relative ([IO.File]::ReadAllText((Join-Path $workspace $relative)))}
@@ -285,6 +285,7 @@ Invoke-ApiRepositoryProcess 'git' @('init','--quiet','--initial-branch=develop',
 [IO.File]::WriteAllText((Join-Path $shortRepo '.gitignore'),".work/`r`n")
 [void][IO.Directory]::CreateDirectory((Join-Path $shortRepo '_inspect'))
 [IO.File]::WriteAllBytes((Join-Path $shortRepo '_inspect/large.sqlite'),[byte[]]::new(1048577))
+[IO.File]::WriteAllBytes((Join-Path $shortRepo '_inspect/required data.jsonl'),[byte[]]::new(1048577))
 [IO.File]::WriteAllText((Join-Path $shortRepo '_inspect/source.cs'),'small source fixture')
 Invoke-ApiRepositoryGit $shortRepo @('add','-A')|Out-Null
 Invoke-ApiRepositoryGit $shortRepo @('-c','user.name=Fixture','-c','user.email=fixture@example.invalid','-c','commit.gpgsign=false','commit','--quiet','-m','fixture')|Out-Null
@@ -293,6 +294,21 @@ Invoke-ApiRepositoryProcess 'git' @('clone','--quiet','--bare',$shortRepo,$short
 Invoke-ApiRepositoryGit $shortRepo @('remote','add','origin',$shortOrigin)|Out-Null
 $shortSource=Resolve-ModpackSource $shortRepo 'main'
 Check (-not(Test-Path -LiteralPath (Join-Path $shortSource.Root '_inspect/large.sqlite')) -and (Test-Path -LiteralPath (Join-Path $shortSource.Root '_inspect/source.cs'))) 'Release sparse checkout copied large analysis data or lost small sources'
+# Large tracked test data must be recoverable without broadening the sparse checkout.
+. (Join-Path $PSScriptRoot 'ModpackReleaseInputs.ps1')
+$needed='_inspect/required data.jsonl'
+$other='_inspect/large.sqlite'
+$entry=Invoke-ApiRepositoryGit $shortSource.Root @('ls-files','-t','--',$needed)
+Check ($entry -ceq "S $needed") 'Missing sparse release fixture'
+$index=@{};$index[$needed]='S'
+Restore-ModpackIndexFiles $shortSource.Root $index @($needed)
+$restored=Join-Path $shortSource.Root $needed
+Check ((Get-ApiRepositoryHash $restored) -ceq (Get-ApiRepositoryHash (Join-Path $shortRepo $needed))) 'Wrong tracked release input'
+Check (!(Test-Path -LiteralPath (Join-Path $shortSource.Root $other))) 'Unrelated analysis file materialized'
+Reject {Restore-ModpackIndexFiles $shortSource.Root $index @('_inspect/not-tracked.cs')}
+Reject {Restore-ModpackIndexFiles $shortSource.Root @{'../outside'='S'} @('../outside')}
+Reject {Restore-ModpackIndexFiles $shortSource.Root @{'missing.cs'='H'} @('missing.cs')}
+$null=Assert-ModpackSource $shortRepo $shortSource -Clean
 Remove-ModpackReleaseWorktree $shortRepo $shortSource
 Check (-not(Test-Path -LiteralPath $shortSource.Root)) 'Current allocated release worktree was retained'
 # New tracked resources and untracked build copies must be source-identical and frozen.

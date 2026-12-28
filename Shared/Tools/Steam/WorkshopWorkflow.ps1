@@ -15,6 +15,7 @@ if ($Options -contains '/localmain') {
 . (Join-Path $PSScriptRoot 'WorkshopPublisherScope.ps1')
 . (Join-Path $PSScriptRoot 'WorkspaceReleaseRetention.ps1')
 $exitCode=0;$settings=$null;$lock=$null;$mainSdkMutex=$null;$cleanupWorkspace=$null
+$previousBaseline=$env:SHCDE_NATIVE_BASELINE_ROOT
 $previousMainSelection=$env:SHCDE_API_SHARED_MAIN_SELECTION
 $noPauseRequested=@($Options|Where-Object {$_ -ieq '/nopause'}).Count -gt 0
 # Leave delegated work through this block so only the original caller owns the pause.
@@ -37,7 +38,12 @@ try{
             $settings.Branch=$source.Branch
         }
         $env:SHCDE_MODPACK_COORDINATOR=Get-ModpackCoordinator $config.Root
-        if(-not $env:SHCDE_NATIVE_BASELINE_ROOT){$env:SHCDE_NATIVE_BASELINE_ROOT=Join-Path $env:SHCDE_MODPACK_COORDINATOR '_inspect/CrusaderDE-Native-Baseline'}
+        # Prepare before dispatch so older main checkouts also get the selected branch's test data.
+        if($Action -eq 'Prepare' -and -not $settings.Validate){
+            . (Join-Path $PSScriptRoot 'ModpackReleaseInputs.ps1')
+            $env:SHCDE_NATIVE_BASELINE_ROOT=Initialize-ModpackReleaseInputs $source.Root $env:SHCDE_MODPACK_COORDINATOR $config.Mods $previousBaseline
+            $null=Assert-ModpackSource $config.Root $source -Clean
+        }
         $env:SHCDE_MODPACK_BRANCH=$source.Branch
         Write-Host ('Modpack-Branch: '+$source.Branch+' / '+$source.Commit+' / APIShared: validated main release')
         if([IO.Path]::GetFullPath($source.Root).TrimEnd('\','/') -ine $config.Root.TrimEnd('\','/')){
@@ -138,6 +144,7 @@ try{
     if($cleanupWorkspace){$null=Clear-WorkspaceReleaseOutputs $cleanupWorkspace -WorkflowLease $lock}
     if($lock){$lock.Dispose()}
     if($mainSdkMutex){$mainSdkMutex.ReleaseMutex();$mainSdkMutex.Dispose()}
+    $env:SHCDE_NATIVE_BASELINE_ROOT=$previousBaseline
     $env:SHCDE_API_SHARED_MAIN_SELECTION=$previousMainSelection
 }
 }while($false)
