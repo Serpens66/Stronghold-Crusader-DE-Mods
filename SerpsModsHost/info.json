@@ -10,7 +10,7 @@
     "Dependencies":  [
                          {
                              "GUID":  "APIShared_Serp",
-                             "MinimumVersion":  "0.102.10"
+                             "MinimumVersion":  "0.102.11"
                          }
                      ],
     "Manifest":  1,
