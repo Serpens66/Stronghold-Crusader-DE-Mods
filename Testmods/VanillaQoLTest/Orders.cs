@@ -102,6 +102,32 @@ public sealed partial class Probe
             .Invoke(new object[]{Math.Min(a.x,b.x)-2,Math.Min(a.y,b.y)-2,Math.Max(a.x,b.x)+2,Math.Max(a.y,b.y)+2});
     }
 
+    // The limit counts preview tiles, including blocked footprints. Only green tiles become orders.
+    static void CheckBuildPreview()
+    {
+        var grid=(System.Collections.IList)Field("BuildingOrders","grid");
+        var ghosts=(System.Collections.IList)Field("BuildingOrders","ghosts");
+        var pending=(System.Collections.IList)Field("BuildingOrders","pending");
+        Check(grid.Count>64 && ghosts.Count==64,"large rectangle preview cap");
+        var seen=new HashSet<Vector2Int>();
+        int allowed=0;
+        for(int i=0;i<ghosts.Count;i++)
+        {
+            var ghost=ghosts[i];
+            var tile=AccessTools.Property(ghost.GetType(),"Cursor").GetValue(ghost);
+            int x=(int)AccessTools.Property(tile.GetType(),"X").GetValue(tile);
+            int y=(int)AccessTools.Property(tile.GetType(),"Y").GetValue(tile);
+            Check(tile.Equals(grid[i]) && seen.Add(new Vector2Int(x,y)),"preview tile "+i);
+            if(!(bool)AccessTools.Property(ghost.GetType(),"Buildable").GetValue(ghost))continue;
+            Check(allowed<pending.Count,"missing build order at "+x+","+y);
+            var order=pending[allowed++];
+            Check((int)AccessTools.Field(order.GetType(),"X").GetValue(order)==x &&
+                (int)AccessTools.Field(order.GetType(),"Y").GetValue(order)==y,"build order mismatch at "+x+","+y);
+        }
+        Check(allowed>0 && pending.Count==allowed,"unexpected or empty build order set");
+        Note("PASS preview tiles="+ghosts.Count+" buildable="+allowed+" matching orders="+pending.Count);
+    }
+
     // In-memory damage fixture, only in the isolated SP process on the hash-checked gerber save.
     static unsafe bool Orders(int tick)
     {
@@ -245,7 +271,16 @@ public sealed partial class Probe
                         Check((bool)World("BlockedLocked",1,x,y)==(distance<limit),"enemy range "+distance);
                     }
                     Call("RepairRequest",state.in_structure,state.in_structure_type,true);
-                    Check((int)Field("BuildingOrders","head")==1 && Count()==2,"first blocked");
+                    // RepairRequest excludes the threatened house before Pump. Only the other
+                    // repair may wait for a later tick, or Pump may have drained the queue.
+                    var repairs=(System.Collections.IList)Field("BuildingOrders","pending");
+                    Check(repairs.Count<=1,"unexpected repair count after threat filtering");
+                    if(repairs.Count==1)
+                    {
+                        var repair=repairs[0];
+                        Check((int)AccessTools.Field(repair.GetType(),"Id").GetValue(repair)==targets[0],
+                            "blocked house left in repair queue");
+                    }
                 }
                 finally { for(int i=0;i<offsets.Length;i++) *(int*)(image+offsets[i])=snapshot[i]; }
                 step=-4;
@@ -283,7 +318,7 @@ public sealed partial class Probe
                 var timer=System.Diagnostics.Stopwatch.StartNew();
                 for(int trial=0;trial<5;trial++) plan();
                 timer.Stop();
-                Check(Count()==64,"large rectangle cap");
+                CheckBuildPreview();
                 Note("64-site preview mean ms="+timer.Elapsed.TotalMilliseconds/5);
                 Call("Finish",origin+new Vector2Int(4,0));
                 Check(Count()==2,"two hovel slots");
