@@ -19,15 +19,15 @@
                           {
                               "Version":  "1.0.49",
                               "Changes":  [
-                                  "AI armies now recognize routes through their own gate and over one or more ladders to an enemy keep. Outpost troops can also use ladders to reach buildings and the keep entrance."
-                              ]
+                                              "AI armies now recognize routes through their own gate and over one or more ladders to an enemy keep. Outpost troops can also use ladders to reach buildings and the keep entrance."
+                                          ]
                           },
                           {
                               "Version":  "1.0.48",
                               "Changes":  [
-                                  "After using Load in a multiplayer or Custom Coop match, the host can reopen Load in the same lobby if the first attempt fails or the save list is closed. No one needs to press Ready.",
-                                  "All players need APIShared 0.102.12 or later."
-                              ]
+                                              "After using Load in a multiplayer or Custom Coop match, the host can reopen Load in the same lobby if the first attempt fails or the save list is closed. No one needs to press Ready.",
+                                              "All players need APIShared 0.102.12 or later."
+                                          ]
                           },
                           {
                               "Version":  "1.0.47",
