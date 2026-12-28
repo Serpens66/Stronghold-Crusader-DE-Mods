@@ -1744,6 +1744,9 @@ try {
     if ($ApiSharedWorkshopItemId -notmatch '^[1-9][0-9]*$') {
         Fail-Pack 2 'Prepare and upload APIShared through the Workshop BAT drivers first. Its saved Workshop ID is used automatically when preparing SerpsMods; test mode requires its own separate APIShared item.'
     }
+    . (Join-Path $PSScriptRoot 'ModpackReleaseInputs.ps1')
+    $bootstrapVersion=([IO.File]::ReadAllText((Join-Path $script:Root 'SerpsModsHost/info.json'))|ConvertFrom-Json).Version
+    Assert-ModpackBootstrapBuild $script:Root $script:ApiMainRoot $bootstrapVersion $apiSharedInfrastructure.Version $ApiSharedWorkshopItemId
     Write-RunLog 'The separate APIShared package remains Extender-managed; the modpack payload uses its own receipts.' 'OK'
 
     foreach ($mod in @($mods | Where-Object NeedsSourceEdit)) { Set-ModCompatibility $mod }

@@ -45,6 +45,8 @@ $source=New-BranchSource $root main
 try {
     if ($source.Commit -cne $commit) { throw 'main changed.' }
     $src=$source.Root
+    . "$PSScriptRoot/ModpackReleaseInputs.ps1"
+    $env:SHCDE_NATIVE_BASELINE_ROOT=Initialize-ModpackReleaseInputs $src $root $config.Mods $env:SHCDE_NATIVE_BASELINE_ROOT
     $null=New-BranchSource $api $apiCommit "$src/APIShared"
     $records=@()
     $hostStage=Join-Path $src 'stage'
