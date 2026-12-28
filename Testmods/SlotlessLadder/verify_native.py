@@ -270,6 +270,10 @@ def verify(dll, baseline):
     ], "outpost-only update, approach rings and leader admission")
 
     check_instructions([
+        (0xCF38E, "movsxd", "rax, dword ptr [r8 + rcx + 0x12eda0]"),
+        (0xCF3AB, "movsxd", "rax, dword ptr [r9 + rcx + 0x12eda0]"),
+        (0xCF42E, "movsxd", "rax, dword ptr [r8 + rcx + 0x12eda0]"),
+        (0xCF44B, "movsxd", "rax, dword ptr [r9 + rcx + 0x12eda0]"),
         (0x3C7B1, "call", "0xcf400"),
         (0x3C7B6, "test", "eax, eax"),
         (0x3C805, "call", "0x3b450"),

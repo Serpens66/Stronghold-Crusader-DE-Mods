@@ -80,6 +80,7 @@ namespace InGameTestFramework
         {
             private readonly int startTick;
             private readonly string mode;
+            private readonly IEnumerator<bool> siege;
             private long session;
             private IEnumerator<Wait> trial;
             private Until waiting;
@@ -91,9 +92,16 @@ namespace InGameTestFramework
             {
                 Runner.Require(startTick > 0, "the native fixture start tick must be positive");
                 this.startTick = startTick;
+                bool ai = mode == "siege" || mode == "post" || mode == "building" || mode == "chain";
                 Runner.Require(mode == "attack" || mode == "group-flood" || mode == "assassins" || mode == "infantry" ||
-                    mode == "laddermen", "unknown paired trial");
+                    mode == "laddermen" || ai, "unknown paired trial");
                 this.mode = mode;
+                if (ai)
+                {
+                    var fixture = Type.GetType("SlotlessLadder.LadderAcceptanceFixture, SlotlessLadder", true);
+                    siege = (IEnumerator<bool>)fixture.GetMethod("PreparePairedSiege").Invoke(null,
+                        new object[] { new Action<string>(line => AcceptLog.Info(line)), mode });
+                }
             }
 
             internal void Tick(int tick)
@@ -108,7 +116,7 @@ namespace InGameTestFramework
                         session = mission.SessionId;
                         trial = RunTrials().GetEnumerator();
                     }
-                    Runner.Require(mission.SessionId == session && tick - startTick < (mode == "laddermen" ? 13000 : 2400),
+                    Runner.Require(mission.SessionId == session && tick - startTick < (siege != null || mode == "laddermen" ? 13000 : 2400),
                         "the paired ladder trials did not complete in the original mission in time");
                     while (waiting == null || waiting.Condition())
                     {
@@ -136,6 +144,12 @@ namespace InGameTestFramework
 
             private IEnumerable<Wait> RunTrials()
             {
+                if (siege != null)
+                {
+                    using (siege)
+                        yield return new Until("AI storm and follow-up ticks", () => !siege.MoveNext());
+                    yield break;
+                }
                 const int host = 1, client = 2;
                 var players = GamePlayerManagerAPI.Instance;
                 Runner.Require(players.GetPlayerKeepId(host) > 0 && players.GetPlayerKeepId(client) > 0 &&

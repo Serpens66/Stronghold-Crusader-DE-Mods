@@ -25,6 +25,15 @@ namespace SlotlessLadder
                 TimeSpan.FromMinutes(8), siege.Observe, true);
         }
 
+        // Called by the paired framework before the mission. Advance only from its shared simulation tick.
+        public static IEnumerator<bool> PreparePairedSiege(Action<string> note, string mode)
+        {
+            var probe = new AiSiegeProbe(note, true, true, gated: true, post: mode == "post" || mode == "building",
+                chain: mode == "chain", door: mode == "post", paired: true);
+            probe.RegisterOrders();
+            return probe.PairedSiege().GetEnumerator();
+        }
+
         private sealed class AiSiegeProbe
         {
             private const string SiegeMap = "4spielerkarte.map";
@@ -34,7 +43,10 @@ namespace SlotlessLadder
             private const string CoverAicHash = "2CB0CEF613B5BFBC67496BB8712730E05BF9FBB0563BD2C07D0B3AED76B40647";
             private const string DefenderAicHash = "E20D0BDA6B1AC9D97F9A1E2BDE3F26EAC6385C5D49F84BE92915E32152463348";
             private const string EmptyAivHash = "733FCBA924438DC3142EAC8A0326376DE9DD422A0FE0EC2A2F8B7068574A5606";
-            private const int Attacker = 1, Defender = 2, InfantryCount = 6;
+            private const int InfantryCount = 6;
+            private readonly bool paired;
+            private int Attacker => paired ? 3 : 1;
+            private int Defender => paired ? 1 : 2;
             // 2B2C0 passes this action to 122B40 for the siege ladder tribe.
             // The action tag and the Extender's unit objective-role enum are separate contracts.
             private const int NativeLadderDispatch = 0x3F4;
@@ -54,7 +66,7 @@ namespace SlotlessLadder
             private uint postGroupGlobal;
             private int firstPostOrder, postClimber, lastPostSample, lastPostTarget = -1;
             private bool postArrived;
-            private const int SecondEnemy = 3;
+            private int SecondEnemy => paired ? 2 : 3;
             private int home, lastTarget = -1;
             private bool opened, lordOrder;
             private int innerLane, outerLane;
@@ -77,8 +89,9 @@ namespace SlotlessLadder
             private readonly HashSet<(int X, int Y)> loggedCoverTargets = new HashSet<(int, int)>();
             private volatile bool observing;
 
-            internal AiSiegeProbe(Action<string> note, bool expectSlotless, bool withCover, bool gated = false, bool post = false, bool stress = false, bool chain = false, bool door = false)
+            internal AiSiegeProbe(Action<string> note, bool expectSlotless, bool withCover, bool gated = false, bool post = false, bool stress = false, bool chain = false, bool door = false, bool paired = false)
             {
+                this.paired = paired;
                 this.note = note;
                 this.expectSlotless = expectSlotless;
                 this.withCover = withCover;
@@ -87,6 +100,92 @@ namespace SlotlessLadder
                 this.stress = stress;
                 this.chain = chain;
                 this.door = door;
+            }
+
+            internal void RegisterOrders()
+            {
+                Require(AiStrategicOrderEvents.TryRegister(Plugin.Guid, "ai-ladder-comparison",
+                    order => OnStrategicOrder(order, before: true), order => OnStrategicOrder(order, before: false),
+                    out string error), error);
+            }
+
+            // Match the passive SP defenders. A human slot starts with guards even on an empty map.
+            private unsafe void ClearStartingGuards()
+            {
+                foreach (int id in UnitAccess.GetAllReallyAliveUnits())
+                {
+                    if (!UnitAccess.TryGetById(id, out GameUnit* unit, out _) ||
+                        (unit->r_ControllableForPlayerId != Defender && unit->r_ControllableForPlayerId != SecondEnemy))
+                        continue;
+                    note($"{Marker}_START player={unit->r_ControllableForPlayerId} id={id} type={unit->r_UnitChimp}");
+                    if (unit->r_UnitChimp == eChimps.CHIMP_TYPE_ARCHER || unit->r_UnitChimp == eChimps.CHIMP_TYPE_SPEARMAN)
+                        Units.KillUnit(id);
+                }
+            }
+
+            private unsafe void TracePairedRoute(int tick)
+            {
+                Require(GamePlayerManagerAPI.Instance.TryGetPlayerResourcesById(Attacker, out var own), "AI missing");
+                int origin = Region((int)own->r_KeepTileId);
+                int entrance = ReadKeepComponent(Attacker);
+                note($"{Marker}_ROUTE tick={tick} target={own->r_SiegeAttackTargetPlayerId} origin={origin} " +
+                    $"doors={entrance}/{ReadKeepComponent(Defender)} foot={Region(foot)} crest={Region(crest)}");
+                Require(entrance > 0 && (ReadKeepComponent(Defender) == Region(crest)) != chain, "invalid entrance components");
+            }
+
+            internal IEnumerable<bool> PairedSiege()
+            {
+                var players = GamePlayerManagerAPI.Instance;
+                Require(!players.IsAIPlayer(SecondEnemy) && !players.IsPlayerAlliedTo(Attacker, SecondEnemy),
+                    "second opponent must be human and hostile");
+                ClearStartingGuards();
+                if (post && !door)
+                {
+                    var keep = players.GetPlayerKeepPosition(Defender);
+                    const eMappers mapper = eMappers.MAPPER_GRANARY;
+                    GameBuildingManagerAPI.Instance.CreatePrefab(Defender, keep.X - 7, keep.Y - 3, mapper,
+                        BuildingScales.GetScale(mapper), 0x0F, true, true);
+                }
+                BuildEnclosure();
+                if (post) PlacePost();
+                carrier = SpawnActors(eChimps.CHIMP_TYPE_LADDERMAN, new Actor[1]);
+                coveringArcher = SpawnActors(eChimps.CHIMP_TYPE_ARCHER, new Actor[1]);
+                SpawnActors(eChimps.CHIMP_TYPE_MACEMAN, infantry);
+                while (!Read(carrier).Live || !Read(coveringArcher).Live || !infantry.All(actor => Read(actor).Live))
+                    yield return false;
+                carrierTribe = CreateSiegeGroup(AITribeStorageRole16.SiegeLaddermen, new[] { carrier }).TribeId;
+                Require(Pathing.FindNextComponentTowardDestination(Attacker, home, outside,
+                    PathConnectionQueryMode.ExcludeLadderClimb) != 0, "missing home gate");
+                coverGroup = CreateSiegeGroup(AITribeStorageRole16.SiegeCover0, new[] { coveringArcher });
+                Require(ReadSiegePhase() == 0, "siege began before recruitment");
+                ConfirmCover0(Tick(), 0);
+                using var orders = ObserveNaturalInfantryOrders();
+                observing = true;
+                try
+                {
+                    CreateSiegeGroup(AITribeStorageRole16.SiegeShock, infantry);
+                    ConfirmShockGroup(Tick(), 0);
+                    int finish = 0;
+                    while (true)
+                    {
+                        int tick = Tick();
+                        if (tick % 100 == 0) NoteInfantryState(tick, ReadSiegePhase(), "paired");
+                        if (installedTick > 0 && finish == 0 &&
+                            (tick == installedTick + 10 || tick == installedTick + 210 || tick == installedTick + 1100))
+                            TracePairedRoute(tick);
+                        if (finish == 0 && ObserveProgress(tick))
+                        {
+                            Require(lordOrder && lastTarget == Defender, "no assault on first Lord");
+                            if (post) Require(door ? doorOrdered : lastPostTarget > 0, "missing expected outpost order");
+                            Require(!ReadPortals().Any(r => r.Class == PathConnectionClass.LadderClimb), "native ladder slot");
+                            note($"{Marker}_PAIRED tick={tick} target={lastTarget} installed={installedTick} arrivals={climbArrivals.Count(v => v != 0)} post={postArrived} building={lastPostTarget}");
+                            finish = tick + 650;
+                        }
+                        if (finish > 0 && tick >= finish) yield break;
+                        yield return false;
+                    }
+                }
+                finally { observing = false; }
             }
 
             internal IEnumerable<AutomationWait> Start(AutomationRun run)
@@ -99,9 +198,7 @@ namespace SlotlessLadder
                     : Path.Combine(ConfigSettings.GetUserMapsPath(), SiegeMap);
                 Require(File.Exists(path) && ReadSaveHash(path) == (stress ? LargeHash : MapHash),
                     $"missing or changed enclosure map {path}");
-                Require(AiStrategicOrderEvents.TryRegister(Plugin.Guid, "ai-ladder-comparison",
-                    order => OnStrategicOrder(order, before: true), order => OnStrategicOrder(order, before: false),
-                    out string error), error);
+                RegisterOrders();
                 foreach (var wait in run.StartSkirmish(new SkirmishStartOptions(path, new[]
                 {
                     CreateAiSlot(withCover ? "DoNothingEngageCover" : "DoNothingEngage",
@@ -292,9 +389,11 @@ namespace SlotlessLadder
                 var players = GamePlayerManagerAPI.Instance;
                 var attacker = players.GetPlayerKeepPosition(Attacker);
                 var defender = players.GetPlayerKeepPosition(Defender);
-                Require(players.IsAIPlayer(Attacker) && players.IsAIPlayer(Defender) &&
+                Require(players.IsAIPlayer(Attacker) && players.IsAIPlayer(Defender) == !paired &&
                     !players.IsPlayerAlliedTo(Attacker, Defender) &&
-                    (stress || (attacker.X, attacker.Y) == (283, 403) && (defender.X, defender.Y) == (403, 282)),
+                    (stress || (defender.X, defender.Y) == (403, 282) &&
+                        ((attacker.X, attacker.Y) == (283, 403) ||
+                         paired && (attacker.X, attacker.Y) == (294, 399))),
                     $"unexpected siege roster or keeps: {attacker.X},{attacker.Y} / {defender.X},{defender.Y}");
                 West = defender.X - 9;
                 East = defender.X + 14;
@@ -398,7 +497,7 @@ namespace SlotlessLadder
                 return true;
             }
 
-            private static bool IsDefenderWall(int tile) =>
+            private bool IsDefenderWall(int tile) =>
                 (Tiles.GetTilePropertyFlag(tile) & TilePropertyFlag.IsWall) != 0 &&
                 (Tiles.GetWallOwnerLayer()[tile] & 7) + 1 == Defender;
 
@@ -410,26 +509,60 @@ namespace SlotlessLadder
                     false, false, result => admissions[result.Unit.UnitId] = result, out var scope, out string reason), reason);
                 using (scope)
                 {
-                    var keep = GamePlayerManagerAPI.Instance.GetPlayerKeepDoorPosition(Attacker);
-                    var positions = (from row in Enumerable.Range(4, 8)
-                        from column in Enumerable.Range(-6, 13)
-                        let x = keep.X + column
-                        let y = keep.Y + row
-                        where Tiles.IsTileInsideMapBounds(x, y)
-                        let tile = Tile(x, y)
-                        where Tiles.GetChimpLayer()[tile] == 0 && Tiles.IsTileWalkableAndUnoccupied(tile) && Region(tile) == home
-                        select (X: x, Y: y)).Take(units.Length).ToArray();
-                    Require(positions.Length == units.Length, $"not enough distinct exterior spawn tiles for {type}");
-                    for (int index = 0; index < units.Length; index++)
-                    {
-                        var position = positions[index];
-                        units[index] = LadderAcceptanceFixture.Spawn(Attacker, type, position.X, position.Y);
-                    }
+                    SpawnActors(type, units);
                     var initial = scope.Complete();
                     Require(initial.Count == units.Length && initial.All(result => result.Status != AiMilitaryAssignmentStatus.Rejected),
                         $"initial native AI admission rejected {type}/{role}");
                     return units[0];
                 }
+            }
+
+            private Actor SpawnActors(eChimps type, Actor[] units)
+            {
+                var keep = GamePlayerManagerAPI.Instance.GetPlayerKeepDoorPosition(Attacker);
+                var positions = (from row in Enumerable.Range(4, 8)
+                    from column in Enumerable.Range(-6, 13)
+                    let x = keep.X + column
+                    let y = keep.Y + row
+                    where Tiles.IsTileInsideMapBounds(x, y)
+                    let tile = Tile(x, y)
+                    where Tiles.GetChimpLayer()[tile] == 0 && Tiles.IsTileWalkableAndUnoccupied(tile) && Region(tile) == home
+                    select (X: x, Y: y)).Take(units.Length).ToArray();
+                Require(positions.Length == units.Length, $"not enough distinct exterior spawn tiles for {type}");
+                for (int index = 0; index < units.Length; index++)
+                {
+                    var position = positions[index];
+                    units[index] = LadderAcceptanceFixture.Spawn(Attacker, type, position.X, position.Y);
+                }
+                return units[0];
+            }
+
+            // Test world only, built on both peers at the same tick. The local military placement
+            // API is SP-only. Unit recruitment codes follow AiMilitaryCatalog.NativeRole, not slot IDs.
+            private unsafe AiGroupRef CreateSiegeGroup(AITribeStorageRole16 slot, Actor[] members)
+            {
+                ushort role = slot switch
+                {
+                    AITribeStorageRole16.SiegeLaddermen => 14,
+                    AITribeStorageRole16.SiegeCover0 => 17,
+                    AITribeStorageRole16.SiegeShock => 18,
+                    _ => throw new ArgumentOutOfRangeException(nameof(slot))
+                };
+                int group = checked((int)Tribes.Create(Attacker));
+                Require(group > 0, $"no tribe for {slot}");
+                foreach (var actor in members)
+                {
+                    Require(UnitAccess.TryGetById(actor.Id, out GameUnit* unit, out _) &&
+                        unit->r_GlobalId == actor.GlobalId && unit->r_ControllableForPlayerId == Attacker &&
+                        (unit->r_TribeId == 0 || Tribes.UnassignUnit(unit->r_TribeId, actor.Id)) &&
+                        Tribes.AssignUnit(group, actor.Id) && unit->r_TribeId == group, $"cannot group {actor}");
+                    unit->r_AITribeRole = role;
+                }
+                Require(Tribes.SetAITribeStorageRole(Attacker, slot, group), $"cannot set {slot}");
+                Require(Tribes.TryGetAITribeStorageRole(Attacker, slot, out ushort id, out uint global) && id == group &&
+                    Tribes.GetLeaderUnitId(group) == members[0].Id, $"cannot verify {slot}");
+                note($"{Marker}_GROUP tick={Tick()} slot={slot} group={id}/{global}");
+                return new AiGroupRef(id, global, Attacker);
             }
 
             private bool TryReadAdmission(Actor actor, out AiMilitaryAssignmentResult result)
@@ -444,6 +577,8 @@ namespace SlotlessLadder
 
             private unsafe void ConfirmCover0(int tick, int phase)
             {
+                if (paired && UnitAccess.TryGetById(coveringArcher.Id, out GameUnit* cover, out _) && cover != null)
+                    note($"{Marker}_ARCHER tick={tick} global={cover->r_GlobalId} group={cover->r_TribeId} hp={cover->r_CurrentHealth} state={cover->r_AIState}");
                 Require(Tribes.TryGetAITribeStorageRole(Attacker, AITribeStorageRole16.SiegeCover0,
                     out ushort tribeId, out uint tribeGlobal) && tribeId == coverGroup.TribeId && tribeGlobal == coverGroup.GlobalId &&
                     UnitAccess.TryGetById(coveringArcher.Id, out GameUnit* unit, out _) &&
@@ -461,7 +596,7 @@ namespace SlotlessLadder
                     out ushort tribeId, out uint tribeGlobal) && tribeId > 0 && tribeGlobal != 0 && tribeId != coverGroup.TribeId,
                     "the later native SiegeShock slot must hold a different live group's identity");
                 foreach (var actor in infantry)
-                    Require(TryReadAdmission(actor, out var admission) && admission.Assignment.Role == AiMilitaryRole.SiegeShock &&
+                    Require((paired || TryReadAdmission(actor, out var admission) && admission.Assignment.Role == AiMilitaryRole.SiegeShock) &&
                         UnitAccess.TryGetById(actor.Id, out GameUnit* unit, out _) &&
                         unit->r_GlobalId == actor.GlobalId && UnitAccess.IsReallyAlive(unit) && unit->r_TribeId == tribeId &&
                         unit->r_ControllableForPlayerId == Attacker,
@@ -469,7 +604,7 @@ namespace SlotlessLadder
                 note($"{Marker}_SHOCK tick={tick} phase={phase} tribe={tribeId}/{tribeGlobal} actors={string.Join(",", infantry)}");
             }
 
-            private static unsafe bool IsLordTile(int x, int y) =>
+            private unsafe bool IsLordTile(int x, int y) =>
                 GamePlayerManagerAPI.Instance.TryGetPlayerResourcesById(Defender, out var owner) && owner != null &&
                 UnitAccess.TryGetById((int)owner->r_LordUnitId, out var lord, out _) &&
                 UnitAccess.IsReallyAlive(lord) && lord->r_GlobalId == owner->r_LordUnitGlobalId &&
@@ -600,17 +735,46 @@ namespace SlotlessLadder
                     outerLane = lanes.Last();
                 }
                 void Wall(int a, int b, int c, int d) => buildings.CreateWall(owner, a, b, c, d, eMappers.MAPPER_WALL);
-                Wall(x - 13, y - 13, x - 13, y + 13);
-                Wall(x + 13, y - 13, x + 13, y + 13);
-                Wall(x - 13, y + 13, x + 13, y + 13);
-                if (owner != Attacker) Wall(x - 13, y - 13, x + 13, y - 13);
+                int radius = 13;
+                if (paired && owner == Attacker)
+                {
+                    // MP places the AI keep off centre. Leave the starting stockpile, units and gate apron clear.
+                    bool Clear(int a, int b)
+                    {
+                        int tile = Tile(a, b);
+                        return Tiles.GetTilePropertyFlag(tile) == TilePropertyFlag.IsLand &&
+                            Tiles.GetStructureLayer()[tile] == 0 && Tiles.GetChimpLayer()[tile] == 0 &&
+                            Region(tile) == ReadKeepComponent(owner);
+                    }
+                    radius = Enumerable.Range(14, 17).FirstOrDefault(r =>
+                        Enumerable.Range(-r, 2 * r + 1).All(k => Clear(x + k, y - r) && Clear(x + k, y + r) &&
+                            Clear(x - r, y + k) && Clear(x + r, y + k)) && IsFlatSite(x, y - r, 5, 4, 4));
+                    Require(radius > 0, "no clear perimeter around the AI keep");
+                    note($"{Marker}_PERIMETER radius={radius}");
+                }
+                Wall(x - radius, y - radius, x - radius, y + radius);
+                Wall(x + radius, y - radius, x + radius, y + radius);
+                Wall(x - radius, y + radius, x + radius, y + radius);
+                if (owner != Attacker) Wall(x - radius, y - radius, x + radius, y - radius);
                 else
                 {
-                    Wall(x - 13, y - 13, x - 3, y - 13);
-                    Wall(x + 3, y - 13, x + 13, y - 13);
+                    Wall(x - radius, y - radius, x - 3, y - radius);
+                    Wall(x + 3, y - radius, x + radius, y - radius);
                     // variation: direction 0 crosses the north wall from south to north.
-                    buildings.CreatePrefab(owner, x - 2, y - 15, eMappers.MAPPER_GATE_INNER,
+                    buildings.CreatePrefab(owner, x - 2, y - radius - 2, eMappers.MAPPER_GATE_INNER,
                         BuildingScales.GetScale(eMappers.MAPPER_GATE_INNER), 0, true);
+                    if (paired)
+                    {
+                        void CheckWall(int a, int b) => Require((Tiles.GetTilePropertyFlag(Tile(a, b)) &
+                            TilePropertyFlag.IsWall) != 0, $"missing home wall at {a},{b}");
+                        for (int k = -radius; k <= radius; k++)
+                        {
+                            CheckWall(x - radius, y + k);
+                            CheckWall(x + radius, y + k);
+                            CheckWall(x + k, y + radius);
+                            if (Math.Abs(k) > 2) CheckWall(x + k, y - radius);
+                        }
+                    }
                 }
             }
 
@@ -673,7 +837,7 @@ namespace SlotlessLadder
             {
                 if (installedTick >= 0 && command == TribeAICommand.Unknown35 && result != 0 && wallTiles.Contains(target))
                     wallOrdered = true;
-                if (command == TribeAICommand.AttackBuilding && target != lastPostTarget &&
+                if (command == TribeAICommand.AttackBuilding && (!paired || result != 0) && target != lastPostTarget &&
                     BuildingAccess.TryGetById(target, out var building, out _))
                 {
                     lastPostTarget = target;
@@ -724,7 +888,7 @@ namespace SlotlessLadder
                         note($"{Marker}_VICTIM tick={tick} phase={phase} player={target} home={home} outside={outside}");
                         lastTarget = target;
                     }
-                    if (!opened && installedTick >= 0 && tick >= installedTick + 200)
+                    if (!opened && installedTick >= 0 && tick >= installedTick + 200 && (!chain || innerInstalled))
                     {
                         Require(ReadKeepComponent(SecondEnemy) != outside, "second enemy already accessible");
                         var buildings = GameBuildingManagerAPI.Instance;
@@ -736,8 +900,8 @@ namespace SlotlessLadder
                         buildings.CreateWall(SecondEnemy, wall - 1, outerLane, wall - StairLength, outerLane, eMappers.MAPPER_STAIR);
                         Require(PathComponentRefresh.TryRefresh(force: true, out bool rebuilt, out string error) && rebuilt, error);
                         outside = Region(Tile(West + 9, South + 1));
-                        inside = ReadKeepComponent(Defender);
-                        Require(ReadKeepComponent(SecondEnemy) == outside && inside != outside, "second stair crossing failed");
+                        inside = chain ? Region(crest) : ReadKeepComponent(Defender);
+                        Require(ReadKeepComponent(SecondEnemy) == outside && ReadKeepComponent(Defender) != outside, "second stair crossing failed");
                         opened = true;
                         note($"{Marker}_OPEN tick={tick} target={target}");
                     }
@@ -900,13 +1064,13 @@ namespace SlotlessLadder
                 note($"{Marker}_INFANTRY_STATE tick={tick} phase={phase} reason={reason} {string.Join(" | ", sample)}");
             }
 
-            private static unsafe int ReadSiegePhase() =>
+            private unsafe int ReadSiegePhase() =>
                 GamePlayerManagerAPI.Instance.TryGetPlayerResourcesById(Attacker, out var resources) && resources != null
                     ? checked((int)resources->r_AISiegeState) : -1;
 
             private static unsafe int ReadKeepComponent(int player) =>
                 GamePlayerManagerAPI.Instance.TryGetPlayerResourcesById(player, out var resources) && resources != null
-                    ? Region(checked((int)resources->r_KeepTileId)) : -1;
+                    ? Region(checked((int)resources->r_KeepDoorTileId)) : -1;
 
             private static int Tick() => GameTimeManagerAPI.Instance.GetElapsedMapTicks();
         }

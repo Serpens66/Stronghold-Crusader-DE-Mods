@@ -131,3 +131,9 @@ skirmish without peace time, human P1 idle, speed 250; evidence `.work/t/aigroup
   the test killed the target lord (Extender `KillUnit`) 600 ticks after state 6. The next pass set 6 -> 7 and
   `+0x384C` to 0 (request consumed); after ~175 ticks (AIC `-0x3D4`) 7 -> 9, after ~925-1700 ticks 9 -> 0, then
   0 -> 2 against the next player (`+0x2BD8` moved to player 1). Matches the lord check in the preamble of `3C2E0`.
+
+### Keep entrance components (2026-12-28)
+
+[Confirmed on FBCB9319, Capstone] Both strategic checks use the **door**. CF360 reads the defender at CF38E and the attacker at CF3AB. CF400 does the same at CF42E and CF44B. All four use manager displacement 0x12EDA0 with player stride 0x583C. Relative to the resource prefix 0x12EBC0 this is +0x1E0 (r_KeepDoorTileId). The origin at +0xA0 can have a different component. E2610 receives defender first, attacker second, with mode 0 or 1 respectively.
+
+[Two-PC reproduction, paired 545, ticks 3841, 4041 and 4931] Attacker 3 had origin component 0 and entrance component 22. Defender 1 had component 2 at both tiles. The installed ladder joined 1 and 2. A fallback starting at the origin rejected this route even with a usable allied ladder. See Testmods/SlotlessLadder/verify_native.py for instruction checks.

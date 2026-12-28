@@ -220,3 +220,20 @@ Die Szenarien `ladder-vanilla-ai-*` und `ladder-pathfinding-ai-*` verwenden dies
 - `ladder-pathfinding-ai-stress` prüft 9.999 lebende Einheiten auf Back to Back. Die Messung betrifft die sechs angreifenden Streitkolbenkämpfer. Sie bewertet keine zusätzliche Einzelprüfung aller KI-Gruppen.
 
 [Lokaler Laufbericht mit Versionen, Messgrenzen und Laufnummern](../../.work/t/laddai/001/Leitertests.md)
+
+## Zwei-PC-Test der KI-Leiterwege am 28.12.2026
+
+Ausgangspunkt war de9f16f78471b9f93d9b4cac77bdacb3fa80ddd6. Mit seiner Pathfinding-DLL blieb der Sturm aus, obwohl die Leiter installiert war. In Paarlauf 544 wechselte der Bewegungsauftrag der Stoßtruppe in Tick 4804 zu Koordinaten an der zweiten Burg. Das strategische Angriffsziel blieb Spieler 1. Beide Rechner meldeten dieselben 188 Beobachtungen. Lauf 545 bestätigte für die KI den ungültigen Bereich 0 am Bergfried und den gültigen Bereich 22 am Eingang. Der Außenposten nutzte die Leiter bereits. Die native Prüfung liest auf beiden Seiten den Eingang. Siehe AI_SIEGE_START.md und verify_native.py.
+
+Getestete Korrektur mit Multiplayer-Kennung slotless-ladder-v16, Pathfinding.dll SHA-256 6CA7792A62AA33BF823CC407DBF1EABAA642CAF128F4FCFC7EBEC117E66D9874 und APIShared 0.127.5. Private Steam-Partie auf 4spielerkarte.map mit zwei menschlichen Verteidigern und KI 3. Beide Peers stellen die drei KI-Gruppen im selben Simulationstick über den Script Extender zusammen. Die KI bestimmt den Angriff und den äußeren Leiterauftrag. Die innere Leiter im Kettentest wird vom Test beauftragt. Die zweite Burg öffnet erst nach der Installation. Die KI behielt in allen vier Fällen Spieler 1 als Ziel.
+
+| Paarlauf | Szenario | Geprüftes Ergebnis | Identische Einträge | Davon regelmäßige Zustandsproben |
+| --- | --- | --- | ---: | ---: |
+| 546 | MP-ladder-ai-siege | Sturm in Tick 4005, sechs Aufstiege bis 5326 | 130 | 57 |
+| 547 | MP-ladder-ai-post | Außenposten mit Befehl zum Bergfriedeingang, Aufstieg bis 6094 | 152 | 65 |
+| 548 | MP-ladder-ai-building | Außenposten mit Angriff auf Kornspeicher, Aufstieg bis 5144 | 144 | 57 |
+| 549 | MP-ladder-ai-chain | Zweite Burg offen ab 4122, Sturm in 4205, sechs Abstiege bis 5920 | 146 | 63 |
+
+Beide Seiten bestanden alle Schritte ohne Desync- oder Reparaturmeldung. Verglichen wurden alle Zeilen ab AI_SLOTLESS_COVER_ in Player.log und client-Player.log je Lauf. Die Stichproben im Abstand von 100 Ticks beginnen bei 300 und umfassen auch den Nachlauf von 650 Ticks. Keine Aussage über die vollständige Spielwelt zwischen den Proben, erzwungenen Resync, Save/Load oder das gesamte Modpack.
+
+Zur Wiederholung über Tests.ps1 zuerst SlotlessLadder und die jeweiligen Hostfälle der PathfindingAcceptance-Suite bauen. Das Pluginlayout enthält 000shcdese, Pathfinding_Serp und SlotlessLadder_Serp aus Testmods/SlotlessLadder/obj/TestPackage. Beide Rechner benötigen die identische 4spielerkarte.map und den Testlord DoNothingEngageCover mit DoNothing.aivjson unter seinem eigenen Namen. Die Hostfälle enden auf -host, die Client-Szenarien werden automatisch gestartet.

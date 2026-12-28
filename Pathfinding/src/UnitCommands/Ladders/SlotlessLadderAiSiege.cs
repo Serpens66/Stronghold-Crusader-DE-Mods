@@ -107,7 +107,7 @@ namespace Pathfinding.UnitCommands
             aiFrontier.Clear();
             aiReached.Add(source);
             aiFrontier.Enqueue(source);
-            // Stock CF400 searches from the defender back to the attacker. Keep native
+            // CF400 searches from the defender's keep door back to the attacker's door. Keep native
             // portal admission (including captured gates) for every leg between ladder ends.
             while (aiFrontier.Count != 0)
             {
@@ -141,10 +141,10 @@ namespace Pathfinding.UnitCommands
                 own == null || own->r_SiegeAttackTargetPlayerId != defender ||
                 !players.IsPlayerIdValid(defender) || players.IsPlayerAlliedTo(attacker, defender) ||
                 !players.TryGetPlayerResourcesById(defender, out var enemy) || enemy == null ||
-                !IsValidTileId((int)own->r_KeepTileId) || !IsValidTileId((int)enemy->r_KeepTileId))
+                !IsValidTileId((int)own->r_KeepDoorTileId) || !IsValidTileId((int)enemy->r_KeepDoorTileId))
                 return false;
-            return HasAiLadderPath(ladder, attacker, unchecked((short)pathRegionGrid[(int)enemy->r_KeepTileId]),
-                unchecked((short)pathRegionGrid[(int)own->r_KeepTileId]));
+            return HasAiLadderPath(ladder, attacker, unchecked((short)pathRegionGrid[(int)enemy->r_KeepDoorTileId]),
+                unchecked((short)pathRegionGrid[(int)own->r_KeepDoorTileId]));
         }
 
         // Phase six already chose to assault. Only the actual Lord order needs coordinates.
