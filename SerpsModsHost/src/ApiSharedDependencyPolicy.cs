@@ -27,8 +27,8 @@ namespace SerpsModsHost
                 // Chainloader has already established APIShared's GUID/version. Its
                 // install folder may be renamed, nested, or located in Workshop content.
                 // Only bundling inside this host package violates the separate dependency.
-                string loadedPath = Path.GetFullPath(dll);
-                string hostRoot = Path.GetFullPath(hostDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                string loadedPath = Shared.RuntimeFiles.FullPath(dll);
+                string hostRoot = Shared.RuntimeFiles.FullPath(hostDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
                 return string.Equals(loadedPath, hostRoot, StringComparison.OrdinalIgnoreCase) ||
                     loadedPath.StartsWith(hostRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
                     ? ApiSharedDependencyStatus.Embedded : ApiSharedDependencyStatus.Satisfied;

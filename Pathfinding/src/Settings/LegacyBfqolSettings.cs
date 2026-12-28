@@ -160,16 +160,10 @@ namespace Pathfinding
             string text = Shared.DependencyFreeJson.Serialize(new Dictionary<string, object> {
                 { "Version", 1 }, { "AwaitingSource", awaitingSource }, { "Eligible", eligible }, { "Pending", entries }
             });
-            Directory.CreateDirectory(Path.GetDirectoryName(journal));
-            string temp = journal + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            try
-            {
-                File.WriteAllText(temp, text, new UTF8Encoding(false));
-                // Existence/read failures are never interpreted as absence.
-                if (ReadOptional(journal) == null) File.Move(temp, journal);
-                else File.Replace(temp, journal, null);
-            }
-            finally { if (File.Exists(temp)) File.Delete(temp); }
+            // Existence/read failures must never be interpreted as absence. The temporary
+            // file has its own short name even when the journal is close to MAX_PATH.
+            Shared.PersonalDataIO.Publish(Shared.PersonalDataIO.Normalize(journal),
+                new UTF8Encoding(false).GetBytes(text), ReadOptional(journal) != null);
         }
 
         internal static string ResolveDocuments()
@@ -179,7 +173,7 @@ namespace Pathfinding
                 string.IsNullOrWhiteSpace(profile) ? null : Path.Combine(profile, "Documents"),
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData) })
-                if (!string.IsNullOrWhiteSpace(folder) && Path.IsPathRooted(folder)) return Path.GetFullPath(folder);
+                if (!string.IsNullOrWhiteSpace(folder) && Path.IsPathRooted(folder)) return Shared.PersonalDataIO.Normalize(folder);
             throw new IOException("No personal settings directory is available.");
         }
 
@@ -214,24 +208,8 @@ namespace Pathfinding
 
         private static byte[] ReadOptional(string path)
         {
-            try
-            {
-                using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
-                {
-                    if (stream.Length > 4 * 1024 * 1024) throw new InvalidDataException("Settings file exceeds migration limit.");
-                    byte[] data = new byte[checked((int)stream.Length)];
-                    int offset = 0;
-                    while (offset < data.Length)
-                    {
-                        int read = stream.Read(data, offset, data.Length - offset);
-                        if (read == 0) throw new EndOfStreamException();
-                        offset += read;
-                    }
-                    return data;
-                }
-            }
-            catch (FileNotFoundException) { return null; }
-            catch (DirectoryNotFoundException) { return null; }
+            try { return Shared.PersonalDataIO.ReadOptional(Shared.PersonalDataIO.Normalize(path), 4 * 1024 * 1024); }
+            catch (Shared.PersonalDataSizeException) { throw new InvalidDataException("Settings file exceeds migration limit."); }
         }
     }
 }

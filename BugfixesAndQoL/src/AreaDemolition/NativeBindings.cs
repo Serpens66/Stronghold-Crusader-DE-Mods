@@ -275,7 +275,7 @@ namespace BugfixesAndQoL.AreaDemolition
                 if (fileHash != null) return fileHash;
                 foreach (ProcessModule candidate in Process.GetCurrentProcess().Modules)
                     if (candidate.BaseAddress == module)
-                        using (var stream = File.OpenRead(candidate.FileName))
+                        using (var stream = Shared.RuntimeFiles.OpenRead(candidate.FileName))
                         using (var sha = SHA256.Create())
                             return fileHash = BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "");
                 throw new InvalidOperationException("Loaded native module file is unavailable.");

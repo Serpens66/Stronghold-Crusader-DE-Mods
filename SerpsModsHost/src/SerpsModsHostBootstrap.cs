@@ -43,7 +43,7 @@ namespace SerpsModsHost
             try
             {
                 string root = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
-                var info = (Dictionary<string, object>)DependencyFreeJson.Parse(File.ReadAllText(Path.Combine(root, "info.json")));
+                var info = (Dictionary<string, object>)DependencyFreeJson.Parse(Shared.RuntimeFiles.ReadAllText(Path.Combine(root, "info.json")));
                 string minimum = null;
                 foreach (object item in (IList)info["Dependencies"])
                 {

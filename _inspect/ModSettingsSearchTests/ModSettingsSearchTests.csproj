@@ -15,6 +15,7 @@
     <Compile Include="Program.cs"/><Compile Include="UiBoundaryStubs.cs"/>
     <Compile Include="..\..\SerpsModsHost\src\ModSettingsSearchViewModel.cs" Link="Production\ModSettingsSearchViewModel.cs"/>
     <Compile Include="..\..\SerpsModsHost\src\ModSettingsSearchPolicy.cs" Link="Production\ModSettingsSearchPolicy.cs"/>
+    <Compile Include="..\..\APIShared\src\Internal\RuntimeIO.cs" Condition="Exists('..\..\APIShared\src\Internal\RuntimeIO.cs')" />
     <Compile Include="..\..\APIShared\src\ModSettings\UI\ModSettingsSearch.cs" Link="Production\ModSettingsSearch.cs"/>
     <Compile Include="..\..\APIShared\src\ModSettings\UI\ModSettingsSearchCatalog.cs" Link="Production\ModSettingsSearchCatalog.cs"/>
     <Compile Include="..\..\APIShared\src\ModSettings\UI\ModSettingsSearchContracts.cs" Link="Production\ModSettingsSearchContracts.cs"/>

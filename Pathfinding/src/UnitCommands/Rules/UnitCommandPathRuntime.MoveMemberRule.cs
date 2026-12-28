@@ -282,7 +282,8 @@ namespace Pathfinding.UnitCommands
                 return (cached & 1) != 0;
             }
             bool reachable = movementStart >= 0
-                ? ProbeCursorWithRegionReject(id, unit, query.X, query.Y, tick, movementStart, out usedLadder)
+                ? ProbeCursorWithRegionReject(id, unit, query.X, query.Y, tick, movementStart, out usedLadder,
+                    wallCursor: query.CursorRegions != null && (tileFlags[query.Tile] & (uint)TilePropertyFlag.IsWall) != 0)
                 : ProbeNativeManualPath(id, query.X, query.Y, out usedLadder, fromMovementStart: true);
             moveMemberProbeAnswers[key] = (byte)((reachable ? 1 : 0) | (usedLadder ? 2 : 0));
             return reachable;

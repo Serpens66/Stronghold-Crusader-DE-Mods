@@ -338,7 +338,7 @@ namespace Shared
                 if (!GetModuleHandleExW(ModuleFromAddress | ModuleUnchangedRefcount, new IntPtr(unchecked((long)address)), out IntPtr module) ||
                     module == IntPtr.Zero)
                     return "memory outside any module (a hook stub of another mod or the Script Extender)";
-                var name = new StringBuilder(1024);
+                var name = new StringBuilder(32768);
                 return GetModuleFileNameW(module, name, (uint)name.Capacity) == 0 ? "an unnamed module" : name.ToString();
             }
             catch { return "an unknown module"; }

@@ -55,7 +55,7 @@ namespace AIVParser.Core
             var diagnostics = new List<AivDiagnostic>();
             try
             {
-                string text = File.ReadAllText(
+                string text = Shared.RuntimeFiles.ReadAllText(
                     path,
                     new UTF8Encoding(false, true));
                 return ParseText(text, diagnostics);

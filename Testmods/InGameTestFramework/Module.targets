@@ -53,6 +53,7 @@
     <Compile Include="../../Shared/Runtime/Native/NativePatchGuard.cs"><Link>Shared/Runtime/Native/NativePatchGuard.cs</Link></Compile>
     <Compile Include="../../Shared/Runtime/Native/CommittedMemory.cs"><Link>Shared/Runtime/Native/CommittedMemory.cs</Link></Compile>
     <Compile Include="../../Shared/Runtime/Diagnostics/DebugLogHelper.cs"><Link>Shared/Runtime/Diagnostics/DebugLogHelper.cs</Link></Compile>
+    <Compile Include="../../Shared/Runtime/Persistence/PersonalDataIO.cs"><Link>Shared/Runtime/Persistence/PersonalDataIO.cs</Link></Compile>
     <Compile Include="../../Shared/Runtime/Diagnostics/CrashBreadcrumbDiagnostics.cs"><Link>Shared/Runtime/Diagnostics/CrashBreadcrumbDiagnostics.cs</Link></Compile>
     <Compile Include="../../Shared/Runtime/Diagnostics/CrashBreadcrumbRecorder.cs"><Link>Shared/Runtime/Diagnostics/CrashBreadcrumbRecorder.cs</Link></Compile>
   </ItemGroup>

@@ -355,23 +355,23 @@ namespace BugfixesAndQoL
                 coopFilePath = GetCoopFileNameMethod.Invoke(null, null) as string;
                 if (string.IsNullOrWhiteSpace(coopFilePath))
                     throw new InvalidOperationException("Vanilla did not provide a Coop progress file path.");
-                fileExisted = File.Exists(coopFilePath);
+                fileExisted = Shared.RuntimeFiles.Exists(coopFilePath);
                 if (fileExisted)
-                    savedFile = File.ReadAllBytes(coopFilePath);
+                    savedFile = Shared.RuntimeFiles.ReadAllBytes(coopFilePath);
 
                 dictionary.Remove(partnerId);
                 orderedRecords.RemoveAt(orderedIndex);
                 if (dictionary.Count == 0)
                 {
-                    if (File.Exists(coopFilePath))
-                        File.Delete(coopFilePath);
-                    if (File.Exists(coopFilePath))
+                    if (Shared.RuntimeFiles.Exists(coopFilePath))
+                        Shared.RuntimeFiles.Delete(coopFilePath);
+                    if (Shared.RuntimeFiles.Exists(coopFilePath))
                         throw new IOException("The empty Coop progress file could not be removed.");
                 }
                 else
                 {
                     ConfigSettings.SaveCoop();
-                    if (!File.Exists(coopFilePath) || CoopFileContainsPartner(coopFilePath, partnerId))
+                    if (!Shared.RuntimeFiles.Exists(coopFilePath) || CoopFileContainsPartner(coopFilePath, partnerId))
                         throw new IOException("Vanilla did not persist the Coop progress deletion.");
                 }
 
@@ -397,9 +397,9 @@ namespace BugfixesAndQoL
                     if (!string.IsNullOrWhiteSpace(coopFilePath))
                     {
                         if (fileExisted && savedFile != null)
-                            File.WriteAllBytes(coopFilePath, savedFile);
-                        else if (!fileExisted && File.Exists(coopFilePath))
-                            File.Delete(coopFilePath);
+                            Shared.RuntimeFiles.WriteAllBytes(coopFilePath, savedFile);
+                        else if (!fileExisted && Shared.RuntimeFiles.Exists(coopFilePath))
+                            Shared.RuntimeFiles.Delete(coopFilePath);
                     }
                 }
                 catch (Exception rollbackException)
@@ -427,7 +427,7 @@ namespace BugfixesAndQoL
         private static bool CoopFileContainsPartner(string path, ulong partnerId)
         {
             string prefix = partnerId + ":";
-            foreach (string line in File.ReadLines(path))
+            foreach (string line in Shared.RuntimeFiles.ReadLines(path))
             {
                 if (line.StartsWith(prefix, StringComparison.Ordinal))
                     return true;

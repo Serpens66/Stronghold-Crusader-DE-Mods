@@ -167,6 +167,7 @@ internal static partial class Program
             "APIShared/src/Pathfinding/GateRoutes/EnemyGatePathPolicyBridge.cs", "Pathfinding/src/Assassins/AssassinGateRoutePolicy.cs",
             "Pathfinding/src/Assassins/AssassinPathfindingRuntime.CacheKeys.cs", "Pathfinding/src/Assassins/AssassinAStarPolicy.cs",
             "Pathfinding/src/Assassins/AssassinClimbCostPolicy.cs", "Pathfinding/src/Assassins/AssassinClimbTransitionPolicy.cs",
+            "Shared/Runtime/Persistence/PersonalDataIO.cs",
             "Pathfinding/src/Assassins/AssassinRouteEncoding.cs", "Pathfinding/src/Assassins/AssassinNativeSearch.cs",
             // Real development-diagnostics facade: without SERP_DEVDIAG every call compiles away.
             "Shared/Runtime/Diagnostics/DevDiag.cs" };

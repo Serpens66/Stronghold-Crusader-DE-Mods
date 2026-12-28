@@ -35,6 +35,7 @@
   <ItemGroup>
     <Compile Include="src\**\*.cs"/>
     <Compile Include="..\..\Shared\Runtime\Diagnostics\DebugLogHelper.cs"><Link>Shared\Runtime\Diagnostics\DebugLogHelper.cs</Link></Compile>
+    <Compile Include="..\..\Shared\Runtime\Persistence\PersonalDataIO.cs"><Link>Shared\Runtime\Persistence\PersonalDataIO.cs</Link></Compile>
     <Compile Include="..\..\Shared\Runtime\Diagnostics\DevDiag.cs"><Link>Shared\Runtime\Diagnostics\DevDiag.cs</Link></Compile>
     <Content Include="info.json"><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></Content>
   </ItemGroup>

@@ -31,11 +31,7 @@ namespace VanillaQoL
             worldSize = default;
             try
             {
-                using (var stream = new FileStream(
-                    path,
-                    FileMode.Open,
-                    FileAccess.Read,
-                    FileShare.ReadWrite | FileShare.Delete))
+                using (var stream = Shared.RuntimeFiles.OpenRead(path, FileShare.ReadWrite | FileShare.Delete))
                 {
                     return TryRead(stream, out worldSize);
                 }

@@ -12,11 +12,11 @@ namespace SerpsModsHost
             string expectedGuid)
         {
             List<string> duplicates = new List<string>();
-            if (string.IsNullOrWhiteSpace(pluginRoot) || !Directory.Exists(pluginRoot))
+            if (string.IsNullOrWhiteSpace(pluginRoot) || !Shared.RuntimeFiles.DirectoryExists(pluginRoot))
                 return duplicates;
 
             string canonicalExpected = CanonicalizeDirectory(expectedDirectory);
-            foreach (string infoPath in Directory.EnumerateFiles(pluginRoot, "info.json", SearchOption.AllDirectories))
+            foreach (string infoPath in Shared.RuntimeFiles.GetFiles(pluginRoot, "info.json", SearchOption.AllDirectories))
             {
                 string directory = Path.GetDirectoryName(infoPath);
                 if (string.IsNullOrWhiteSpace(directory) || PathsEqual(directory, canonicalExpected))
@@ -24,7 +24,7 @@ namespace SerpsModsHost
 
                 try
                 {
-                    string guid = PackManifestJson.ReadStringProperty(File.ReadAllText(infoPath), "GUID");
+                    string guid = PackManifestJson.ReadStringProperty(Shared.RuntimeFiles.ReadAllText(infoPath), "GUID");
                     if (string.Equals(guid, expectedGuid, StringComparison.OrdinalIgnoreCase))
                         duplicates.Add(CanonicalizeDirectory(directory));
                 }
@@ -53,7 +53,7 @@ namespace SerpsModsHost
                 StringComparison.OrdinalIgnoreCase);
 
         private static string CanonicalizeDirectory(string path) =>
-            Path.GetFullPath(path ?? string.Empty)
+            Shared.RuntimeFiles.FullPath(path ?? string.Empty)
                 .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
     }
 }

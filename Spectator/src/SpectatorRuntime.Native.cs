@@ -50,7 +50,7 @@ namespace Spectator
                 string path = Path.Combine(Paths.GameRootPath,
                     "Stronghold Crusader Definitive Edition_Data", "Plugins", "x86_64",
                     "CrusaderDE.dll");
-                image = File.ReadAllBytes(path);
+                image = Shared.RuntimeFiles.ReadAllBytes(path);
                 using (var sha = SHA256.Create())
                 {
                     string hash = BitConverter.ToString(sha.ComputeHash(image)).Replace("-", "");

@@ -325,6 +325,7 @@ var compilation = CSharpCompilation.Create("Assembly-CSharp", new[] {
     CSharpSyntaxTree.ParseText(RuntimeSource("FastMoatRouting.cs").Replace("using SHCDESE.API;", "").Replace("using SHCDESE.Interop;", "")),
     CSharpSyntaxTree.ParseText(RuntimeSource("FastGroupDistribution.cs").Replace("using SHCDESE.API;", "")),
     CSharpSyntaxTree.ParseText(RuntimeSource("FastIntegration.cs").Replace("using SHCDESE.API;", "")),
+    CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root, "Shared/Runtime/Persistence/PersonalDataIO.cs"))),
     CSharpSyntaxTree.ParseText(RuntimeSource("AnchorRouting.cs").Replace("using SHCDESE.API;", "").Replace("using SHCDESE.Interop;", "")),
     CSharpSyntaxTree.ParseText(RuntimeSource("RouteReplanWatch.cs")),
     CSharpSyntaxTree.ParseText(RuntimeSource("FireEscape.cs")),

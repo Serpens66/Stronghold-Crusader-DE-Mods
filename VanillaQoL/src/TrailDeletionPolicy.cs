@@ -15,11 +15,11 @@ namespace VanillaQoL
                 return false;
             try
             {
-                string root = Path.GetFullPath(rootPath).TrimEnd(Path.DirectorySeparatorChar);
-                string candidate = Path.GetFullPath(sourcePath);
+                string root = Shared.RuntimeFiles.FullPath(rootPath).TrimEnd(Path.DirectorySeparatorChar);
+                string candidate = Shared.RuntimeFiles.FullPath(sourcePath);
                 if (!string.Equals(Path.GetDirectoryName(candidate), root, StringComparison.OrdinalIgnoreCase) ||
                     !string.Equals(Path.GetFileName(candidate), name, StringComparison.OrdinalIgnoreCase) ||
-                    !Directory.Exists(candidate) || HasReparsePoint(root) || HasReparsePoint(candidate))
+                    !Shared.RuntimeFiles.DirectoryExists(candidate) || HasReparsePoint(root) || HasReparsePoint(candidate))
                     return false;
                 CheckTree(candidate);
                 safePath = candidate;
@@ -32,19 +32,19 @@ namespace VanillaQoL
         {
             if (!TryResolve(name, requestedPath, workshop, rootPath, out string safePath))
                 throw new IOException("The selected Trail is no longer a safe local folder.");
-            Directory.Delete(safePath, true);
-            if (Directory.Exists(safePath))
+            Shared.RuntimeFiles.DeleteDirectory(safePath, true);
+            if (Shared.RuntimeFiles.DirectoryExists(safePath))
                 throw new IOException("The Trail folder still exists after deletion.");
         }
 
         private static bool HasReparsePoint(string path) =>
-            (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
+            (Shared.RuntimeFiles.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
 
         private static void CheckTree(string directory)
         {
-            foreach (string entry in Directory.GetFileSystemEntries(directory))
+            foreach (string entry in Shared.RuntimeFiles.GetFileSystemEntries(directory))
             {
-                FileAttributes attributes = File.GetAttributes(entry);
+                FileAttributes attributes = Shared.RuntimeFiles.GetAttributes(entry);
                 if ((attributes & FileAttributes.ReparsePoint) != 0)
                     throw new IOException("Trail deletion refuses symbolic links and junctions.");
                 if ((attributes & FileAttributes.Directory) != 0)

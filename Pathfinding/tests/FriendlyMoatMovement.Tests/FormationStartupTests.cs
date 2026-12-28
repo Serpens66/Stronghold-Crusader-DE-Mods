@@ -8,6 +8,7 @@ internal static class FormationStartupTests
     internal static void Validate(string root)
     {
         string[] paths = {
+            "Shared/Runtime/Persistence/PersonalDataIO.cs",
             "Pathfinding/src/Formations/Feature/FormationFeature.cs", "Pathfinding/src/Formations/Feature/FormationMenuViewModel.cs",
             "Pathfinding/src/Formations/Feature/FormationSelectionMigration.cs", "Pathfinding/src/Formations/FormationModel.cs",
             "Pathfinding/src/Formations/FormationPresentation.cs"

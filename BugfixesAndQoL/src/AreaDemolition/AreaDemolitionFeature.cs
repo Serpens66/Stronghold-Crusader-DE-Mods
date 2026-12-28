@@ -29,9 +29,9 @@ namespace BugfixesAndQoL.AreaDemolition
             log=logger;model=viewModel;api=ApiShared.ForMod(BugfixesAndQoLPlugin.PluginGuid);
             ConfigFile legacy=null;
             string path=Path.Combine(Paths.ConfigPath,"AreaDemolitionTest_Serp.cfg");
-            if(File.Exists(path))
+            if(Shared.RuntimeFiles.Exists(path))
             {
-                try {legacy=new ConfigFile(path,false){SaveOnConfigSet=false};}
+                try {legacy=Shared.RuntimeFiles.ReadViaShortPath(path,p=>new ConfigFile(p,false){SaveOnConfigSet=false});}
                 catch(Exception error){log.LogWarning(Stamp("Area demolition filter import skipped: "+error.Message));}
             }
             settings=new DemolitionSettings(config,legacy);

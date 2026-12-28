@@ -728,6 +728,14 @@ No real order, building-query batch boundary or executed probe snapshot is chang
 Eight eager contexts contain four 5013-ulong sets each; capture requires selection
 size >=16 and at most four attempts in one existing contiguous cursor batch.
 
+For a wall cursor, the Move witness can use this proof when 196280's movement
+start (Current or Next2) matches Current in both coordinates and packed tile ID.
+The same-PCL branch in ManualLadderProbe uses a single dry segment. A different
+Next2 start, multi-region route, foreign unrestricted transform or special traversal
+keeps the existing checks. This does not change order admission or permit a move.
+Recheck SP-pathfinding-rat8-on/off with 28 Sappers. The lower half of both the
+central and outer wall must still show the attack cursor and accept the attack.
+
 No semantic fallback is claimed for these data layouts on an unknown hash. On byte,
 field/table or policy failure, retain full probes; new optional acceleration alone
 is disabled. For a native update re-audit both direct-line profiles, all F4930

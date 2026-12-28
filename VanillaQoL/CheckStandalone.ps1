@@ -46,7 +46,9 @@ try {
                 $method.PInvokeInfo.Module.Name -eq 'kernel32.dll' -and $method.PInvokeInfo.EntryPoint -in 'VirtualAlloc','VirtualProtect','FlushInstructionCache'
             $memoryImport=$method.IsPInvokeImpl -and $method.FullName -ceq 'System.Boolean APIShared.SystemMemory::GetPerformanceInfo(APIShared.SystemMemory/PerformanceInformation&,System.UInt32)' -and
                 $method.PInvokeInfo.Module.Name -ceq 'kernel32.dll' -and $method.PInvokeInfo.EntryPoint -ceq 'K32GetPerformanceInfo'
-            if($method.IsPInvokeImpl -and !$memoryImport -and !$inputImport -and !$viewImport -and ($type.FullName -notin 'Shared.PersonalDataIO','Shared.AtomicFileReplacement' -or
+            $pathImport=$type.FullName -eq 'Shared.RuntimeFiles' -and $method.IsPInvokeImpl -and
+                $method.PInvokeInfo.Module.Name -eq 'kernel32.dll' -and $method.PInvokeInfo.EntryPoint -in 'GetFileAttributesExW','FindFirstFileW','FindNextFileW','FindClose','RemoveDirectoryW'
+            if($method.IsPInvokeImpl -and !$memoryImport -and !$inputImport -and !$viewImport -and !$pathImport -and ($type.FullName -notin 'Shared.PersonalDataIO','Shared.AtomicFileReplacement' -or
                 $method.PInvokeInfo.Module.Name -ne 'kernel32.dll' -or
                 $method.PInvokeInfo.EntryPoint -notin 'CreateFileW','CreateDirectoryW','GetFileAttributesW','GetFullPathNameW','MoveFileExW','DeleteFileW','SetFileInformationByHandle')){throw "Review native import $method"}
             $key=$type.Name+'.'+$method.Name

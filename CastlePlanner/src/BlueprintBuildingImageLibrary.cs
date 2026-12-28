@@ -113,9 +113,9 @@ namespace CastlePlanner
             try
             {
                 Stopwatch stopwatch = Stopwatch.StartNew();
-                if (!File.Exists(loaded.FullPath))
+                if (!Shared.RuntimeFiles.Exists(loaded.FullPath))
                     throw new FileNotFoundException("Captured Blueprint PNG is missing.", loaded.FullPath);
-                byte[] pngBytes = File.ReadAllBytes(loaded.FullPath);
+                byte[] pngBytes = Shared.RuntimeFiles.ReadAllBytes(loaded.FullPath);
                 var texture = new Texture2D(2, 2, TextureFormat.ARGB32, false)
                 {
                     name = "CastlePlanner_Captured_" + Path.GetFileNameWithoutExtension(loaded.FullPath),
@@ -220,7 +220,7 @@ namespace CastlePlanner
                     foreach (BlueprintDepthAtlasPageDefinition page in capture.Pages)
                     {
                         string fullPath = ResolveSafePath(capture.Directory, page.PngFile);
-                        pageBytes.Add(page.PageIndex, File.ReadAllBytes(fullPath));
+                        pageBytes.Add(page.PageIndex, Shared.RuntimeFiles.ReadAllBytes(fullPath));
                     }
                     return new DepthReadResult(pageBytes, timer.Elapsed.TotalMilliseconds);
                 }
@@ -468,13 +468,13 @@ namespace CastlePlanner
         private void LoadManifest(string directory)
         {
             string manifestPath = Path.Combine(directory, BlueprintBuildingCaptureCatalog.ManifestFileName);
-            if (!File.Exists(manifestPath))
+            if (!Shared.RuntimeFiles.Exists(manifestPath))
                 return;
             try
             {
                 IReadOnlyList<BlueprintCaptureManifestEntry> parsed =
                     BlueprintBuildingCaptureCatalog.ParseManifest(
-                        File.ReadAllLines(manifestPath),
+                        Shared.RuntimeFiles.ReadAllLines(manifestPath),
                         out IReadOnlyList<string> errors);
                 foreach (string error in errors)
                     Shared.DebugLogHelper.LogWarningLimited(log, "CastlePlanner/BlueprintBuildingImageLibrary/LoadManifest.entry-ignored", $"Blueprint image entry ignored: {error}");
@@ -493,14 +493,14 @@ namespace CastlePlanner
         private void LoadDepthManifest(string directory)
         {
             string manifestPath = Path.Combine(directory, BlueprintDepthAtlasCatalog.ManifestFileName);
-            if (!File.Exists(manifestPath))
+            if (!Shared.RuntimeFiles.Exists(manifestPath))
                 return;
             try
             {
                 IReadOnlyList<BlueprintDepthAtlasCaptureDefinition> parsed =
                     BlueprintDepthAtlasCatalog.Parse(
                         directory,
-                        File.ReadAllLines(manifestPath),
+                        Shared.RuntimeFiles.ReadAllLines(manifestPath),
                         out IReadOnlyList<string> errors);
                 foreach (string error in errors)
                     Shared.DebugLogHelper.LogWarningLimited(log, "CastlePlanner/BlueprintBuildingImageLibrary/LoadDepthManifest.entry-ignored", $"Blueprint depth atlas entry ignored: {error}");
@@ -601,9 +601,9 @@ namespace CastlePlanner
 
         private static string ResolveSafePath(string directory, string relativePath)
         {
-            string prefix = Path.GetFullPath(directory).TrimEnd(Path.DirectorySeparatorChar) +
+            string prefix = Shared.RuntimeFiles.FullPath(directory).TrimEnd(Path.DirectorySeparatorChar) +
                 Path.DirectorySeparatorChar;
-            string fullPath = Path.GetFullPath(Path.Combine(directory, relativePath));
+            string fullPath = Shared.RuntimeFiles.FullPath(Path.Combine(directory, relativePath));
             if (!fullPath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException($"Unsafe Blueprint image path: {relativePath}.");
             return fullPath;

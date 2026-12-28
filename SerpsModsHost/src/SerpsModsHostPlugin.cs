@@ -87,10 +87,10 @@ namespace SerpsModsHost
             string root = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
             pluginsRoot = Paths.PluginPath;
             string manifestPath = Path.Combine(root, ManifestFileName);
-            if (!File.Exists(manifestPath))
+            if (!Shared.RuntimeFiles.Exists(manifestPath))
                 throw new InvalidDataException($"H001: Missing pack manifest: {manifestPath}");
 
-            manifest = PackManifestJson.Read(File.ReadAllText(manifestPath));
+            manifest = PackManifestJson.Read(Shared.RuntimeFiles.ReadAllText(manifestPath));
             if (manifest == null || manifest.SchemaVersion != PackManifest.CurrentSchemaVersion)
                 throw new InvalidDataException("H002: Unsupported or empty pack manifest.");
             if (!string.Equals(manifest.PackGuid, PluginGuid, StringComparison.Ordinal))
@@ -220,11 +220,11 @@ namespace SerpsModsHost
         {
             try
             {
-                if (!File.Exists(infoPath))
+                if (!Shared.RuntimeFiles.Exists(infoPath))
                     throw new FileNotFoundException("info.json is missing.", infoPath);
 
                 PackManifestJson.ReadStringProperties(
-                    File.ReadAllText(infoPath),
+                    Shared.RuntimeFiles.ReadAllText(infoPath),
                     "MinimumScriptExtenderVersion",
                     "MaximumScriptExtenderVersion",
                     out string minimumVersion,
@@ -310,8 +310,8 @@ namespace SerpsModsHost
             {
                 evidence.Add(new ScriptExtenderVersionEvidence(
                     "info.json",
-                    File.Exists(infoPath)
-                        ? PackManifestJson.ReadStringProperty(File.ReadAllText(infoPath), "Version")
+                    Shared.RuntimeFiles.Exists(infoPath)
+                        ? PackManifestJson.ReadStringProperty(Shared.RuntimeFiles.ReadAllText(infoPath), "Version")
                         : string.Empty));
             }
             catch (Exception ex)
@@ -330,7 +330,7 @@ namespace SerpsModsHost
             {
                 evidence.Add(new ScriptExtenderVersionEvidence(
                     "assembly version",
-                    AssemblyName.GetAssemblyName(assemblyPath).Version?.ToString()));
+                    Shared.RuntimeFiles.ReadViaShortPath(assemblyPath, p => AssemblyName.GetAssemblyName(p).Version?.ToString())));
             }
             catch (Exception ex)
             {
@@ -339,7 +339,7 @@ namespace SerpsModsHost
 
             try
             {
-                FileVersionInfo fileVersion = FileVersionInfo.GetVersionInfo(assemblyPath);
+                FileVersionInfo fileVersion = Shared.RuntimeFiles.ReadViaShortPath(assemblyPath, FileVersionInfo.GetVersionInfo);
                 evidence.Add(new ScriptExtenderVersionEvidence("file version", fileVersion.FileVersion));
                 evidence.Add(new ScriptExtenderVersionEvidence("product version", fileVersion.ProductVersion));
             }
@@ -355,11 +355,11 @@ namespace SerpsModsHost
         {
             if (Chainloader.PluginInfos.TryGetValue(ScriptExtenderGuid, out PluginInfo pluginInfo) &&
                 !string.IsNullOrWhiteSpace(pluginInfo.Location) &&
-                File.Exists(pluginInfo.Location))
+                Shared.RuntimeFiles.Exists(pluginInfo.Location))
                 return pluginInfo.Location;
 
             string conventionalPath = Path.Combine(Paths.PluginPath, ScriptExtenderGuid, "SHCDESE.dll");
-            if (File.Exists(conventionalPath))
+            if (Shared.RuntimeFiles.Exists(conventionalPath))
                 return conventionalPath;
 
             throw new FileNotFoundException("The installed Script Extender assembly could not be found.", conventionalPath);
@@ -552,7 +552,7 @@ namespace SerpsModsHost
                 string modDirectory = PackManifest.PluginDirectory(pluginsRoot, mod);
                 string infoPath = Path.Combine(modDirectory, InfoFileName);
                 PackManifestJson.ReadStringProperties(
-                    File.ReadAllText(infoPath),
+                    Shared.RuntimeFiles.ReadAllText(infoPath),
                     "MinimumScriptExtenderVersion",
                     "MaximumScriptExtenderVersion",
                     out string minimumVersion,

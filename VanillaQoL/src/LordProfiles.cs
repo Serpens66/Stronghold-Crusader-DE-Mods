@@ -195,7 +195,7 @@ namespace VanillaQoL
             // client must not rewrite a shared library merely by opening the dialog.
             internal static AivAicPresetStore ReadLibrary(BepInEx.Logging.ManualLogSource logger,string file)
             {
-                if(!File.Exists(file))return new AivAicPresetStore(logger,file);
+                if(!Shared.RuntimeFiles.Exists(file))return new AivAicPresetStore(logger,file);
                 var input=new Shared.PersonalDataFile(file,null,null,maximumReadBytes:16*1024*1024);
                 if(!(Shared.DependencyFreeJson.Parse(input.ReadAllText()) is Dictionary<string,object> root) ||
                     !root.TryGetValue("version",out var version) || version?.ToString()!="1" ||

@@ -106,6 +106,8 @@
     "PathfindingGroupRules.SurveyMap",
     "PathfindingHover.ClosedWallFixture",
     "PathfindingHover.ExtremeTroops",
+    "PathfindingHover.RatEight",
+    "PathfindingHover.RatWallHover",
     "PathfindingHover.Fixture",
     "PathfindingHover.GroundBehindWall",
     "PathfindingHover.KeepMoat",
@@ -672,6 +674,12 @@
       "mods": [
         "Pathfinding"
       ]
+    },
+    {
+      "id": "SP-pathfinding-rat8-on", "role": "sp", "mods": ["Pathfinding"]
+    },
+    {
+      "id": "SP-pathfinding-rat8-off", "role": "sp", "mods": ["Pathfinding"]
     },
     {
       "id": "SP-pathfinding-keep-hover",

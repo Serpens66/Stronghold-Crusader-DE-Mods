@@ -58,8 +58,8 @@ namespace CastlePlanner
             {
                 string directory = Path.GetDirectoryName(aivPath) ?? string.Empty;
                 string aivStem = Path.GetFileNameWithoutExtension(aivPath) ?? string.Empty;
-                string[] lordFiles = Directory.Exists(directory)
-                    ? Directory.GetFiles(directory, "*.lordjson", SearchOption.TopDirectoryOnly)
+                string[] lordFiles = Shared.RuntimeFiles.DirectoryExists(directory)
+                    ? Shared.RuntimeFiles.GetFiles(directory, "*.lordjson", SearchOption.TopDirectoryOnly)
                     : Array.Empty<string>();
                 Array.Sort(lordFiles, StringComparer.OrdinalIgnoreCase);
 
@@ -104,7 +104,7 @@ namespace CastlePlanner
                 }
 
                 object parsed = Shared.DependencyFreeJson.Parse(
-                    File.ReadAllText(lordPath),
+                    Shared.RuntimeFiles.ReadAllText(lordPath),
                     allowTrailingCommas: true);
                 if (!(parsed is Dictionary<string, object> root) ||
                     !root.TryGetValue("lord", out object lordValue) ||

@@ -855,10 +855,10 @@ public static class SerpLocalization
 
     private static void LoadLocaleFile(Dictionary<string, string> target, string path)
     {
-        if (!File.Exists(path))
+        if (!Shared.RuntimeFiles.Exists(path))
             return;
 
-        foreach (string rawLine in File.ReadAllLines(path))
+        foreach (string rawLine in Shared.RuntimeFiles.ReadAllLines(path))
         {
             string line = rawLine.Trim();
             if (line.Length == 0 || line.StartsWith("#", StringComparison.Ordinal))
@@ -1013,23 +1013,25 @@ public static class SerpLocalization
 
         try
         {
-            DirectoryInfo directory = new DirectoryInfo(BepInEx.Paths.GameRootPath);
-            while (directory != null &&
-                   !string.Equals(directory.Name, "common", StringComparison.OrdinalIgnoreCase))
+            string directory = Shared.RuntimeFiles.FullPath(BepInEx.Paths.GameRootPath)
+                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            while (!string.IsNullOrEmpty(directory) &&
+                   !string.Equals(Path.GetFileName(directory), "common", StringComparison.OrdinalIgnoreCase))
             {
-                directory = directory.Parent;
+                directory = Path.GetDirectoryName(directory);
             }
 
-            if (directory?.Parent == null)
+            string steamApps = string.IsNullOrEmpty(directory) ? null : Path.GetDirectoryName(directory);
+            if (string.IsNullOrEmpty(steamApps))
                 return false;
 
             string manifestPath = Path.Combine(
-                directory.Parent.FullName,
+                steamApps,
                 "appmanifest_" + SteamAppId + ".acf");
-            if (!File.Exists(manifestPath))
+            if (!Shared.RuntimeFiles.Exists(manifestPath))
                 return false;
 
-            string[] lines = File.ReadAllLines(manifestPath);
+            string[] lines = Shared.RuntimeFiles.ReadAllLines(manifestPath);
             for (int i = 0; i < lines.Length; i++)
             {
                 if (!string.Equals(lines[i].Trim(), "\"UserConfig\"", StringComparison.OrdinalIgnoreCase))
@@ -1081,8 +1083,8 @@ public static class SerpLocalization
                 $"Locale selected: locale={locale}, " +
                 $"source={source}, rawLanguage={rawLanguage}, configuredProvider={configuredProvider}, " +
                 $"scriptExtenderLanguage={extenderLanguage}, pluginDirectory={pluginDirectory}, " +
-                $"englishFileExists={File.Exists(englishPath)}, " +
-                $"localeFileExists={File.Exists(localePath)}.");
+                $"englishFileExists={Shared.RuntimeFiles.Exists(englishPath)}, " +
+                $"localeFileExists={Shared.RuntimeFiles.Exists(localePath)}.");
         }
         catch
         {

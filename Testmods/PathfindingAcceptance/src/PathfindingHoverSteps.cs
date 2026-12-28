@@ -175,6 +175,8 @@ namespace InGameTestFramework
 
         internal static void Register()
         {
+            Runner.Register("PathfindingHover.RatEight", RatEight);
+            Runner.Register("PathfindingHover.RatWallHover", RatWallHover);
             Runner.Register("PathfindingHover.Fixture", Fixture);
             Runner.Register("PathfindingHover.Measure", Measure);
             Runner.Register("PathfindingHover.ClosedWallFixture", ClosedWallFixture);

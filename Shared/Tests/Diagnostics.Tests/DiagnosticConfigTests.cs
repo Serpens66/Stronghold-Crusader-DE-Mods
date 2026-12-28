@@ -163,7 +163,7 @@ public sealed class DiagnosticConfigTests
     private static void WithConfig(bool enabled, Action<ConfigFile> test)
     {
         var types = new[] { typeof(DebugLogHelper), typeof(RuntimeHealth), typeof(CrashBreadcrumbDiagnostics) };
-        var fields = types.SelectMany(t => t.GetFields(BindingFlags.Static | BindingFlags.NonPublic)).Where(f => !f.IsInitOnly).ToArray();
+        var fields = types.SelectMany(t => t.GetFields(BindingFlags.Static | BindingFlags.NonPublic)).Where(f => !f.IsInitOnly && !f.IsLiteral).ToArray();
         var state = fields.ToDictionary(f => f, f => f.GetValue(null));
         string path = Path.Combine(Path.GetTempPath(), "crash-config-" + Guid.NewGuid() + ".cfg");
         try {

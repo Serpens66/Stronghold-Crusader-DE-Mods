@@ -111,12 +111,12 @@ namespace BugfixesAndQoL
 
             try
             {
-                string candidate = Path.GetFullPath(selectedPath);
+                string candidate = Shared.RuntimeFiles.FullPath(selectedPath);
                 if (!string.Equals(Path.GetExtension(candidate), ".map", StringComparison.OrdinalIgnoreCase))
                     return false;
 
                 string parent = Path.GetDirectoryName(candidate);
-                string userDirectory = Path.GetFullPath(userMapsDirectory)
+                string userDirectory = Shared.RuntimeFiles.FullPath(userMapsDirectory)
                     .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
                 if (string.IsNullOrWhiteSpace(parent) ||
                     !string.Equals(
@@ -147,8 +147,8 @@ namespace BugfixesAndQoL
             if (!featureActive || !mapSave || string.IsNullOrWhiteSpace(requestedPath))
                 return requestedPath;
 
-            string requestedFullPath = Path.GetFullPath(requestedPath);
-            string builtInFullPath = EnsureTrailingSeparator(Path.GetFullPath(builtInMapsDirectory));
+            string requestedFullPath = Shared.RuntimeFiles.FullPath(requestedPath);
+            string builtInFullPath = EnsureTrailingSeparator(Shared.RuntimeFiles.FullPath(builtInMapsDirectory));
             if (!requestedFullPath.StartsWith(builtInFullPath, StringComparison.OrdinalIgnoreCase))
                 return requestedPath;
 
@@ -156,7 +156,7 @@ namespace BugfixesAndQoL
             if (string.IsNullOrWhiteSpace(fileName))
                 throw new InvalidOperationException("A protected Vanilla map save target has no file name.");
 
-            return Path.Combine(Path.GetFullPath(userMapsDirectory), fileName);
+            return Path.Combine(Shared.RuntimeFiles.FullPath(userMapsDirectory), fileName);
         }
 
         private static void AddPath(HashSet<string> paths, string path)
@@ -171,7 +171,7 @@ namespace BugfixesAndQoL
             if (string.IsNullOrWhiteSpace(path))
                 return string.Empty;
 
-            return Path.GetFullPath(path)
+            return Shared.RuntimeFiles.FullPath(path)
                 .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         }
 

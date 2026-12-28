@@ -70,6 +70,29 @@ namespace CommandFixture
                 };
                 int[] ids=new int[550];for(int i=0;i<ids.Length;i++)ids[i]=i+1;
                 void Restored()=>Check(*(int*)((byte*)nativePathManager+4)==0&&nativeProbeGrid[NativeProbeGridBytes/2+8010*2]==0&&nativeProbeRectangle[31]==0&&((byte*)(units+1))[sizeof(GameUnit)-1]==0&&!nativeManualProbe,"ground proof retains complete snapshot/context restoration");
+                // A wall cursor may reuse a complete dry rejection only for its actual movement start.
+                fixtureTick++; calls=0;
+                using (var scope=BeginCursorRejectBatch(true,28))
+                {
+                    BeginNativeProbeBatch();
+                    try
+                    {
+                        units[1].r_NextTilePositionX2=units[2].r_NextTilePositionX2=10;
+                        units[1].r_NextTilePositionY2=units[2].r_NextTilePositionY2=10;
+                        Check(!ProbeCursorWithRegionReject(1,units+1,20,20,fixtureTick,8010,out _,wallCursor:true) &&
+                            !ProbeCursorWithRegionReject(2,units+2,20,20,fixtureTick,8010,out _,wallCursor:true) &&
+                            calls==1 && scope.Value.GroundCount==1,"Rat 8 wall cursor reuses a closed same-PCL ground set");
+                        units[2].r_NextTilePositionX2=30;
+                        pathRegionGrid[8030]=1;
+                        Check(ProbeCursorWithRegionReject(2,units+2,20,20,fixtureTick,8030,out _,wallCursor:true) && calls==2,
+                            "reachable Next2 outside the ground proof still grants a witness");
+                        units[2].r_NextTilePositionX2=10;
+                        Check(!ProbeCursorWithRegionReject(2,units+2,20,20,fixtureTick,8010,out _) && calls==3,
+                            "the wall cursor proof does not replace a click probe");
+                    }
+                    finally { EndNativeProbeBatch(); }
+                }
+                Restored();
                 foreach(var profile in new[]{PathfindingProfile.Default,PathfindingProfile.Large})
                 foreach(int size in new[]{100,200,550})
                 {

@@ -72,7 +72,7 @@ namespace BugfixesAndQoL.DrawbridgeDestructionFix
         {
             if (!string.Equals(fileSha256, Hash, StringComparison.Ordinal))
                 throw new InvalidOperationException("Unknown native hash; fixed structure offsets are hash-bound.");
-            byte[] raw = File.ReadAllBytes(path);
+            byte[] raw = Shared.RuntimeFiles.ReadAllBytes(path);
             int pe = BitConverter.ToInt32(raw, 0x3C);
             int table = pe + 24 + BitConverter.ToUInt16(raw, pe + 20);
             for (int n = 0; n < BitConverter.ToUInt16(raw, pe + 6); n++)

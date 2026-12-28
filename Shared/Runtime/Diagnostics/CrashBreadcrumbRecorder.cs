@@ -321,7 +321,7 @@ namespace Shared
         {
             try
             {
-                Directory.CreateDirectory(directory);
+                Shared.RuntimeFiles.CreateDirectory(directory);
             }
             catch (Exception exception)
             {
@@ -331,8 +331,7 @@ namespace Shared
 
         private void TrimOldGameStarts()
         {
-            FileInfo[] files = new DirectoryInfo(directory)
-                .GetFiles("*.txt", SearchOption.TopDirectoryOnly);
+            string[] files = Shared.RuntimeFiles.GetFiles(directory, "*.txt");
             var sessions = files
                 .Select(file => TryGetGameStart(file, out string key, out DateTime startedUtc)
                     ? new { File = file, Key = key, StartedUtc = startedUtc }
@@ -347,15 +346,15 @@ namespace Shared
             foreach (var session in sessions)
             {
                 foreach (var item in session)
-                    item.File.Delete();
+                    Shared.RuntimeFiles.Delete(item.File);
             }
         }
 
-        private static bool TryGetGameStart(FileInfo file, out string key, out DateTime startedUtc)
+        private static bool TryGetGameStart(string file, out string key, out DateTime startedUtc)
         {
             key = null;
             startedUtc = default(DateTime);
-            string name = Path.GetFileNameWithoutExtension(file.Name);
+            string name = Path.GetFileNameWithoutExtension(file);
             int slotSeparator = name.LastIndexOf('-');
             if (slotSeparator < 1 || slotSeparator != name.Length - 2 ||
                 (name[name.Length - 1] != '0' && name[name.Length - 1] != '1'))
@@ -377,7 +376,7 @@ namespace Shared
             if (startMarker < 0)
             {
                 key = "legacy-pid" + pid.ToString(CultureInfo.InvariantCulture);
-                startedUtc = file.LastWriteTimeUtc;
+                startedUtc = new Shared.RuntimeFiles.Metadata(file).LastWriteTimeUtc;
                 return true;
             }
 
@@ -437,7 +436,7 @@ namespace Shared
                             if (!acquired)
                                 throw new TimeoutException("Crash diagnostics persistence lock timed out.");
 
-                            File.WriteAllText(path, text, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+                            Shared.RuntimeFiles.WriteAllText(path, text, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
                             TrimOldGameStarts();
                         }
                         finally

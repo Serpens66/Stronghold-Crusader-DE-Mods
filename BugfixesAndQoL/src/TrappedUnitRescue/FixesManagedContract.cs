@@ -26,7 +26,8 @@ namespace BugfixesAndQoL.TrappedUnitRescue
         {
             // Disk is used only to enumerate the relevant closure and RVA constants. Every
             // method body is also checked from its loaded MethodInfo before any publication.
-            using (var module = ModuleDefinition.ReadModule(assembly.Location))
+            using (var imageStream = global::Shared.RuntimeFiles.OpenRead(assembly.Location))
+            using (var module = ModuleDefinition.ReadModule(imageStream))
             {
                 if (module.Mvid != assembly.ManifestModule.ModuleVersionId)
                     throw new InvalidOperationException("Loaded/disk Fixes module identity differs.");

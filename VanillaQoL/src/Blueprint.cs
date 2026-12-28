@@ -89,8 +89,8 @@ namespace VanillaQoL
         {
             try
             {
-                if((File.GetAttributes(dir)&FileAttributes.ReparsePoint)==0)
-                    catalog.AddRange(Directory.GetFiles(dir,"*.aivjson"));
+                if((Shared.RuntimeFiles.GetAttributes(dir)&FileAttributes.ReparsePoint)==0)
+                    catalog.AddRange(Shared.RuntimeFiles.GetFiles(dir,"*.aivjson"));
             }
             catch(Exception e) when(e is IOException || e is UnauthorizedAccessException)
             { Plugin.Log.LogWarning("Skipping AIV folder: "+e.Message); }
@@ -101,14 +101,14 @@ namespace VanillaQoL
             string previous=selected>=0 && selected<catalog.Count?catalog[selected]:null;
             catalog.Clear();
             string root = Path.Combine(Application.persistentDataPath, "CustomLords");
-            if (Directory.Exists(root))
+            if (Shared.RuntimeFiles.DirectoryExists(root))
             {
                 try
                 {
-                    if((File.GetAttributes(root)&FileAttributes.ReparsePoint)==0)
+                    if((Shared.RuntimeFiles.GetAttributes(root)&FileAttributes.ReparsePoint)==0)
                     {
                         ScanFolder(root);
-                        foreach(string dir in Directory.GetDirectories(root))ScanFolder(dir);
+                        foreach(string dir in Shared.RuntimeFiles.GetDirectories(root))ScanFolder(dir);
                     }
                 }
                 catch(Exception e) when(e is IOException || e is UnauthorizedAccessException)
@@ -141,7 +141,7 @@ namespace VanillaQoL
                     int keep;
                     if(!builtin.ContainsKey(path) && !IsPlanFile(path)) throw new IOException("Unsupported blueprint file");
                     var source=builtin.TryGetValue(path,out var data) ? AivSpawnPlan.Decode(data) :
-                        ConvertDocument(AivJsonReader.Parse(File.ReadAllText(path)));
+                        ConvertDocument(AivJsonReader.Parse(Shared.RuntimeFiles.ReadAllText(path)));
                     var frames=source.frames.ConvertAll(f=>new AivJsonFrame{itemType=f.itemType,tilePositionOfsets=f.tilePositionOfsets});
                     plan=ParseFrames(frames,out keep,null);
                     document=source;

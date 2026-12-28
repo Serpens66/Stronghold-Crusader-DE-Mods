@@ -105,7 +105,7 @@ namespace Pathfinding
 
         private static string ReadConfig(string path)
         {
-            try { return File.Exists(path) ? File.ReadAllText(path) : string.Empty; }
+            try { return Shared.RuntimeFiles.Exists(path) ? Shared.RuntimeFiles.ReadAllText(path) : string.Empty; }
             catch (IOException ex) { Shared.DebugLogHelper.LogWarningLimited(log, "Pathfinding/FormationFeature/ReadConfig", "Formation migration source unavailable: " + ex.Message); return string.Empty; }
         }
 

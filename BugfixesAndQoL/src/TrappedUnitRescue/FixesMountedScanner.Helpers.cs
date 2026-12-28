@@ -48,7 +48,8 @@ namespace BugfixesAndQoL.TrappedUnitRescue
         {
             var result=new Dictionary<string,string>();
             foreach(string family in new[]{"Context","Scanner"})
-                using(var module=ModuleDefinition.ReadModule((family=="Context"?typeof(CrusaderLibraryLoadContext):typeof(DataScanner)).Assembly.Location))
+                using (var imageStream = global::Shared.RuntimeFiles.OpenRead((family=="Context"?typeof(CrusaderLibraryLoadContext):typeof(DataScanner)).Assembly.Location))
+                using(var module=ModuleDefinition.ReadModule(imageStream))
                     foreach(var pair in Select(module,family))result.Add(pair.Key,MountedScannerContract.Fingerprint(pair.Value));
             return result;
         }
@@ -70,7 +71,8 @@ namespace BugfixesAndQoL.TrappedUnitRescue
                 foreach(string family in new[]{"Context","Scanner"})
                 {
                     var assembly=(family=="Context"?typeof(CrusaderLibraryLoadContext):typeof(DataScanner)).Assembly;
-                    using(var module=ModuleDefinition.ReadModule(assembly.Location))
+                    using (var imageStream = global::Shared.RuntimeFiles.OpenRead(assembly.Location))
+                    using(var module=ModuleDefinition.ReadModule(imageStream))
                     {
                         if(module.Mvid!=assembly.ManifestModule.ModuleVersionId)throw new InvalidOperationException("Loaded helper module differs.");
                         if(!ValidateSelected(module,family,out reason))return false;

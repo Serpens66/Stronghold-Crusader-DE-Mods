@@ -121,6 +121,13 @@ Allgemeine Richtlinie: [Versionen, Prüfwerte und veränderliche Zustände](<D:/
 
 Allgemeine Richtlinie: [Pfade und Textdateien](<D:/CDesktopLink/Unterlagen/AI Agent Tools/Richtlinien/dateien-und-arbeitsstaende.md>). Die SHCDE-Ergänzungen dieser Datei bleiben maßgeblich. Die konkrete `.work`-Struktur dieses Workspaces folgt unten.
 
+### Laufzeitpfade für Spieler
+
+- Bei jeder Änderung an Dateizugriffen die vollständigen absoluten Pfade prüfen und selbst erzeugte Namen und Verzeichnisketten kurz halten. Installationsordner, Workshop, umgeleitete Dokumente, Benutzerprofil und TEMP können bereits lang sein. Auch temporäre Dateien, Sicherungen, Sperren, Migrationsdateien und automatisch angehängte Endungen mitrechnen.
+- Für temporäre Dateien kurze, eindeutige Namen unabhängig vom Zieldateinamen wählen. Für atomaren Austausch auf dem Zielvolume bleiben. Bestehende Speicherorte, Dateizuordnungen und Benutzernamen erhalten. Keine ungefragte Kürzung oder Verschiebung von Nutzerdaten.
+- Die pfadfähigen Dateihilfen des jeweiligen Projekts verwenden, auch für Existenzprüfungen, Auflistung und Bereinigung. Keine aktivierte Windows-Langpfadunterstützung oder verfügbaren 8.3-Kurznamen voraussetzen. Vor Übergaben an Spiel, Loader und Fremdbibliotheken deren eigene Grenzen prüfen. Wo nötig und mit der Dateiidentität vereinbar, einen kurzen Zwischenpfad verwenden. Unvermeidbare Grenzen mit verständlicher Diagnose melden und vorhandene Daten schützen.
+- Betroffene Abläufe mit einem tiefen Unicode-Pfad über 260 Zeichen und einem noch kurzen Ziel testen, dessen temporärer Name früher die Grenze überschritten hätte. Je nach Funktion Speichern, Ersetzen, Neuladen nach Neustart und Aufräumen prüfen. Beispiele und bekannte Grenzen stehen in [Shared/Docs/RuntimePaths.md](Shared/Docs/RuntimePaths.md).
+
 ### Orientierung in `.work` für neue Chats
 
 - `.work` ist eine kleine temporäre Ablage, kein Buildarchiv und kein zweiter Workspace. Normale Entwicklungsbuilds nutzen den vorhandenen Arbeitsstand direkt; pro Mod und benötigter Konfiguration ersetzt ein erfolgreicher Build den bisherigen Ausgabestand vollständig. Keine dauerhaften Backups von Buildausgaben oder vollständigen Quellkopien anlegen. Fehlerhafte Builds nicht als erfolgreichen Stand kennzeichnen.

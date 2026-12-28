@@ -53,6 +53,20 @@ public sealed class NativeResolutionTests
     }
 
     [TestMethod]
+    public void ResolutionCacheSurvivesLongUnicodePathAndRestart()
+    {
+        string directory = TestWorkDirectory.New("long-native-cache");
+        while (directory.Length < 300) directory = Path.Combine(directory, "Cache-ä");
+        var first = NativeResolutionCache.Open("owner", "1.0", "newhash", false, directory);
+        first.Store("load", RipLoad);
+        Assert.IsTrue(first.Save());
+        var reopened = NativeResolutionCache.Open("owner", "1.0", "newhash", false, directory);
+        Assert.IsTrue(reopened.TryGet("load", out int value));
+        Assert.AreEqual(RipLoad, value);
+        Assert.IsFalse(NativeResolutionCache.Open("owner", "1.1", "newhash", false, directory).TryGet("load", out _));
+    }
+
+    [TestMethod]
     public void OperandsDecodeRipTargetsDisplacementsAndImmediates()
     {
         byte[] image = Image();

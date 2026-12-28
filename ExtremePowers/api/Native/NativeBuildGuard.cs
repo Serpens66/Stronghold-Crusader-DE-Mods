@@ -11,8 +11,8 @@ namespace ExtremePowers.API
         {
             try
             {
-                if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) { status = "CrusaderDE.dll was not found; Vanilla fallback is active."; return false; }
-                using (var stream = File.OpenRead(path)) using (var sha = SHA256.Create())
+                if (string.IsNullOrWhiteSpace(path) || !Shared.RuntimeFiles.Exists(path)) { status = "CrusaderDE.dll was not found; Vanilla fallback is active."; return false; }
+                using (var stream = Shared.RuntimeFiles.OpenRead(path)) using (var sha = SHA256.Create())
                 {
                     string actual = BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", string.Empty);
                     if (!string.Equals(actual, SupportedSha256, StringComparison.OrdinalIgnoreCase)) { status = "Unsupported CrusaderDE.dll SHA-256 " + actual + "; Vanilla fallback is active."; return false; }

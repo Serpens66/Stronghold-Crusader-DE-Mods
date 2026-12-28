@@ -284,7 +284,7 @@ namespace BugfixesAndQoL
                     vanilla,
                     header => header.builtinMap,
                     header => header.filePath,
-                    File.Exists);
+                    Shared.RuntimeFiles.Exists);
                 if (loadEditorMapPopulateDepth <= 0)
                     return vanilla;
 
@@ -575,7 +575,7 @@ namespace BugfixesAndQoL
                         requestedPath,
                         ConfigSettings.GetSavesPath(),
                         IsMultiplayerSaveRequester(requesterType),
-                        File.Exists,
+                        Shared.RuntimeFiles.Exists,
                         out string safePath))
                 {
                     Shared.DebugLogHelper.LogWarningLimited(log, "BugfixesAndQoL/VanillaMapEditorHook/DeleteSaveConfirmed.rejected-save-deletion-after", $"Bugfixes and QoL rejected a save deletion after confirmation because the path was no longer safe: [{requestedPath}].");
@@ -583,8 +583,8 @@ namespace BugfixesAndQoL
                     return;
                 }
 
-                File.Delete(safePath);
-                if (File.Exists(safePath))
+                Shared.RuntimeFiles.Delete(safePath);
+                if (Shared.RuntimeFiles.Exists(safePath))
                     throw new IOException("The save file still exists after File.Delete returned.");
 
                 ClearDeletedSelection(requester, saveName);
@@ -625,7 +625,7 @@ namespace BugfixesAndQoL
                         header.filePath,
                         ConfigSettings.GetSavesPath(),
                         IsMultiplayerSaveRequester(requesterType),
-                        File.Exists,
+                        Shared.RuntimeFiles.Exists,
                         out safePath);
             }
             catch (Exception ex)
@@ -646,7 +646,7 @@ namespace BugfixesAndQoL
                 {
                     for (int index = headers.Count - 1; index >= 0; index--)
                     {
-                        if (!File.Exists(headers[index]?.filePath))
+                        if (!Shared.RuntimeFiles.Exists(headers[index]?.filePath))
                             headers.RemoveAt(index);
                     }
                 }
@@ -657,13 +657,13 @@ namespace BugfixesAndQoL
                 {
                     for (int index = rows.Count - 1; index >= 0; index--)
                     {
-                        if (!File.Exists(rows[index]?.fileHeader?.filePath))
+                        if (!Shared.RuntimeFiles.Exists(rows[index]?.fileHeader?.filePath))
                             rows.RemoveAt(index);
                     }
                 }
 
                 FileHeader selected = (FileHeader)SelectedHeaderField.GetValue(requester);
-                if (selected != null && !File.Exists(selected.filePath))
+                if (selected != null && !Shared.RuntimeFiles.Exists(selected.filePath))
                     ClearDeletedSelection(requester, selected.display_filename);
             }
             catch (Exception ex)
@@ -700,7 +700,7 @@ namespace BugfixesAndQoL
                                 candidate.filePath,
                                 savesPath,
                                 multiplayer,
-                                File.Exists,
+                                Shared.RuntimeFiles.Exists,
                                 out _);
                     });
                 if (nextIndex < 0)
@@ -760,7 +760,7 @@ namespace BugfixesAndQoL
                     !VanillaMapEditorPolicy.TryResolveDeletableUserMapPath(
                         requestedPath,
                         ConfigSettings.GetUserMapsPath(),
-                        File.Exists,
+                        Shared.RuntimeFiles.Exists,
                         out string safePath))
                 {
                     Shared.DebugLogHelper.LogWarningLimited(log, "BugfixesAndQoL/VanillaMapEditorHook/DeleteMapConfirmed.rejected-map-deletion-after", $"Bugfixes and QoL rejected a map deletion after confirmation because the path was no longer safe: [{requestedPath}].");
@@ -768,8 +768,8 @@ namespace BugfixesAndQoL
                     return;
                 }
 
-                File.Delete(safePath);
-                if (File.Exists(safePath))
+                Shared.RuntimeFiles.Delete(safePath);
+                if (Shared.RuntimeFiles.Exists(safePath))
                     throw new IOException("The map file still exists after File.Delete returned.");
 
                 ClearDeletedSelection(requester, mapName);
@@ -806,7 +806,7 @@ namespace BugfixesAndQoL
                     VanillaMapEditorPolicy.TryResolveDeletableUserMapPath(
                         header.filePath,
                         ConfigSettings.GetUserMapsPath(),
-                        File.Exists,
+                        Shared.RuntimeFiles.Exists,
                         out safePath);
             }
             catch (Exception ex)

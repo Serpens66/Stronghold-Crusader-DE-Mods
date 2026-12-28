@@ -8,6 +8,30 @@ using System.Security.Cryptography;
 public sealed class FileHashCacheTests
 {
     [TestMethod]
+    public void LongUnicodeCacheKeepsOtherEntries()
+    {
+        string directory = TestWorkDirectory.New("hash");
+        string previous = DebugLogHelper.PersistentHashDirectory;
+        try
+        {
+            string cache = directory;
+            while (cache.Length < 300) cache = Path.Combine(cache, "Cache-ä");
+            DebugLogHelper.PersistentHashDirectory = cache;
+            foreach (string name in new[] { "one.bin", "two.bin" })
+            {
+                string path = Path.Combine(directory, name);
+                File.WriteAllText(path, name);
+                Assert.AreEqual(Expected(path), DebugLogHelper.GetFileSha256(path));
+            }
+            string[] lines = PersonalDataIO.ReadCacheLines(Path.Combine(cache, "Serp.file-hashes.tsv"));
+            Assert.AreEqual(2, lines.Length);
+            StringAssert.Contains(lines[0], "one.bin");
+            StringAssert.Contains(lines[1], "two.bin");
+        }
+        finally { DebugLogHelper.PersistentHashDirectory = previous; }
+    }
+
+    [TestMethod]
     public void CachedHashFollowsFileContentAndMetadata()
     {
         string directory = Path.Combine(Path.GetTempPath(), "serp-hash-" + Guid.NewGuid().ToString("N").Substring(0, 8));

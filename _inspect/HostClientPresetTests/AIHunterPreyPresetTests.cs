@@ -53,6 +53,19 @@ internal static class AIHunterPreyPresetTests
             var model = Prepare(plugin, id);
             Expect(model, defaults, "fresh preset uses production defaults");
             Check(model.CanEditHostSettings, "singleplayer can edit");
+            // Exercise a real change on every pass, including the default after a non-default choice.
+            const string herdKey = nameof(ImprovedHuntersViewModel.StartHerdMode);
+            foreach (int mode in new[] { HerdSettingsPolicy.StartHerdsOff, HerdSettingsPolicy.StartHerdsAlways, HerdSettingsPolicy.StartHerdsOnEmptyMaps })
+            {
+                model.StartHerdMode = mode;
+                var payload = MessagePackSerializer.Deserialize<Dictionary<string, byte[]>>(File.ReadAllBytes(file));
+                var current = MessagePackSerializer.Deserialize<Dictionary<string, byte[]>>(payload["__SerpCurrentSettings"]);
+                Check(MessagePackSerializer.Deserialize<int>(payload[herdKey]) == mode, "initial load stores herd mode " + mode);
+                Check(MessagePackSerializer.Deserialize<int>(current[herdKey]) == mode, "working snapshot stores herd mode " + mode);
+                model = Prepare(plugin, id);
+                Check(model.StartHerdMode == mode, "restart restores herd mode " + mode);
+            }
+
             for (int changed = 0; changed < Names.Length; changed++)
             {
                 model.ResetToDefaultCommand.Execute(null);
