@@ -208,3 +208,47 @@ Mit der lokal gebauten Test-DLL werden die neuen Einstiege im separaten Offline-
 
     $native = 'E:/ProgrammeE/Steam/steamapps/common/Stronghold Crusader Definitive Edition/Stronghold Crusader Definitive Edition_Data/Plugins/x86_64/CrusaderDE.dll'
     dotnet run --project Testmods/SlotlessLadder/tests/NativeLadderHooks.Tests/NativeLadderHooks.Tests.csproj -c Release -- $native
+
+
+## KI-Leiterwege und Outposts am 28.12.2026
+
+Die Szenarien `ladder-vanilla-ai-*` und `ladder-pathfinding-ai-*` verwenden dieselbe Karte und dieselben Lorddateien. Für die eigenen Lordordner in CustomLords die Daten aus Testmods/CustomLords verwenden. DoNothingEngageCover braucht zusätzlich DoNothing.aivjson als DoNothingEngageCover.aivjson. DoNothingDoor braucht DoNothing.lordjson als DoNothingDoor.lordjson. Die Suite prüft die Dateihashes. Spieler 1 greift an, Spieler 2 ist der erste Gegner und Spieler 3 der später zugängliche Gegner.
+
+- `gate` prüft die Verbindung vom eigenen Bergfried über das Tor sowie den Befehl zur tatsächlichen Lordkachel nach Öffnung des zweiten Zugangs. Vanilla 6/6, Pathfinding aus 1.0.45 0/6 in Phase 5, korrigiert 6/6. Kein beobachteter Gegnerwechsel.
+- `chain` lässt zunächst den Abstieg fehlen. Erst nach 500 Ticks wird die innere Leiter aufgestellt. Alle sechs Kämpfer erreichten in beiden Varianten den Hof.
+- `post` und `door` verfolgen den vom Außenposten erzeugten Trupp über die Freigabe hinaus. In den korrigierten Läufen erreichte sein Anführer die Mauer nach dem Gebäudeauftrag sowie nach dem Befehl zur Bergfriedtür. Vanilla griff bei fehlenden Gebäudezielen die Mauer an. Der Mauerangriff hat weiter Vorrang, wenn die native Auswahl ihn trifft.
+- `ladder-pathfinding-ai-stress` prüft 9.999 lebende Einheiten auf Back to Back. Die Messung betrifft die sechs angreifenden Streitkolbenkämpfer. Sie bewertet keine zusätzliche Einzelprüfung aller KI-Gruppen.
+
+[Lokaler Laufbericht mit Versionen, Messgrenzen und Laufnummern](../../.work/t/laddai/001/Leitertests.md)
+
+## Zwei-PC-Test der KI-Leiterwege am 28.12.2026
+
+Ausgangspunkt war de9f16f78471b9f93d9b4cac77bdacb3fa80ddd6. Mit seiner Pathfinding-DLL blieb der Sturm aus, obwohl die Leiter installiert war. In Paarlauf 544 wechselte der Bewegungsauftrag der Stoßtruppe in Tick 4804 zu Koordinaten an der zweiten Burg. Das strategische Angriffsziel blieb Spieler 1. Beide Rechner meldeten dieselben 188 Beobachtungen. Lauf 545 bestätigte für die KI den ungültigen Bereich 0 am Bergfried und den gültigen Bereich 22 am Eingang. Der Außenposten nutzte die Leiter bereits. Die native Prüfung liest auf beiden Seiten den Eingang. Siehe AI_SIEGE_START.md und verify_native.py.
+
+Getestete Korrektur mit Multiplayer-Kennung slotless-ladder-v16, Pathfinding.dll SHA-256 6CA7792A62AA33BF823CC407DBF1EABAA642CAF128F4FCFC7EBEC117E66D9874 und APIShared 0.127.5. Private Steam-Partie auf 4spielerkarte.map mit zwei menschlichen Verteidigern und KI 3. Beide Peers stellen die drei KI-Gruppen im selben Simulationstick über den Script Extender zusammen. Die KI bestimmt den Angriff und den äußeren Leiterauftrag. Die innere Leiter im Kettentest wird vom Test beauftragt. Die zweite Burg öffnet erst nach der Installation. Die KI behielt in allen vier Fällen Spieler 1 als Ziel.
+
+| Paarlauf | Szenario | Geprüftes Ergebnis | Identische Einträge | Davon regelmäßige Zustandsproben |
+| --- | --- | --- | ---: | ---: |
+| 546 | MP-ladder-ai-siege | Sturm in Tick 4005, sechs Aufstiege bis 5326 | 130 | 57 |
+| 547 | MP-ladder-ai-post | Außenposten mit Befehl zum Bergfriedeingang, Aufstieg bis 6094 | 152 | 65 |
+| 548 | MP-ladder-ai-building | Außenposten mit Angriff auf Kornspeicher, Aufstieg bis 5144 | 144 | 57 |
+| 549 | MP-ladder-ai-chain | Zweite Burg offen ab 4122, Sturm in 4205, sechs Abstiege bis 5920 | 146 | 63 |
+
+Beide Seiten bestanden alle Schritte ohne Desync- oder Reparaturmeldung. Verglichen wurden alle Zeilen ab AI_SLOTLESS_COVER_ in Player.log und client-Player.log je Lauf. Die Stichproben im Abstand von 100 Ticks beginnen bei 300 und umfassen auch den Nachlauf von 650 Ticks. Keine Aussage über die vollständige Spielwelt zwischen den Proben, erzwungenen Resync, Save/Load oder das gesamte Modpack.
+
+Zur Wiederholung über Tests.ps1 zuerst SlotlessLadder und die jeweiligen Hostfälle der PathfindingAcceptance-Suite bauen. Das Pluginlayout enthält 000shcdese, Pathfinding_Serp und SlotlessLadder_Serp aus Testmods/SlotlessLadder/obj/TestPackage. Beide Rechner benötigen die identische 4spielerkarte.map und den Testlord DoNothingEngageCover mit DoNothing.aivjson unter seinem eigenen Namen. Die Hostfälle enden auf -host, die Client-Szenarien werden automatisch gestartet.
+
+## Hotfix auf main
+
+Pathfinding 0.1.47 auf Basis von e34bdefc5 mit APIShared 0.102.12 (afb6eb0c7623790405ba7d75f3e4e55ce54ab3b5).
+SHA-256 der Pathfinding.dll im Test war 96F3A43A943F01716326FF21117FF170164653E0BD39344FE887143AE3F99C96.
+Die vier Host-/Client-Fälle oben wurden mit den Testmods von main und demselben Vergleich im Abstand von 100 Ticks wiederholt.
+
+| Lauf | Fall | Beobachtung | Identische Zeilen | Davon Zustandsproben |
+| --- | --- | --- | ---: | ---: |
+| d03940ec3ae2 | MP-ladder-ai-building | Außenposten greift über die Leiter den Kornspeicher an | 145 | 59 |
+| 7135ee241fbb | MP-ladder-ai-chain | Zweite Burg offen ab Tick 4122, Sturm in 4205, sechs Abstiege bis 5920 | 146 | 63 |
+| 24115c8f01fd | MP-ladder-ai-post | Außenposten mit Befehl zum Bergfriedeingang im Innenbereich in Tick 6444 | 157 | 68 |
+| 78cd4b063821 | MP-ladder-ai-siege | Sechs Ankünfte in Tick 5326 trotz Öffnung der zweiten Burg in 4031 | 130 | 57 |
+
+Alle vier Partien bestanden auf beiden PCs ohne beobachteten Desync. Die SP-Vergleiche mit Vanilla wurden für den Backport nicht wiederholt. Getestet wurde die oben beschriebene Modauswahl ohne das vollständige Releasepaket.

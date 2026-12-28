@@ -104,6 +104,56 @@
       "role": "sp"
     },
     {
+      "id": "SlotlessLadder.ladder-vanilla-ai-chain",
+      "scenario": "ladder-vanilla-ai-chain",
+      "role": "sp"
+    },
+    {
+      "id": "SlotlessLadder.ladder-pathfinding-ai-chain",
+      "scenario": "ladder-pathfinding-ai-chain",
+      "role": "sp"
+    },
+    {
+      "id": "SlotlessLadder.ladder-vanilla-ai-door",
+      "scenario": "ladder-vanilla-ai-door",
+      "role": "sp"
+    },
+    {
+      "id": "SlotlessLadder.ladder-pathfinding-ai-door",
+      "scenario": "ladder-pathfinding-ai-door",
+      "role": "sp"
+    },
+    {
+      "id": "SlotlessLadder.ladder-vanilla-ai-post",
+      "scenario": "ladder-vanilla-ai-post",
+      "role": "sp"
+    },
+    {
+      "id": "SlotlessLadder.ladder-pathfinding-ai-post",
+      "scenario": "ladder-pathfinding-ai-post",
+      "role": "sp"
+    },
+    {
+      "id": "SlotlessLadder.ladder-vanilla-ai-gate",
+      "scenario": "ladder-vanilla-ai-gate",
+      "role": "sp"
+    },
+    {
+      "id": "SlotlessLadder.ladder-pathfinding-lifecycle",
+      "scenario": "ladder-pathfinding-lifecycle",
+      "role": "sp"
+    },
+    {
+      "id": "SlotlessLadder.ladder-pathfinding-ai-stress",
+      "scenario": "ladder-pathfinding-ai-stress",
+      "role": "sp"
+    },
+    {
+      "id": "SlotlessLadder.ladder-pathfinding-ai-gate",
+      "scenario": "ladder-pathfinding-ai-gate",
+      "role": "sp"
+    },
+    {
       "id": "SlotlessLadder.ladder-vanilla-ai-siege-cover",
       "scenario": "ladder-vanilla-ai-siege-cover",
       "role": "sp"

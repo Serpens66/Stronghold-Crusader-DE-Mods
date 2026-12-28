@@ -66,8 +66,48 @@ namespace Pathfinding.UnitCommands
                 (in PclReachabilityResult query) => AnswerGroupLeaderLadderQuery(in query),
                 out registration, out reason);
 
+        [System.ThreadStatic] internal static OutpostFrame CurrentOutpost;
+        internal struct OutpostFrame
+        {
+            internal int Tribe, From, To;
+            internal bool Connected;
+        }
+
+        // 30620 only. Both DA020 ring walks and the final 3E650 check use mode zero.
+        // Leave selection, priorities, the actual member flood and all other callers alone.
+        private int? AnswerOutpostQuery(in PclReachabilityResult query)
+        {
+            ref var frame = ref CurrentOutpost;
+            var ladder = SlotlessLadderCandidate.Runtime;
+            if (query.Mode != 0 || query.OriginalResult != 0 || query.CurrentResult != 0 ||
+                query.Manager != nativePathManager || query.FirstComponent <= 0 || query.SecondComponent <= 0 ||
+                query.FirstComponent == query.SecondComponent || ladder == null || !ladder.HasActiveLadders ||
+                !CanDispatchSlotlessLadders || !CanCorrectGroupFlood || !CanUseVanillaRegionRejection() ||
+                !GameTribeManagerAPI.Instance.TryGetTribeById(frame.Tribe, out GameTribe* tribe) || tribe == null ||
+                tribe->r_PlayerIdOwner != query.Player ||
+                !APIShared.UnitAccess.TryGetById(tribe->r_LeaderUnitId, out GameUnit* leader, out _) ||
+                leader == null || !APIShared.UnitAccess.IsReallyAlive(leader) || leader->r_TribeId != frame.Tribe ||
+                leader->r_ControllableForPlayerId != query.Player || !CanClimbSlotlessLadders(leader) ||
+                CanUseAssassinClimb(leader) || !IsValidTileId((int)leader->r_CurrentPositionTileId) ||
+                unchecked((short)pathRegionGrid[(int)leader->r_CurrentPositionTileId]) != query.FirstComponent)
+                return null;
+
+            // Adjacent candidates normally share a component. Never cache across updates.
+            if (frame.From != query.FirstComponent || frame.To != query.SecondComponent)
+            {
+                bool reachable = HasAiLadderPath(ladder, query.Player, query.FirstComponent, query.SecondComponent);
+                frame.From = query.FirstComponent;
+                frame.To = query.SecondComponent;
+                frame.Connected = reachable;
+            }
+            return frame.Connected ? (int?)query.SecondComponent : null;
+        }
+
         private int? AnswerGroupLeaderLadderQuery(in PclReachabilityResult query)
         {
+            if (!disposed && CurrentOutpost.Tribe > 0 && (query.NativeReturnRva == 0x3E6AE ||
+                (activeAttackCommand == null && (query.NativeReturnRva == 0xDA1FE || query.NativeReturnRva == 0xDA481))))
+                return AnswerOutpostQuery(in query);
             if (disposed || query.NativeReturnRva != GroupLeaderPortalQueryReturn) return null;
             int? answer = DecideGroupLeaderLadderQuery(in query, out string reason);
             int player = query.Player, source = query.FirstComponent, destination = query.SecondComponent, mode = query.Mode;

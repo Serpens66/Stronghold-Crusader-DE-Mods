@@ -1993,6 +1993,7 @@ Owner: `SlotlessLadderCandidate`, `NativeLadderHooks`, `NativeLadderBridge`; API
 | `0x19AB10` (10 bytes) | Climb tick detour; bridge continues at `0x19AB4A` |
 | `0x185691` (14 bytes) | Arrival inline hook; continuations `0x1856AE` (stock) / `0x1856B8` (private climb) |
 | `0x188355` (19 bytes) | Building-attack completion inline hook; continuations `0x188368`, `0x188384`, `0x18838A` |
+| `0x30620` (6 bytes) | Outpost tribe update (manager, tribe id), scope for failed leader queries only. Verify caller 30B61, non-overlap with 30675, E2610 calls 3E6A9 (10 bytes), DA1F9 and DA47C (9 each), mode 0 and component order. |
 | `0xCF400` (7 bytes) | AI siege keep-access detour |
 | `0x3B450` (6 bytes) | AI siege assault detour |
 | `0x19895C`, `0x3C7B1`, `0x3C805`, `0x3C839`, `0x18569F` | Observed continuation spans (hash-pinned, NativeSiteRegistry Observe) |
@@ -2107,3 +2108,9 @@ at path manager 60AD660 + 1B344 (12 bytes each, exclusive end 1CAB4).
 DC900 may emit clamp(2 * laddermen, 50, 500) records without a terminal zero.
 123090 reads until a zero tile. Recheck the capacity, stride, adjacent direction queue
 and event timing before accepting another image. No change to ordering or permissions.
+
+### Siege paths through ladders on maps with obstructed keeps
+
+CF360 and CF400 read the door tile of each keep at player resource offset 0x1E0 (manager displacement 0x12EDA0). The keep origin at 0xA0 can have component zero while the entrance has a valid component. Preserve the native direction from defender door to attacker door. The main hotfix adds the outpost detour and changes the simulation agreement to `slotless-ladder-v10-hotfix1`. Existing save records are unchanged.
+
+Run the paired MP-ladder-ai-siege, MP-ladder-ai-post, MP-ladder-ai-building and MP-ladder-ai-chain fixtures in Testmods/PathfindingAcceptance with the main Pathfinding package and matching main APIShared SDK.

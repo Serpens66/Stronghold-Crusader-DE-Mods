@@ -18,7 +18,8 @@ namespace Pathfinding.UnitCommands
 
         private void TrySeedManualBuildingAttackApproach(int tribeId)
         {
-            if (!IsManualBuildingAttackDispatchEnabled(tribeId) || nativePathManager == IntPtr.Zero)
+            bool outpost = tribeId > 0 && CurrentOutpost.Tribe == tribeId;
+            if ((!outpost && !IsManualBuildingAttackDispatchEnabled(tribeId)) || nativePathManager == IntPtr.Zero)
                 return;
 
             byte* manager = (byte*)nativePathManager;
@@ -26,6 +27,11 @@ namespace Pathfinding.UnitCommands
             if (*(int*)(first + BuildingCandidateApproachTileOffset) > 0 &&
                 *(int*)(first + BuildingCandidateFootprintTileOffset) > 0)
                 return;
+            if (outpost)
+            {
+                SeedOutpostBuildingLadder(tribeId, manager, first);
+                return;
+            }
             if (!TryCaptureOrderedActiveGroupUnits(nativeTribeManager, tribeId, out int[] units))
                 return;
 

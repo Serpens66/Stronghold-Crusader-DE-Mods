@@ -227,14 +227,15 @@ namespace Pathfinding.UnitCommands
                 return 0;
             try
             {
-                bool useManualApproach = IsManualBuildingAttackDispatchEnabled(command.TribeId);
+                bool outpost = command.OutpostBuildingLadder && CurrentOutpost.Tribe == command.TribeId;
+                bool useManualApproach = outpost || IsManualBuildingAttackDispatchEnabled(command.TribeId);
                 if (!useManualApproach && pendingQueueTarget == null && reconcileAttackPace == null) return 0;
                 if (!APIShared.UnitAccess.TryGetById(unitId, out GameUnit* unit, out _) ||
                     unit == null || !IsManualBuildingMelee(unit)) return 0;
 
                 int nativeApproach = nativePair[-1];
                 int nativeFootprint = nativeApproach == 0 ? 0 : *nativePair;
-                if (!useManualApproach || (!ManualCommandsEnabled && !CanDigMoat(unit)))
+                if (!useManualApproach || (!outpost && !ManualCommandsEnabled && !CanDigMoat(unit)))
                 {
                     // Vanilla consumes this pair. Post checks the footprint actually published for this member.
                     if (nativeFootprint > 0) RecordQueueBuildingAssignment(command, unitId, unit->r_GlobalId, nativeFootprint);
@@ -251,8 +252,15 @@ namespace Pathfinding.UnitCommands
                 BeginNativeProbeBatch();
                 try
                 {
-                    resolved = TryResolveManualBuildingAttackApproach(unitId, nativeApproach, nativeFootprint,
-                        out approach, out footprint, out assassinMode, out slotlessRoute);
+                    if (outpost)
+                    {
+                        if (!CanClimbSlotlessLadders(unit) || CanUseAssassinClimb(unit)) return -1;
+                        assassinMode = false;
+                        resolved = TryResolveSlotlessBuildingAttack(command, unit, unitId, out approach, out footprint, out slotlessRoute);
+                    }
+                    else
+                        resolved = TryResolveManualBuildingAttackApproach(unitId, nativeApproach, nativeFootprint,
+                            out approach, out footprint, out assassinMode, out slotlessRoute);
                 }
                 finally { EndNativeProbeBatch(); }
                 if (!resolved)

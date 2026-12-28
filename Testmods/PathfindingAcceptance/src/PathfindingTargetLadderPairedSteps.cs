@@ -18,7 +18,7 @@ namespace InGameTestFramework
         {
             Runner.Require(FrameworkPlugin.Missions.Current == null && pairedTargetLadder == null,
                 "arm the ladder comparison once before the paired mission starts");
-            pairedTargetLadder = new PairedTargetLadder(step.Int(0), step.Arg(1, "attack") == "group-flood");
+            pairedTargetLadder = new PairedTargetLadder(step.Int(0), step.Arg(1, "attack"));
             Runner.Require(SimulationTickEvents.TryRegister(FrameworkPlugin.Guid, "paired-target-ladder",
                 pairedTargetLadder.Tick, out string reason, 900), reason);
             yield break;
@@ -36,6 +36,7 @@ namespace InGameTestFramework
         {
             private readonly int startTick;
             private readonly bool groupFlood;
+            private readonly IEnumerator<bool> siege;
             private long session;
             private IEnumerator<Wait> trial;
             private Until waiting;
@@ -43,11 +44,19 @@ namespace InGameTestFramework
             internal bool Finished => Volatile.Read(ref finished);
             internal string Failure { get; private set; }
 
-            internal PairedTargetLadder(int startTick, bool groupFlood)
+            internal PairedTargetLadder(int startTick, string mode)
             {
                 Runner.Require(startTick > 0, "the native fixture start tick must be positive");
                 this.startTick = startTick;
-                this.groupFlood = groupFlood;
+                groupFlood = mode == "group-flood";
+                bool ai = mode == "siege" || mode == "post" || mode == "building" || mode == "chain";
+                Runner.Require(groupFlood || ai || mode == "attack", "unknown paired trial");
+                if (ai)
+                {
+                    var fixture = Type.GetType("SlotlessLadder.LadderAcceptanceFixture, SlotlessLadder", true);
+                    siege = (IEnumerator<bool>)fixture.GetMethod("PreparePairedSiege").Invoke(null,
+                        new object[] { new Action<string>(line => AcceptLog.Info(line)), mode });
+                }
             }
 
             internal void Tick(int tick)
@@ -62,7 +71,7 @@ namespace InGameTestFramework
                         session = mission.SessionId;
                         trial = RunTrials().GetEnumerator();
                     }
-                    Runner.Require(mission.SessionId == session && tick - startTick < 2400,
+                    Runner.Require(mission.SessionId == session && tick - startTick < (siege != null ? 13000 : 2400),
                         "the paired ladder trials did not complete in the original mission within 2,400 ticks");
                     while (waiting == null || waiting.Condition())
                     {
@@ -90,6 +99,12 @@ namespace InGameTestFramework
 
             private IEnumerable<Wait> RunTrials()
             {
+                if (siege != null)
+                {
+                    using (siege)
+                        yield return new Until("AI storm and follow-up ticks", () => !siege.MoveNext());
+                    yield break;
+                }
                 const int host = 1, client = 2;
                 var players = GamePlayerManagerAPI.Instance;
                 Runner.Require(players.GetPlayerKeepId(host) > 0 && players.GetPlayerKeepId(client) > 0 &&

@@ -45,7 +45,7 @@ namespace Pathfinding.UnitCommands
             int proposed = output[2];
             if (proposed == 0 || !IsValidTileId(proposed) ||
                 (IsLadderRallyGround(proposed) && pathRegionGrid[proposed] == scope.DryRegion) ||
-                (!scope.ClimbingGroundMove && SlotlessLadderCandidate.Runtime?.HasRallyAscent(scope.Player, scope.DryRegion) != true)) return;
+                (!scope.ClimbingGroundMove && SlotlessLadderCandidate.Runtime?.HasTeamLadder(scope.Player, scope.DryRegion) != true)) return;
 
             output[0] = output[1] = output[2] = 0;
             if (movementTargetAvailability[y * MapWidth + x] == 0) return;

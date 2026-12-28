@@ -221,22 +221,7 @@ namespace Pathfinding.UnitCommands
                 (geometry.FootComponent == component || geometry.CrestComponent == component);
         }
 
-        internal bool HasAiSiegeConnection(int player, int source, int destination)
-        {
-            var session = Volatile.Read(ref current);
-            if (session?.AcceptingOrders != true)
-                return false;
-            foreach (var entry in session.Ladders)
-            {
-                var ladder = entry.Value;
-                if (LadderGeometry.TryReadInstalled(ladder.Id, ladder.GlobalId, out var geometry) &&
-                    geometry.ConnectsForPlayer(player, source, destination))
-                    return true;
-            }
-            return false;
-        }
-
-        internal bool HasRallyAscent(int player, int foot)
+        internal bool HasTeamLadder(int player, int? requiredFoot = null)
         {
             var session = Volatile.Read(ref current);
             if (session?.AcceptingOrders != true) return false;
@@ -245,8 +230,8 @@ namespace Pathfinding.UnitCommands
                 var ladder = entry.Value;
                 if (IsLiveLadderRecord(ladder) &&
                     LadderGeometry.TryReadInstalled(ladder.Id, ladder.GlobalId, out var geometry) &&
-                    geometry.FootComponent == foot &&
-                    geometry.ConnectsForPlayer(player, foot, geometry.CrestComponent))
+                    (!requiredFoot.HasValue || geometry.FootComponent == requiredFoot.Value) &&
+                    geometry.ConnectsForPlayer(player, geometry.FootComponent, geometry.CrestComponent))
                     return true;
             }
             return false;

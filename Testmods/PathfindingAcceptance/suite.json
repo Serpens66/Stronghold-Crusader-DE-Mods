@@ -306,6 +306,50 @@
       ]
     },
     {
+      "id": "MP-ladder-ai-siege-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-ladder-ai-siege-host",
+      "role": "host",
+      "client": "MP-ladder-ai-siege-client.json",
+      "mods": ["Pathfinding"],
+      "testPlugins": ["SlotlessLadder"]
+    },
+    {
+      "id": "MP-ladder-ai-post-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-ladder-ai-post-host",
+      "role": "host",
+      "client": "MP-ladder-ai-post-client.json",
+      "mods": ["Pathfinding"],
+      "testPlugins": ["SlotlessLadder"]
+    },
+    {
+      "id": "MP-ladder-ai-chain-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-ladder-ai-chain-host",
+      "role": "host",
+      "client": "MP-ladder-ai-chain-client.json",
+      "mods": ["Pathfinding"],
+      "testPlugins": ["SlotlessLadder"]
+    },
+    {
+      "id": "MP-ladder-ai-building-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-ladder-ai-building-host",
+      "role": "host",
+      "client": "MP-ladder-ai-building-client.json",
+      "mods": ["Pathfinding"],
+      "testPlugins": ["SlotlessLadder"]
+    },
+    {
       "id": "MP-pathfinding-target-ladder-client",
       "role": "client"
     },
