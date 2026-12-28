@@ -134,7 +134,6 @@
     <Compile Include="..\..\APIShared\src\ModSettings\UI\ModSettingsModeAvailability.cs" />
     <Compile Include="..\..\APIShared\src\ModSettings\Presets\PresetLobbyModSettingsViewModel.ModeAvailability.cs" />
   </ItemGroup>
-  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
   <ItemGroup>
     <Compile Include="..\..\APIShared\src\ModSettings\Internal\AtomicFileReplacement.cs" />
     <Compile Include="..\..\APIShared\src\ModSettings\Internal\PersonalDataFile.cs" />
@@ -196,4 +195,5 @@
     <Compile Include="PresetEnvironment.cs" />
     <Compile Include="../../APIShared/tests/LobbyModSettingsPresetTests/MissionTestEnvironment.cs" />
   </ItemGroup>
+  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
 </Project>
