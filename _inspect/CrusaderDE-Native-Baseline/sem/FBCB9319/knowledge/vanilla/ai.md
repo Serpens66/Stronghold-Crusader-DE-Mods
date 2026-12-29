@@ -390,6 +390,11 @@ Player-record bases: Extender `GamePlayerResources` pointer = `0x379ADD0 + p*0x5
 - [RAID_RETARGET.md](../RAID_RETARGET.md): raid target selection and attack access; BugfixesAndQoL raid fix.
 - Secondary: [Findings/Outposts.md](../../../../../../Findings/Outposts.md), [Findings/AIDefensePatrol.md](../../../../../../Findings/AIDefensePatrol.md), [AI_PreplacedBuildings report](../../../../../AI_PreplacedBuildings_AIV_Vanilla_Report.md).
 
+### Mounted melee outpost groups
+
+- Role 184 includes Knight and Camel Lancer. Both can receive explicit wall command 35 before the building branch. Both select the restricted 0xDB650 approach search via 0x1208A3 and 0x123090, while ordinary foot uses 0xDA590. For building command 9 only Knight of these two increments that count (except type 0x44). Empty approach lists can leave a group without movement. A closed perimeter alone does not establish that result. [confirmed, static] ([OUTPOST_ATTACK_RETARGET.md](../OUTPOST_ATTACK_RETARGET.md#mounted-melee-outpost-groups))
+- On a closed 104-cell wall with a granary inside, Knights, Camel Lancers and European Swordsmen switched from unsuccessful building orders to command 35 and reached wall attack state 107. With a closed moat outside, the riders left their outpost but stopped near the moat after command 7. Spearmen entered state 125. [confirmed, local SP] ([observations](../OUTPOST_ATTACK_RETARGET.md#closed-perimeter-observations-2026-12-28))
+
 ### Outpost movement and ladders
 
 - The Keep-door fallback in 0x30620 requires 0x3E650 (leader to target, 0xE2610 mode 0). A ladder alone cannot release this move. Failure returns without selecting another player. [confirmed, disassembly] ([evidence](../OUTPOST_ATTACK_RETARGET.md#outpost-movement-and-ladders-2026-12-28))

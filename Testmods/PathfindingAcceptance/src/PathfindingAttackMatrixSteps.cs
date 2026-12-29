@@ -31,6 +31,7 @@ namespace InGameTestFramework
 
         private static void RegisterAttackMatrixSteps()
         {
+            Runner.Register("PathfindingAttackMatrix.GroupDecisions", GroupDecisionSeries);
             Runner.Register("PathfindingAttackMatrix.Reset", MatrixReset);
             Runner.Register("PathfindingAttackMatrix.FortificationPriority", MatrixFortification);
             Runner.Register("PathfindingAttackMatrix.PrepareEnemyMoatIsland", MatrixPrepareEnemyIsland);
