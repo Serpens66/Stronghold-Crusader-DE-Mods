@@ -12,6 +12,7 @@
     "PitchDitch.Arm",
     "PitchDitch.Paired",
     "PitchDitch.Click",
+    "WallDemolition.Shift",
     "AreaQuarry.Pictures",
     "AreaQuarry.Signpost",
     "AssassinClimb.Arm",
@@ -195,6 +196,11 @@
     },
     {
       "id": "SP-pitch-ditch",
+      "role": "sp",
+      "mods": ["BugfixesAndQoL"]
+    },
+    {
+      "id": "SP-shift-wall",
       "role": "sp",
       "mods": ["BugfixesAndQoL"]
     },

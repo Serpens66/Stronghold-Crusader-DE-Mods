@@ -655,6 +655,17 @@ internal static unsafe class Program
         Check(!NativeDemolition.SameState(low,Wall(flags|TilePropertyFlag.CrenelatedHigh,68)),"Observed low-wall and crenellated-wall variants remain distinct");
         var other=NativeDemolition.CreateWallIdentity(tile+1,x+1,y,flags,1,98);
         Check(!NativeDemolition.SameState(frozen,other),"Adjacent replacement tile remains rejected");
+        var high=Wall(TilePropertyFlag.IsWall,90);
+        var damaged=NativeDemolition.CreateWallIdentity(tile+1,x+1,y,TilePropertyFlag.IsWall,1,60);
+        var shift=new SelectionSpec(0,true,damaged);
+        Check(shift.Matches(high) && new SelectionSpec(0,true,high).Matches(damaged),"Shift groups damaged and intact high walls in either direction");
+        Check(!shift.Matches(low),"A damaged high wall at low-wall height stays distinct from a low wall");
+        Check(new SelectionSpec(0,true,low).Matches(Wall(TilePropertyFlag.IsWall|TilePropertyFlag.IsLowWall,30)),"Shift groups damaged low walls");
+        Check(new SelectionSpec(0,true,frozen).Matches(Wall(flags|TilePropertyFlag.CrenelatedHigh,66)),"Shift groups damaged crenels");
+        Check(!shift.Matches(Wall(flags,60)),"Shift keeps crenels separate from plain walls");
+        var stairs=TilePropertyFlag.IsWall|TilePropertyFlag.IsStairs;
+        Check(!shift.Matches(Wall(stairs,60)),"Shift on walls excludes stairs");
+        Check(!new SelectionSpec(0,true,Wall(stairs,74)).Matches(Wall(stairs,58)),"Stair step selection retains its original height distinction");
     }
 
     private static void ClassificationAndRefunds()

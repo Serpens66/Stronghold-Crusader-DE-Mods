@@ -20,6 +20,7 @@ namespace InGameTestFramework
             LongMapSteps.Register();
             MarketSelectionSteps.Register();
             TowerWeaponSteps.Register();
+            Runner.Register("WallDemolition.Shift", WallDemolitionSteps.Shift);
             AreaQuarrySteps.Register();
             PitchDitchSteps.Register();
         }

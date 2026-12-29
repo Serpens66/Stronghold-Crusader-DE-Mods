@@ -58,7 +58,11 @@ namespace BugfixesAndQoL.AreaDemolition
             if (!SameType) return (Filters & (1 << (int)target.Group)) != 0;
             if (Start == null) return false;
             if (Start.Group == TargetGroup.PositiveFear || Start.Group == TargetGroup.NegativeFear) return target.Group == Start.Group;
-            return target.Kind == Start.Kind && target.Type == Start.Type;
+            if (target.Kind != Start.Kind) return false;
+            // Wall Type includes remaining height for revalidation. Shift only needs the structural flags.
+            if (Start.Kind == TargetKind.Wall && Start.Group == TargetGroup.Walls)
+                return target.Group == TargetGroup.Walls && target.Flags == Start.Flags;
+            return target.Type == Start.Type;
         }
     }
 
