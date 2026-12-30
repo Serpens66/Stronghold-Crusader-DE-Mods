@@ -156,6 +156,43 @@ In Gefechten mit einem KI-Gegner **DoNothing** wählen, wenn das Szenario kein K
 
 Die beiden [Dateien für DoNothing](Testmods/CustomLords/DoNothing/) gehören in `CustomLords\DoNothing` im lokalen SHCDE-Spielprofil unter `%USERPROFILE%\AppData\LocalLow\Firefly Studios\Stronghold Crusader Definitive Edition`. In MultiplayerAcceptance den Schritt `Lobby.AddCustomAi` mit `"args": ["DoNothing"]` verwenden. Wenn der Test auf den Bauplan angewiesen ist, AIC, AIV und einen freien, ebenen Startplatz festlegen. Die Lager nach der Anlaufphase prüfen, da jede Erweiterung an ein bereits aktives Lager anschließen muss. Für einen Start mit vorgebauter Burg wurde der Aufbau mit dem Lager-Startfix von BugfixesAndQoL geprüft. Falls der Gebäudebestand Teil des Tests ist, den automatischen Hüttenbau von Improved Hunters vor der Partie abschalten.
 
+## Bestätigte Fehlerquellen in Spieltests
+
+Hier stehen Testfehler, deren Ursache im Spiel belegt ist. Vor der Suche im Mod prüfen, ob einer davon zutrifft. Neue
+Einträge erst nach Beleg ergänzen: Erkennungsmerkmal, Ursache, Abhilfe, Stand des Fixes.
+
+- **Künstliche Auswahl lässt Vanillas Auswahlrechteck offen (30.12.2026).** `GamePlayerManagerAPI.SetSelectedChimps`
+  gibt Drücken, Ziehen und Loslassen nur an die Engine. Trifft das Drücken eine Einheit, meldet Vanilla
+  `completeSelectionBox`, und `GameData` öffnet das Rechteck (`MainControls.CurrentAction` 8, `TroopSelector.selection_on`).
+  Nur Unitys Maus-Loslassen schließt es, und das kommt im Test nie.
+  - Merkmal: Die Auswahl enthält zuerst nur eine Einheit (`PATHFINDING_REGRESSION_SELECTION_RETRY`), danach bleibt der
+    Truppenzeiger über jedem Ziel bei `(107, 0)`, und Befehle oder Formationen werden nicht bestätigt. Der Fehler tritt nur in
+    manchen Läufen auf und bleibt dann für alle folgenden Schritte.
+  - Abhilfe: nach der Auswahl `CurrentAction == 8` prüfen und das Rechteck mit `TroopSelector.instance.endSelection()` und
+    `CurrentAction = 0` beenden, solange keine Taste gedrückt ist (`CloseSyntheticBox` in PathfindingAcceptance).
+  - Beleg: mit den Mods von develop und mit denen von `wip/act-as-owner` aufgetreten, also kein Fehler von Pathfinding. Mit dem
+    Fix entstand das Rechteck in zwei Läufen noch fünfmal, wurde geschlossen, und beide Läufe bestanden.
+- **Einheit in der Bildschirmecke gilt als Einheit unter dem Zeiger (30.12.2026).** Auf dem versteckten Desktop steht Unitys Maus bei
+  `(0, 0)`, also unten links. Läuft dort eine Einheit vorbei, meldet Vanilla sie als Einheit unter dem Zeiger, obwohl der
+  Test seinen Zeiger auf eine andere Kachel gesetzt hat.
+  - Merkmal: Ein Schritt mit künstlichem Kachelzeiger scheitert mit „the native cursor did not reach …“, und
+    `GetHoveredUnitId()` nennt eine Einheit weit weg vom Ziel.
+  - Abhilfe: Bei einem Kachelzeiger ohne Zieleinheit eine leere Einheitenliste übergeben (`UnderCursorForPass` in
+    `InputSteps.cs`). Eigene Zeigerhilfen brauchen dasselbe.
+- **Truppenpanel zeigt alte Zahlen (30.12.2026).** Vanilla füllt die Zähler des Truppenpanels nur, solange Truppen
+  ausgewählt sind. Nach dem Abwählen oder Auflösen stehen noch die Werte der letzten Auswahl darin. Vor einer
+  Prüfung eine Einheit auswählen und die Auswahl abwarten; sonst besteht oder scheitert der Schritt an alten Werten.
+- **Ein bestandener Vergleichslauf entlastet keinen Stand.** Bei der Formationssuche bestand develop zunächst achtmal, unser
+  Stand siebenmal von acht. Das sah nach einem Fehler in unserem Stand aus und war keiner: Eine kurze Wiederholung derselben
+  Geste (`SP-pathfinding-formation-repeat`) zeigte ihn auch mit develop. Bei seltenen Fehlern den betroffenen Schritt oft
+  wiederholen und im Fehlerfall den Zustand protokollieren, statt lange Gesamtläufe zu zählen.
+
+Stand der Fixes: Die ersten drei sind seit dem 30.12.2026 in develop behoben. Schlägt ein Szenario mit künstlicher Auswahl
+dort weiterhin fehl, ist das ein neuer Befund. Ältere Testmodule müssen dafür neu gebaut werden.
+
+Ungeklärt ist ein einzelner Fehlschlag von `m2-o1-once-moat-mixed` in `SP-pathfinding-queue-formation` (30.12.2026, kein
+Patrouillenschritt). Er trat seither nicht wieder auf und ist keinem der Punkte oben zugeordnet.
+
 ## Was bereits möglich ist
 
 | Aufgabe | Aufrufweg | Nachweis / Grenze |

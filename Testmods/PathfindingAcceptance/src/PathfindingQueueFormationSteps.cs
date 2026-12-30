@@ -421,6 +421,7 @@ namespace InGameTestFramework
                             return Volatile.Read(ref FrameworkPlugin.Ticks) >= hoverTick + 4 && target.Hover();
                         }
                     });
+                    CloseSyntheticBox();
                     formationGesture = true;
                     formationPointer = target.Tile;
                     yield return NextFrame.Instance;

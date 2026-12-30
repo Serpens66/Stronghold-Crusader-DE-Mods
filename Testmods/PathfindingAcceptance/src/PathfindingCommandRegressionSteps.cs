@@ -1664,6 +1664,7 @@ namespace InGameTestFramework
             Runner.Require(GamePlayerManagerAPI.Instance.SetSelectedChimps(actors.ToList()), "regression fixture selection refused");
             yield return new Until("native roster contains exactly the intended command actors", () =>
             {
+                CloseSyntheticBox();
                 // An earlier roster stays published until the gesture's TroopSelection calls have run.
                 string unmet = issued.Ticks < 4 ? "selection gesture still settling" : RegressionSelectionUnmet(actors);
                 if (unmet == null) return true;
@@ -1703,6 +1704,19 @@ namespace InGameTestFramework
         }
 
         private const int RegressionSelectionRetries = 3;
+        private const int SelectionBoxAction = 8;
+
+        // Unity thread. SetSelectedChimps plays a press, drag and release to the engine only. When the press selects a unit, Vanilla
+        // reports completeSelectionBox and GameData opens the selection box (CurrentAction 8), which only Unity's mouse-up closes.
+        // The engine then sees selection_on forever and 0x8C5F0 (0x8EFCD) decides no ground command: cursor 0x6B/0, no order.
+        // No button is down here, so the box ends as that mouse-up would end it.
+        private static void CloseSyntheticBox()
+        {
+            if (MainControls.instance?.CurrentAction != SelectionBoxAction || UnityEngine.Input.GetMouseButton(0)) return;
+            TroopSelector.instance.endSelection();
+            MainControls.instance.CurrentAction = 0;
+            AcceptLog.Info("PATHFINDING_REGRESSION_BOX_CLOSED left open by the synthetic selection");
+        }
 
         // Fixture actors marked for deletion keep their native slot until Vanilla zeroes it; their IDs can
         // then be reused by the next fixture. Entries belong to one mission session.

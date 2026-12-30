@@ -998,6 +998,11 @@
       ]
     },
     {
+      "id": "SP-pathfinding-formation-repeat",
+      "role": "sp",
+      "mods": ["Pathfinding"]
+    },
+    {
       "id": "SP-pathfinding-queue-formation",
       "role": "sp",
       "mods": [
