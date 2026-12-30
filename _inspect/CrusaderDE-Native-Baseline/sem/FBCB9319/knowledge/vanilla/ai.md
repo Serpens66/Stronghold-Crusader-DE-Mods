@@ -408,3 +408,19 @@ Player-record bases: Extender `GamePlayerResources` pointer = `0x379ADD0 + p*0x5
 
 - A pending Camel Lancer can occupy a raid slot while the selection gate still excludes it from the role quota. A later join does not propagate an existing attack. [confirmed, disassembly and controlled SP] ([evidence](../RECRUIT_TRANSFORMATION.md#ai-raid-membership-during-recruitment-2026-12-29))
 - A paid peasant can receive a group move, become eligible for another job and keep the old role. Normal workers skip role quotas, but economy and bodyguard refill scans accept them. [confirmed, disassembly and controlled SP] ([evidence](../RECRUIT_TRANSFORMATION.md#civilian-roles-after-interrupted-recruitment-2026-12-29))
+
+### Economy protection demand
+
+- The role 6 buyer at 0x40430 compares the selected count against the nonnegative AIC base plus half of a changing per-player value (+0x3940, signed division toward zero). Even a zero base allows recruitment. A negative base disables this buyer. [confirmed, disassembly] ([evidence](../RECRUIT_TRANSFORMATION.md#dynamic-economy-protection-demand-2026-12-30))
+
+- The recruitment gate at 0x2AE93 uses a player selector incremented at 0xCE330 and reset from a separate 200-step counter every 50 updates. It also gates other AI calls at 0x57538. [confirmed, disassembly] ([evidence](../RECRUIT_TRANSFORMATION.md#player-recruitment-clock-2026-12-30))
+
+### Player scheduling windows
+
+- In ordinary play the 50-step selector gates guard and combat recruitment, engineering, group classification, trade and raids, plus AIV work and shortage probes. The weekly selector gates defense, siege progression, popularity/tax decisions, food requests and strategy. The monthly selector gates protection, intervention, strategy and target choice. Individual gates including peace still apply. [confirmed, disassembly] ([dispatch sites](../RECRUIT_TRANSFORMATION.md#three-player-selectors-and-calendar-phase-2026-12-30))
+
+### Peasant availability at the scheduling boundary
+
+- The role 6 buyer checks player +0x2B6C at 0x4049D after the demand test. Peasant states 7 and 8 contribute to that counter. State 5 has a different count and must leave its animation first. [confirmed, disassembly] ([readiness](../RECRUIT_TRANSFORMATION.md#peasant-readiness-for-the-role-6-buyer-2026-12-30))
+
+- On population arrival, the animation timer is initialized using the low four bits of the spawn RNG sample. State 4 resets the timer upon entering state 5. [confirmed, disassembly] ([spawn timing](../RECRUIT_TRANSFORMATION.md#initial-animation-timer-of-a-newly-arriving-peasant))

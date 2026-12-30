@@ -629,3 +629,108 @@ a peasant. In 0x12A8F0 a state-zero restart with the marker changes
 +0x986 to 0xFF20 and resume to 4. A reverse transition must not be
 treated as a paid forward hire. In 0x186D10 a forward transition
 to type 1 is a return to peasant, not military training.
+
+## Dynamic economy protection demand 2026-12-30
+
+Confirmed by disassembly of the current native image. In 0x2AE40 the
+comparison at 0x2AE93 gates a player by [0x382D078]. After the peace
+checks, 0x2AEB2, 0x2AEBC and 0x2AEC6 call economy protection 0x40430,
+bodyguard 0x40230 and normal recruitment 0x40740 in that order.
+The first call uses the profile root in RCX and the owner in EDX.
+0x40453 reads the one-based profile index from player +0x2300
+(base 0x379ADD0, stride 0x583C). A zero index skips the call body.
+0x40468..0x4047A read the signed base from profile +0x150 at stride
+0x5E4 and skip negative bases. A base of zero can still produce demand.
+
+0x40480..0x40497 compare the active role 6 count (+0x393C) with
+base + trunc_toward_zero(signed player[+0x3940] / 2). At or above
+that total the buyer exits. Below it, other prerequisites still apply.
+0xCABA6 increments the dynamic input and writes the required position
+at +0x3934/+0x3938. 0x3E0A1..0x3E0D4 decrement positive values and
+cap the result at 50. Neither the saved base nor a single snapshot
+of the dynamic input is sufficient to reconstruct a later purchase.
+
+## Player recruitment clock 2026-12-30
+
+Confirmed for the native instruction paths. The selector 0x382D078
+is manager 0x366C210 +0x1C0E68. It is not elapsed map ticks modulo
+50. Before the call at 0xD1DDA, 0xD1D4F increments a separate field
+at manager +0x3A3818 and wraps it at 200. 0xD1DC8 passes that field
+in R8D to 0xCE330, which increments the selector and zeroes it at
+0xCE381 when the input is divisible by 50. 0xCF8F6 and 0xCFB63 zero
+the separate field. The copy at 0xD4875 writes the selector from
+0x386EF24. The 0x2AE93 player comparison uses equality. A selector
+above eight cannot select an owner in that pass. 0x57506..0x57554
+also read this selector outside the three recruitment calls.
+Changing it would affect more than military recruitment.
+
+## Three player selectors and calendar phase 2026-12-30
+
+Confirmed by disassembly of FBCB9319. Manager 0x366C210 +0x3A3818
+(RVA 0x3A0FA28) is a phase in [0,199] in normal play. 0xD1AD0
+uses the old value modulo ten for 0x616B0 and branches on the old
+phase before the Extender tick site, including hostile-list rebuilds
+at 0x181340. 0xD1D4F increments and wraps at 200. 0xD1DC8 passes
+the new value and its zero test to 0xCE330 outside modes 1 and 6.
+
+0xCE330 increments three dwords at 0x382D078, 0x382D07C and 0x382D080.
+The first resets when the new phase is divisible by 50. Subject to
+calendar gates 0xCE388 and 0xCE391, phase zero resets the second
+at 0xCE3B6 and advances the week. Each fourth week resets the third
+at 0xCE3DD and advances the month. These counters are not universal
+phase encodings. 0xD09A2 and the conditional path at 0xD3D62 store
+100 in all three. 0xD4875..0xD488D copy the selector triplet, while
+0xCF8F6 and 0xCFB63 separately initialize the phase to zero.
+Archived section 1023, byte offset 261880, contains little-endian
+triples (37,287,287) at map tick 188, (1,151,451) at 352,
+(15,15,215) at 13016 and (21,71,271) at 13072. In particular,
+clamping or taking the remainder of the weekly selector is unsafe.
+
+Direct dispatch from 0x2AE40 requires the appropriate owner and
+other prerequisites. This is eligibility to run, not a guarantee of
+a purchase, construction or order.
+
+* 0x2AE93 uses the first selector. Peace-gated calls at 0x2AEB2
+  through 0x2AEEE target 0x40430, 0x40230, 0x40740, 0x2ECD0,
+  0x29520, 0x29B40 and 0x40620. Market 0x3F270 and raid 0x3E200
+  follow outside that peace check. Value ten drives 0x30B10.
+  0x57538 uses the same selector for AIV work 0x539B0 and
+  shortage probes 0x2AA20.
+* 0x2AF07 uses the second. Peace gates 0x2EAC0. The remaining
+  calls include 0x2FE20, 0x3C2E0, 0x2FA30, 0x2A420 and, if the
+  monthly selector differs, 0x2F080 with the third argument zero.
+  Six positive countdowns are decremented here.
+* 0x2AFD8 uses the third. The branch calls 0x61860, 0x3E070,
+  0x3D840, 0x2F080 with the third argument one, and 0x2F670.
+  Thus restoring just the first selector cannot restore the other
+  phases or the dispatches before 0xD1D4F.
+
+## Peasant readiness for the role 6 buyer (2026-12-30)
+
+Confirmed by disassembly of FBCB9319 and the 0x12A8F0 semantic export.
+Peasant state 5 at 0x12ABC0 increments player +0x90 at 0x12ABE3.
+0x12AC02 reads the animation timer (unit-manager indexed +0x908,
+unit record +0x2AC). The signed byte table at 0x32D1B0 first reaches
+zero at index 51. A nonpositive entry clears the timer and returns the
+unit to state 0. For a positive entry the separate shared animation flag
+at 0x9302CC is checked at 0x12ACA3 and can also cause that transition.
+A tick-boundary sample of this shared flag is not an individual unit's flag.
+State 0 increments ready count +0x88 at 0x12A99E. States 7 and 8 increment
+player +0x2B6C at 0x12B137 and 0x12B25E. The latter counter is checked
+separately from role demand by the 0x40430 buyer, called at 0x2AEB2.
+0x4049D/0x404A6 exits on a nonpositive count before the 0x1819D0
+recruitment call at 0x40552. Thus a state-5 Peasant is not evidence that
+the buyer could place an order on this pass.
+
+### Initial animation timer of a newly arriving Peasant
+
+On the same native image, the spawn path at 0x1800D2 copies the
+current signed RNG word (RVA 0x856A6D2) to indexed unit +0x9DC
+at 0x1800D9 and advances the stream via 0x7530 at 0x1800E1.
+The population arrival path at 0xD2E43/0xD2E4B/0xD2E5E uses the
+low four bits as the initial animation timer at indexed +0x908.
+This is before later animation updates, so the first sample after
+an update need not lie within 0..15. The state 4 arrival path clears
+the timer when entering state 5. Different times of arrival in state
+5 can thus shift readiness even with identical state 5 durations.
+This does not identify which earlier operation advanced the stream.

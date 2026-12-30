@@ -358,3 +358,5 @@ The multiplayer loading screen uses Vanilla's `CancelConnecting` action before t
 ## Calendar duration
 
 - A regular calendar month is 800 simulation ticks: 0xD1AD0 supplies one week pulse per 200 active steps, and 0xCE330 advances month after four weeks, wrapping year after twelve months. At gamespeed 40 the managed timer targets 40 simulation ticks/s, hence 20 seconds per full month. Pauses, network waits, slowdown or calendar-stop flags can extend real time; editor modes 1/6 bypass this calendar path. [confirmed, static; native FBCB9319, 2026-11-29] ([VANILLA_PEACE_TIME](../VANILLA_PEACE_TIME.md#calendar-month-and-real-time-2026-11-29-vanilla-facts))
+
+- The phase at 0x3A0FA28 drives periodic work before the tick callback as well as calendar pulses afterwards. Three separate selectors are reset by the 50-step, weekly and monthly pulses. Startup can initialize the selectors to 100. The weekly selector is not a generally valid replacement for the phase. [confirmed, disassembly and archive fields] ([evidence](../RECRUIT_TRANSFORMATION.md#three-player-selectors-and-calendar-phase-2026-12-30))
