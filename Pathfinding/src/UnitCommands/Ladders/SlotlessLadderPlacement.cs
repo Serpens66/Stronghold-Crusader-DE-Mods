@@ -29,6 +29,8 @@ namespace Pathfinding.UnitCommands
     // Case 0x18 then calls 0x123090, which sorts the list by the walk from the group and drops every place without a
     // ground route. So Vanilla's laddermen take the places nearest to themselves, up to ten tiles beside the order;
     // OrderLadderPlaces sorts what 0x123090 leaves by the distance to the ordered tile. The list is dealt out in order.
+    // The listed wall is not always the one the ladder will lean on: 0xDC900 takes the first wall in the order E, W, S, N,
+    // but the arriving ladderman picks his by 0x6A560 (LeaningWall). They differ where a place touches two walls.
     // 0xDC900 stops without an end mark once its list is full (twice the laddermen, at least 50), and 0x123090 then
     // reads on into entries of earlier attack orders. ClearLadderPlaces removes those before every search.
     // RunLadderPlaceConsumer keeps the places behind the ladders instead, sorted alike.
@@ -305,8 +307,26 @@ namespace Pathfinding.UnitCommands
                 int dx = x - scope.Landing.Value.X, dy = y - scope.Landing.Value.Y;
                 return dx * dx + dy * dy;
             }
-            WriteLadderPlaces(NearestLadderPlaces(places, scope, region, position, taken.Contains, Walk, (x, y) =>
-                (uint)x < MapWidth && (uint)y < MapWidth && tiles.GetTileId(x, y) is var tile && IsValidTileId(tile) ? region(tile) : 0));
+            int TileAt(int x, int y) => (uint)x < MapWidth && (uint)y < MapWidth && tiles.GetTileId(x, y) is var tile && IsValidTileId(tile) ? tile : 0;
+            // Only the sorting looks at the wall the ladder will lean on; the list keeps the game's own pairs.
+            var listedWalls = new Dictionary<int, int>();
+            foreach (var (place, wall) in places) listedWalls[place] = wall;
+            var leaning = places.ConvertAll(entry => (entry.Place, entry.Wall == 0 ? 0 :
+                LeaningWall(position(entry.Place), TileAt, tile => tileFlags[tile]) is var wall && wall != 0 ? wall : entry.Wall));
+            WriteLadderPlaces(NearestLadderPlaces(leaning, scope, region, position, taken.Contains, Walk,
+                (x, y) => TileAt(x, y) is var tile && tile != 0 ? region(tile) : 0).ConvertAll(entry => (entry.Place, listedWalls[entry.Place])));
+        }
+
+        // 0x6A560: the wall a ladder at this place leans on. The directions 0, 4, 2, 6, 1, 7, 3, 5; a low wall that is not
+        // blocked, whoever owns it. 0: none, the ladder would not be placed.
+        private static int LeaningWall((int X, int Y) place, Func<int, int, int> tileAt, Func<int, uint> flags)
+        {
+            foreach (var (dx, dy) in new[] { (0, -1), (0, 1), (1, 0), (-1, 0), (1, -1), (-1, -1), (1, 1), (-1, 1) })
+            {
+                int tile = tileAt(place.X + dx, place.Y + dy);
+                if (tile != 0 && (flags(tile) & 0x400102u) == 0x100u) return tile;
+            }
+            return 0;
         }
 
         // The steps from one place to the others over connected ground around them.

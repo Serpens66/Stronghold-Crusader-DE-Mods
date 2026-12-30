@@ -625,6 +625,10 @@ Order `AttachLadderToWall` (24), `0x11E960` case `0x18` [confirmed]:
   the places nearest to them, not those nearest to the ordered tile. For orders of human players Pathfinding sorts the
   remaining places by the distance to the ordered tile right after `0x123090`; case `0x18` reads only the list order
   and the place/wall pair afterwards. The Fixes mod's SmarterSiegeLaddermen changes sieges of the AI only.
+- The listed wall is not always the wall the ladder leans on. `0xDC900` pairs a place with its first wall in the order E, W, S, N
+  (table `0x3123B0`, axis neighbours only). At the placement `0x6A560` takes the first low wall in the order N, S, E, W, NE, NW, SE, SW
+  (table `0x2D4D40`). They differ where a place touches two walls, as in front of a diagonal wall [confirmed, installed tables; game
+  test 30.12.2026: order to (370,411), ladder at place (371,411) leaned on (371,410)]. Pathfinding sorts by the wall of `0x6A560`.
 - The list is dealt out in member order. Each ladderman gets the place at unit `+0x934`/`+0x936` and state `0x67` with
   a wall or `0x65` without, then his own route through `0x196280`. The wall tile follows at `+0xA00` and
   `+0xA40`/`+0xA42`. These offsets count from the unit manager, like all unit offsets of the pseudocode.

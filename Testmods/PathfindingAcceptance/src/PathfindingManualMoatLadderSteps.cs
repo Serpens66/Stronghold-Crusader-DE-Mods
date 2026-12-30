@@ -145,8 +145,15 @@ namespace InGameTestFramework
             yield return new Until("replacement slotless ladder connects the shore and crest", () =>
             {
                 lock (WorldActions.Engine())
-                    return SlotlessLadderState.TryGet(ladderId, ladderGlobal, out var ladder, out bool accepting) && accepting && !ladder.Native &&
-                        ladder.Connects(manualLadderDryRegion, manualLadderCrestRegion) && ladder.CrestTile == manualLadderCrest;
+                {
+                    bool known = SlotlessLadderState.TryGet(ladderId, ladderGlobal, out var ladder, out bool accepting);
+                    if (known && accepting && !ladder.Native &&
+                        ladder.Connects(manualLadderDryRegion, manualLadderCrestRegion) && ladder.CrestTile == manualLadderCrest) return true;
+                    Runner.Require(Runner.RemainingStepMs > 1000, $"replacement ladder does not connect dry={manualLadderDryRegion} and " +
+                        $"crest={manualLadderCrestRegion}{manualLadderCrest}: known={known} accepting={accepting} ladder=[{ladder}] " +
+                        $"foot={authored[0].FootTile} {DescribeLadderOrder(ladderId)}");
+                    return false;
+                }
             });
             lock (WorldActions.Engine())
             {
@@ -155,6 +162,17 @@ namespace InGameTestFramework
                     $"allied={players.IsPlayerAlliedTo(manualLadderPlayer, manualLadderWallOwner)} record={manualLadderRecord} crest={manualLadderCrest} " +
                     $"behind={manualLadderBehind} regions island={manualLadderIslandRegion} dry={manualLadderDryRegion} crest={manualLadderCrestRegion} " +
                     $"moatOwners=[{DescribeMoatOwners(island, 12)}] island=[{DescribeManualLadderMembers(manualLadderIsland)}] dryGroup=[{DescribeManualLadderMembers(manualLadderDry)}]");
+            }
+        }
+
+        // The state and the ordered place (+0x918, +0x934/+0x936) of a ladderman.
+        private static unsafe string DescribeLadderOrder(int id)
+        {
+            lock (WorldActions.Engine())
+            {
+                if (!UnitAccess.TryGetById(id, out GameUnit* unit, out _) || unit == null) return $"{id}/removed";
+                ushort* state = &unit->r_AIState;
+                return $"state=0x{*state:X} place=({state[14]},{state[15]}) ladderman=[{DescribeRegressionActor(id)}]";
             }
         }
 

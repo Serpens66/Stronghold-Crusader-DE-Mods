@@ -518,6 +518,23 @@ namespace CommandFixture
             var behind = NearestLadderPlaces(sides, order, region, position, tile => false, tile => tile / 100 == 4 ? 10 : 90, Ground);
             Check(behind[0] == (450, 350) && behind.IndexOf((447, 347)) < behind.IndexOf((250, 350)),
                 "a group behind the wall turns the sides around");
+
+            // A diagonal wall (52,1), (51,2), (50,3); the order goes to its middle. Place (51,3) lies right in front of it, but the
+            // game lists the wall to its west. Place (52,2) is listed with the ordered wall and leans on the one to its north.
+            var walls = new HashSet<int> { 152, 251, 350 };
+            Func<int, int, int> tileAt = (x, y) => y * 100 + x;
+            Func<int, uint> flags = tile => walls.Contains(tile) ? 0x100u : 0u;
+            Check(LeaningWall((51, 3), tileAt, flags) == 251 && LeaningWall((52, 2), tileAt, flags) == 152,
+                "a ladder leans on the wall the game picks at the placement, not on the listed one");
+            Check(LeaningWall((49, 4), tileAt, flags) == 350 && LeaningWall((60, 9), tileAt, flags) == 0 &&
+                LeaningWall((51, 3), tileAt, tile => tile == 251 ? 0x400100u : flags(tile)) == 350,
+                "diagonal walls come last, blocked walls and open ground give no wall");
+            var slanted = new LadderPlacementScope { WallTile = 251, WallRegion = 9 };
+            var listedPairs = new List<(int Place, int Wall)> { (252, 251), (351, 350) };
+            var leaning = listedPairs.ConvertAll(entry => (entry.Place, LeaningWall(position(entry.Place), tileAt, flags)));
+            Func<List<(int Place, int Wall)>, int> first = pairs => NearestLadderPlaces(pairs, slanted, tile => walls.Contains(tile) ? 9 : 1,
+                position, tile => false, tile => 0, (x, y) => walls.Contains(tileAt(x, y)) ? 9 : 1)[0].Place;
+            Check(first(listedPairs) == 252 && first(leaning) == 351, "at a diagonal wall the ladder goes to the ordered tile, not beside it");
         }
         private void WetWallAttackDispatchCompletionTests()
         {

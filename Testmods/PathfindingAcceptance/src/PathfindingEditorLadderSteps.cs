@@ -15,6 +15,7 @@ namespace InGameTestFramework
     {
         private static string editorLadderMapCopy;
         private static string editorLadderSeed;
+        private static bool editorLadderSeedCleanup;
         private static HashSet<((int X, int Y) Foot, (int X, int Y) Crest)> editorLadderPortals;
 
         private static void RegisterEditorLadderSteps()
@@ -38,6 +39,7 @@ namespace InGameTestFramework
             string path = seed
                 ? Path.Combine(ConfigSettings.GetUserMapsPath(), "InGameTestFramework-Pathfinding-NativeLadders.map")
                 : Path.Combine(BepInEx.Paths.ConfigPath, "InGameTestFramework", "Ladders-" + Guid.NewGuid().ToString("N") + ".map");
+            if (seed) PrepareNativeLadderSeed(path);
             var screen = CameraControls2D.instance.getScreenXYForSaveCentring(1, 1);
             int rotationX = -1, rotationY = -1;
             GameMap.instance.getRotationCentre(ref rotationX, ref rotationY);
@@ -63,6 +65,29 @@ namespace InGameTestFramework
                 }
             }
             AcceptLog.Info($"PATHFINDING_EDITOR_LADDERS_SAVED count={editorLadderPortals.Count} copy={path}");
+        }
+
+        // The seed lies in the user's map folder under a name only these scenarios use. A run that stops early still quits
+        // the game and removes it then; what a killed game leaves behind goes before the next save.
+        private static void PrepareNativeLadderSeed(string path)
+        {
+            if (!editorLadderSeedCleanup)
+            {
+                editorLadderSeedCleanup = true;
+                UnityEngine.Application.quitting += () =>
+                {
+                    if (editorLadderSeed == null) return;
+                    try
+                    {
+                        File.Delete(editorLadderSeed);
+                        AcceptLog.Info("PATHFINDING_EDITOR_LADDERS_SEED removed at quit: " + editorLadderSeed);
+                    }
+                    catch (Exception error) { AcceptLog.Warn("native ladder seed not removed: " + error.Message); }
+                };
+            }
+            if (!File.Exists(path)) return;
+            File.Delete(path);
+            AcceptLog.Info("PATHFINDING_EDITOR_LADDERS_SEED removed the rest of an aborted run: " + path);
         }
 
         private static IEnumerable<Wait> OpenNativeLadderFixture(Step step)
