@@ -153,6 +153,7 @@ namespace ExtraFeatures
             {
                 packetSubscriptionCandidate = packetHookCandidate.GetBaseHook().Observable.Subscribe(OnTransformationPacketReceived);
                 InitializePersistentInfrastructure();
+                RegisterKnightResync();
             }
             catch
             {

@@ -28,6 +28,9 @@ namespace InGameTestFramework
             AutoSendDeliverySteps.Register();
             ObserveSteps.Register();
             AutoSendConfigurationSteps.Register();
+            KnightRepairSteps.Register();
+            if (scenario.Steps.Exists(step => step.Do == "KnightRepair.Arm"))
+                KnightRepairSteps.Install();
             if (scenario.Steps.Exists(step => step.Do == "MoatRescue.ArmResync"))
                     SHCDESE.API.LowLevel.CrusaderLibrary.Instance.LibraryLoaded += LobbySteps.RegisterMoatResyncAtNativeStartup;
                 if (scenario.Steps.Exists(step => step.Do.StartsWith("Paired.MarketRest4", StringComparison.Ordinal)))

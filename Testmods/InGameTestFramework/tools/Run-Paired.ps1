@@ -2916,7 +2916,7 @@ try {
                 $_ -notmatch '^\[Info\s*:InGameTestFramework\]\s+[0-9:.]+ SETTINGS_DEFAULTS reset=\[[^\[\]]*\] without=\[[^\[\]]*\]$' -and
                 $_ -notmatch ('^\[Message:InGameTestFramework\]\s+[0-9:.]+ ' + $runRegex + '[A-Za-z0-9-]*make-desync PASS ExpectPlugin ms=[0-9]+$')
             })
-            $repairSteps = @('MoatRescue.ArmResync', 'AiWallRescue.ArmParkedResync', 'AiWallRescue.ArmEmptyResync')
+            $repairSteps = @('MoatRescue.ArmResync', 'AiWallRescue.ArmParkedResync', 'AiWallRescue.ArmEmptyResync', 'KnightRepair.Arm')
             $expectedRepairs = @($scenario.Does | Where-Object { $_ -cin $repairSteps }).Count
             $unitRepairSteps = @($clientSide.Scenario.Data.steps | Where-Object {
                 $_.do -ceq 'Paired.ArmRepair' -and @($_.args).Count -eq 1 -and $_.args[0] -ceq 'units'
