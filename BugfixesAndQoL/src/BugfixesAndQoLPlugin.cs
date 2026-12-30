@@ -87,6 +87,7 @@ namespace BugfixesAndQoL
             AiEngagePhaseSixFixRuntime.RegisterAgreement();
             AiRaidRetargetFixRuntime.RegisterAgreement();
             BugfixesAndQoLRuntime.RegisterEngageWallAgreement();
+            BugfixesAndQoLRuntime.RegisterOutpostDefenseAgreement();
             BugfixesAndQoLRuntime.RegisterGatehouseCaptureAgreement();
             FixesCompatibility.FixesSiegeCaptureAgreement.Register();
             TrappedUnitRescue.TrappedUnitRescueFeature.RegisterAgreement();

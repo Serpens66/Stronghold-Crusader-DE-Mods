@@ -87,6 +87,7 @@ Managed facts refer to Assembly-CSharp SHA-256 `BC8B6A39…` unless stated. Func
 | 0x87350 | DLL_SetExtendedLordConfig | Preserves signed lordjson values | confirmed, static | [AI_SELL_THRESHOLDS.md](../AI_SELL_THRESHOLDS.md) |
 | 0x182B00 | Unit pass / role counters | Roles 1 and 4 share counter `+0x30E8`; roles 10..20 count `+0x30F0`; rebuilds Lord lookup | confirmed, static | [AIDefensePatrol](../../../../../../Findings/AIDefensePatrol.md), [AI_SIEGE_START.md](../AI_SIEGE_START.md) |
 | 0x40740 | Combat recruitment | Size 1645; DefWalls branch 0x40C97..0x40CB8; returns in siege-recruit mode while siege state != 0 | confirmed, static | [AIDefensePatrol](../../../../../../Findings/AIDefensePatrol.md), [AI_MILITARY_ADMISSION.md](../AI_MILITARY_ADMISSION.md) |
+| 0x183780 | Role counts during death | Selectability alone still admits dying records. The native death marker at raw +0x8F8 is shared by melee, ranged and environmental paths. Role 22 uses separate physical limits. | confirmed, static | [Death before the role count](../AI_MILITARY_ADMISSION.md#death-before-the-role-count-vanilla-facts) |
 | 0x291F0 / 0x29430 / 0x2BAE0 | Role 1 wall assignment / role 4 patrol assignment / patrol group choice | 0x2BAE0 respects defense_patrols, smallest group | confirmed, static | [AIDefensePatrol](../../../../../../Findings/AIDefensePatrol.md) |
 | 0x2D760 / 0x2BC40 / 0x2BF10 / 0x2DB60 | Defense class / window group / fallback storage / slot-0 type set | See [castle defense](#castle-defense-and-patrols) | confirmed, static | [AI_MILITARY_ADMISSION.md](../AI_MILITARY_ADMISSION.md#castle-defense-recruit-allocation-role-1) |
 | 0x119D60 / 0x119C00 | Tribe allocators | 0x119D60: from 4500-owner step -8; 0x119C00 (public Create at 0x11E17C): 1..4499, Alive 2 | confirmed, static | [Findings/Outposts.md](../../../../../../Findings/Outposts.md) |
@@ -398,3 +399,12 @@ Player-record bases: Extender `GamePlayerResources` pointer = `0x379ADD0 + p*0x5
 ### Outpost movement and ladders
 
 - The Keep-door fallback in 0x30620 requires 0x3E650 (leader to target, 0xE2610 mode 0). A ladder alone cannot release this move. Failure returns without selecting another player. [confirmed, disassembly] ([evidence](../OUTPOST_ATTACK_RETARGET.md#outpost-movement-and-ladders-2026-12-28))
+
+### Outposts facing allied defenses
+
+- The target player's ally can own every wall and moat on the approach. The defense search then has no matching owner. In a three-player SP fixture seven groups of 174 idle Knights and Camel Lancers all acquired the same newly built outside woodcutter and moved. The targeted player had no granary. [confirmed, static and local SP] ([allied perimeter](../OUTPOST_ATTACK_RETARGET.md#allied-perimeter-and-an-outside-hut-2026-12-29))
+
+### Raid members during recruitment
+
+- A pending Camel Lancer can occupy a raid slot while the selection gate still excludes it from the role quota. A later join does not propagate an existing attack. [confirmed, disassembly and controlled SP] ([evidence](../RECRUIT_TRANSFORMATION.md#ai-raid-membership-during-recruitment-2026-12-29))
+- A paid peasant can receive a group move, become eligible for another job and keep the old role. Normal workers skip role quotas, but economy and bodyguard refill scans accept them. [confirmed, disassembly and controlled SP] ([evidence](../RECRUIT_TRANSFORMATION.md#civilian-roles-after-interrupted-recruitment-2026-12-29))

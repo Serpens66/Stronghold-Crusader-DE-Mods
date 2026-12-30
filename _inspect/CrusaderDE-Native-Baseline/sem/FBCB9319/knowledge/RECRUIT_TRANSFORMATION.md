@@ -453,3 +453,179 @@ reads GameData.getChimpGoldCost 31 times, once for the hovered maximum
 and ladder check. It refreshes ButtonEnterCreateTroop on hover. MainViewModel
 uses one price read in setCreateTroopText and four direct reads for support
 units in ButtonEnterCreateTroop. TroopCostText includes the selected quantity.
+
+## AI raid membership during recruitment (2026-12-29)
+
+Evidence for the SHA-256 above, canonical x64 disassembly and local controlled SP runs 497-500. All addresses are RVAs.
+
+- The AI branch around 0x40C13 uses 0x292F0. It writes role 2 at manager-relative +0xA82 (GameUnit +0x426). The 28-row lookup at 0x2B780 can match the pending type as well as the current type. The path to 0x11D370 admits the slot to a harassment tribe before transformation finishes.
+- Correction from controlled runs 506-509. At 0x1836B4 a zero selection flag (manager-relative +0x8FC, GameUnit +0x2A0) branches to 0x1839ED. This skips both strength accounting at 0x1836D3/0x1836E2 and role dispatch at 0x183780 (table 0x184EB4). A non-selectable trainee with role 2 does not increment the raid counter. For eligible role 2 the increment at 0x1837F1 targets 0x379DEBC + player * 0x583C. The recruiter checks it at 0x408E2 against 0x2CC10. No tribe ID or raid membership count enters that comparison.
+- Tribe aggregation at 0x11A700 can include the member in totals and type comparisons even when 0x194AA0 returns zero for type 1. AI preselection at 0x11DD10 marks excluded members (+0x428), consumed on the AI path at 0x11B520. In command 9 dispatch at 0x11E960 the switches at 0x11FD01 and 0x120074 exclude type 1. Group membership alone does not establish a melee order.
+- In the offline save fixture, calling 0x1819D0 then 0x292F0 gave tribe 4289/745808 a 54th member, unit 1139/922644, type 1, state 109, role 2 and pending Camel Lancer. In run 500 it was still transforming at tick 24165, transient at 24166 and a live Camel Lancer at 24167. The test supplied building candidates explicitly since the offline mode did not publish the regular list. This establishes the mechanism, not the recruitment state in the original player log.
+- Controlled offline run 504 issued a successful replacement building attack during state 109. The 53 current riders moved (101), while the recruit remained in 109 and later stood in 105 after conversion with the same tribe and GlobalId. The original 53 were still moving towards building 197 at the later sample. This does not establish how long the converted rider would wait with normal periodic AI enabled.
+
+### Active AI and the missing order (2026-12-29)
+
+- 0x1819D0 calls 0x117000 to assign the recruit to a preliminary tribe. 0x11D370 increments the destination count, sets a membership bit, writes leader, group identity and ordinal, then updates the scan start via 0x11E820. It neither removes previous membership nor forwards a previous command. Blind repeated assignment inflates the count. 0x123EA0 decrements even for some stale references, so check the old bit and identity before removal. Removing the final member marks the old tribe for retirement.
+- For slot 180 in 0x3E200's ordinary attack path, 0x2DC30 checks the percentages from 0x11A700, using the threshold 11. The first call checks +0x616 and +0x61A. With a matching live target the second check also considers +0x614. A positive result can preserve the current attack while a late member is idle. Membership alone provides no resumption deadline. The observed refresh of 100 at player +0x379E6DC is not a guaranteed 100-tick retry.
+- Controlled active Saladin skirmish, 4spielerkarte.map, age relative to first hires. Three riders, a fourth hired and a successful command 9 issued at age 70. The test seeded the raid cooldown to 100. In 506 (normal membership) and 507 (role 2 immediately, classification delayed until conversion) the raid counter remained 3 through age 104 and became 4 at 105. At 100 the respective troop counts were 4 and 3. In both runs the fourth member first moved at 1951, when it was alone. This is a measured outcome, not a hardcoded delay.
+- Integration experiment 508/509 additionally used the APIShared order ledger and internal single-member attack initializer at 105. Both recorded movement at 105 and attack state 107 at 1802. In 509 the sole trainee was explicitly removed from preliminary tribe 2 before admission to 4498. No production hooks changed.
+- Exceptions to a generic delayed join include the moat-digger check at 0x4096A (slot 10 versus AIC +0x160) and the engineer check at 0x2EDC7 (slot 165 versus two members). Both read physical tribe size at manager-row +0x5C. Neither can be preserved by a role write alone. See also [AI military admission](AI_MILITARY_ADMISSION.md).
+
+### Mixed cohorts and role 50 (2026-12-29)
+
+Canonical FBCB9319 disassembly. 0x117000 uses player +0x225C (four WORD IDs)
+and +0x2264 (four DWORD globals), or +0x38F8/+0x38FC for type 37. The
+leader removal path at 0x123EA0 → 0x11A2B0 uses the indexed membership
+bits via 0x119F90. For each eligible unit it writes GameUnit +0x2D2 without
+checking that +0x2D4 and +0x2E0 still name that tribe. A stale bit from a
+previous assignment can therefore affect the current leader of another group.
+
+At 0xABD5B the building routine 0xABA20 loads 50. Its tile scan at
+0xABD7E follows the unit chain through +0x8FA (unit manager row). For a
+matching owner at +0x6EE it writes 50 to +0xA82 at 0xABDA8, with no check
+for training state, selectability or prior military role. The other writers
+0xAC0C8 and 0xACCE6 have different surrounding state changes. A value of
+50 alone cannot establish that a unit was previously a raid recruit.
+
+Controlled Saladin runs 511–513 with two outposts, three raid trainees,
+one defender, one patrol member, one home digger and one shock recruit.
+At age 25 the four reservations were each size one while the defender and
+siege quotas were zero. At age 40 those quotas were two and one. In 512
+the first three units kept their preliminary tribe 1/1011 and changed from
+role 2 at age zero to 50 at 25 while still non-selectable in state 109.
+They retained 50 through age 69. Moving the disposable peasants from
+dy 4–24 to dy 42–68 in 513 preserved role 2. That is a position-dependent
+reproduction, not an instruction trace proving which writer ran.
+
+## Reload and physical checks (2026-12-29)
+
+SP RaidJoinProbe 519, 520, 522 on this hash, 4spielerkarte.map, Saladin.
+After the age 78 save and reload, unit 17/1018 retained role 2 and its old
+tribe global ID (1042 for training, 1040 for an injected early admission)
+but the tribe ID and leader became zero. State 109 and timer 9 at age 79.
+519 without detached recovery reached raid quota 4 but tribe size 3.
+520 with recovery also saved during life 4. At age 105 both counts
+were 4 and the same converted camel executed state 101. 522 simulates
+an old admission via native assignment before setting role 2.
+This describes the observed load path, not every possible group.
+
+Static cross-check in the canonical decompilation (lines 35293-35298
+and 35589-35594): physical group comparisons can trigger 30310 and
+303E0 (28945-28994). Those repair loops use live role membership
+without the selection filter of the quota pass. Roles 6/7 therefore
+cannot safely substitute a private pending count for a physical slot.
+
+## Reservations across the load boundary (2026-12-29)
+
+SP 535 and 537, same binary and RaidJoinProbe.raid-reservations,
+save at age 10. At age 12 the trainees still had roles 1,4,5,18,6,
+7,10,22,22,16,17,19,20 and old group globals but zero leader and
+tribe ID. The former groups were None, global 0, count 0. The AI
+storage globals still matched slots 1,170,10,189,166,167,18,165,
+165,15,186,190,192 respectively. The defender, guard and engineers
+were still detached at age 40. In run 540 the defender reused 4498
+(former raid ID) with global 1038. Comparing only the numeric ID
+would therefore misidentify the group. In 542 with slot recovery
+all these reservations matched after load, three raid members joined
+4490, defense/siege/guards/siege engineers were 2/6/2/1 at age 40.
+In the genuine paired save/load 532 the pending AI camel was 3/1028
+on both peers, tribe ID zero after load and across resync at 608.
+These tests do not establish that every save clears every group.
+
+SP 536 also observed a peasant in state 109 with role 17 and target
+WOODCUTTER, not a soldier. Qualification needs the target type.
+
+## Civilian roles after interrupted recruitment (2026-12-29)
+
+Vanilla FBCB9319. RVAs below. Distinguish the role word (unit +0x426,
+manager +0xA82, stride 0x490), selection (manager +0x8FC), training
+and physical group membership.
+
+* 0x182B00 at 0x1836B4 skips to 0x1839ED on zero selection, before
+  the role pass at 0x183780. A normal woodcutter with role 17 adds
+  neither cover (0x379D994) nor siege (0x379DEC0). See 0x2CE40
+  (cover quota) and 0x2FD40 (cover sizing). Likewise roles 6/7
+  (0x379E70C/0x379E714, buyers 0x40430/0x40230) and 2 (0x379DEBC).
+  These are per-owner counters at stride 0x583C. No type whitelist
+  is implied by this gate. 0x19A240 resets selection. In the dispatch
+  table at 0x321CB0 neither peasant nor handlers of worker types
+  3,4,6-8,10-21,31-34,36,53 set selection. The monk is a military unit.
+* 0x12A8F0 advances peasant training in state 109 and credits
+  0x379E6D4 only for qualifying military targets with the pending
+  marker (+0x9CA) and positive phase. See cap readers 0xD5B40,
+  0xD5DE0, 0xD6030, 0xD6290, 0xD6830, 0xD69A0, 0xD6A80, 0xD6B40.
+  State 101 instead follows a path via 0x188340 and can resume.
+  A worker target in 109 does not count towards this military sum.
+* 0x1819D0 commits target (+0x922), state (+0x918), marker and
+  payment (Arab bow 75, debit 0x181DDB). 0x294B0 assigns a siege
+  role and resolves the group via 0x2B8D0 for 0x11D370. The group
+  movement path 0x11B520 can write state 101 at 0x11BF90 to a live
+  unselectable peasant in state 109. The old target can survive.
+  0x190B30 excludes states 4/5/109/106 but accepts 101 without
+  checking military target, role or group. Job allocation via
+  0xB6340, 0x190B30 and 0xB62D0 can overwrite the target without
+  refund or clearing role/group. Military hires 0x1819D0 and
+  0x190CA0 also allow 101. State 101 alone is no proof of a hire.
+* 0x117520 / 0x11A700 can detach workers via 0x123EA0 on staggered
+  group maintenance. 0x194AA0 explicitly spares the peasant, then
+  uses the table at 0x3223D0 (includes the worker types above).
+  Physical size can include a worker until cleanup. Detachment
+  leaves the role. 0x3D840 and 0x3E070 require valid group identity
+  and physical size below selected count minus 1 (role 7) or minus
+  5 (role 6). 0x30310 and 0x303E0 then transfer live same-owner
+  matching roles from outside the destination via 0x123EA0 and
+  0x11D370 without checking type, pending target or selection.
+  Physical size can thus also mask a deficit. An analogous role-17
+  worker refill was not established. 0x2A6B0, 0x2B5F0 and 0x3FE50
+  check machine types when testing the role-21 exception.
+* 0x190B30 sets +0x9CA to 1 too. Never classify by this marker
+  alone. The role-2 checks in 0xBA940/0xBE6D0/0xBED20 are reached
+  by military handlers. 0xA65A0 and 0xA8E40 inspect the first
+  crewman's role 22 to tag a new machine 21, not all workers.
+
+Corroboration, automated SP with APIShared active, 4spielerkarte.map.
+In stress run 547 the Sultan's 461/7934 was observed at relative tick
+3782 as a peasant targeting Arab bow, role 17, state 101, group 4433.
+At 3874 the target was woodcutter in 109. At 3908 the worker still
+belonged to 4433, at 3931 group zero, at 7133 a peasant again with
+role 17. This trace alone cannot identify the original order issuer.
+Controlled SP 548 used native paid hires and group orders. Three of
+14 bows (roles 17/6/7) changed from 109 to 101 on MoveTo at age 3.
+Timers stayed 3 at age 40. Native worker hire at age 42 reused these
+three IDs. At age 80 all three were woodcutters with selection zero,
+two still physically grouped. At 200 all were detached. Siege 11,
+cover and both guard counts zero at 40, 80 and 200.
+
+Controlled SP 549 repeated 548. The training count went from 14
+at age 1 to 11 at age 4 after the moves. At 111 we deliberately
+retagged ten selectable soldiers as seven economy protectors and
+three bodyguards outside their target groups. At 113 we resolved
+empty valid slots 166/167 and invoked 0x3E070 and 0x3D840. Actual
+group sizes became 8 and 4 including woodcutters 2/1006 and 3/1007.
+An explicit MoveTo changed each worker from 9 to 101. At 114 both
+were at state 0, consistent with the unknown-state fallback in
+0x12BC00. At 150 both were detached in state 1. Guard counts stayed
+7/3. No sustained lockup or production loss established. The deficit
+and the subsequent movement order were controlled inputs.
+
+### Order and buyer boundaries
+
+FBCB9319. The European and gold paths both initialize +0x918 as
+a dword (109 with zero resume), +0x986 as 0x0100 (forward phase),
++0x9CA as 1, +0x920 as 0 and +0x922 as the pending type. The worker
+buyer at 0x190B30 uses the same forward direction. Its fifth parameter
+is a job index. The SE transition notification (BulkUnitDetours,
+worker transition hook 3) is inside the function after selection.
+It cannot keep an interrupted peasant out of that selection.
+
+At 0x11B520 the 0x196280 member call can be followed by a fallback
+route and a state 122 write on a failed path. 0x11D6A0 can write
+120 after 0x197050. 0x11E960 includes 101 and 103. 0x122B40 also
+contains those states but tests +0xA9E first (type table 0x3226B0
+is zero for peasant). Its failed route can mark a unit for deletion.
+These are potential order states, not proof every dispatch reaches
+a peasant. In 0x12A8F0 a state-zero restart with the marker changes
++0x986 to 0xFF20 and resume to 4. A reverse transition must not be
+treated as a paid forward hire. In 0x186D10 a forward transition
+to type 1 is a return to peasant, not military training.

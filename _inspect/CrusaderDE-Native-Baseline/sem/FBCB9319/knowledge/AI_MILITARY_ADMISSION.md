@@ -70,6 +70,40 @@ are catapult/Arabian ballista 2, tower/ram 4 and shield 1. Builder entries are
 three engineers. Construction inheritance must account for every contributor,
 not just the final attached crew or native role-21 classification's first engineer.
 
+## Death before the role count [Vanilla facts]
+
+In the 1835F0 loop, 18361A skips empty slots and 1836B4 checks native
+selectability, not combat life. The strength path at 1836D3, the type work
+at 18371C and the lord exclusion precede the role dispatch at 183780.
+R11 points to the unit record before the GameUnit bias of 65C. Life is
+the word at 6E4, committed death at 8F8 and role at A82. Neither the
+death word nor life 3 is excluded by the role dispatch. Its common exit
+183945 still processes per-type links before the next record.
+
+The 184EB4 table maps roles 0, 1/4, 2, 6, 7 and 21 to 379DEB4,
+379DEB8, 379DEBC, 379E70C, 379E714 and 379E6EC respectively. Role 10
+precedes the engineer exclusion. Roles 10 through 20 each contribute
+one specialist (379D978 + 4*(role-10)) and one siege total (379DEC0).
+3, 5, 8, 9 and values above 21 have no increment here. In particular
+22 uses separate physical checks. These are player-relative RVAs with
+stride 583C, not offsets in the managed player structure.
+
+The projectile-named word is shared with melee (199338), fire (1925C2),
+disease (192958), projectile threshold and regular branches (192F87,
+1932FC), killing pit (C71DE), area damage (C1C3A), volley (DD92D)
+and falls (19B08E/19B0FF). Neither a particular death animation nor
+zero HP alone expresses the same predicate. See also
+[GATEHOUSE_LIVING_CAPTURE.md](GATEHOUSE_LIVING_CAPTURE.md) and
+[ENEMY_HP_MULTIPLIER.md](ENEMY_HP_MULTIPLIER.md).
+
+Integration evidence, not a universal death timer: SP run 583 on
+4spielerkarte.map with the unfiltered producer showed four selectable
+role-2 records with death word 1 and zero HP, out of their tribe. The
+counter fell 201 ticks after each marker. In 586 with the role filter
+it fell at the next observed tick for each death. In 587 the melee
+path set the same word on 18 records across defense, guards, raid
+engineers and siege roles while life still read 2.
+
 ## Quota counts versus real strength
 
 `1835F0` starts the natural fold; `183780` is its role-10 contribution boundary.

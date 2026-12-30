@@ -1,0 +1,130 @@
+{
+  "enabled": true,
+  "quitWhenDone": true,
+  "quitDelayMs": 6000,
+  "series": "MP-raid-training",
+  "role": "client",
+  "steps": [
+    {
+      "id": "menu",
+      "do": "WaitMainMenu",
+      "timeoutMs": 180000,
+      "stopOnFail": true,
+      "allowErrors": true
+    },
+    {
+      "id": "observe",
+      "do": "Observe.Arm",
+      "timeoutMs": 30000,
+      "stopOnFail": true,
+      "args": [
+        "25",
+        "3"
+      ]
+    },
+    {
+      "id": "arm",
+      "do": "Raid.ArmTraining",
+      "stopOnFail": true
+    },
+    {
+      "id": "lobby",
+      "do": "Mp.Follow",
+      "args": [
+        "lobby"
+      ],
+      "timeoutMs": 300000,
+      "stopOnFail": true
+    },
+    {
+      "id": "setup",
+      "do": "Paired.WaitCheckpoint",
+      "timeoutMs": 180000,
+      "stopOnFail": true,
+      "args": [
+        "host-built"
+      ]
+    },
+    {
+      "id": "ready",
+      "do": "Mp.Ready",
+      "timeoutMs": 180000,
+      "stopOnFail": true,
+      "allowErrors": true
+    },
+    {
+      "id": "play",
+      "do": "Mp.Follow",
+      "args": [
+        "mission"
+      ],
+      "timeoutMs": 90000,
+      "stopOnFail": true
+    },
+    {
+      "id": "real-mp",
+      "do": "Mp.ExpectRealMultiplayer",
+      "stopOnFail": true
+    },
+    {
+      "id": "mission",
+      "do": "Observe.Mission",
+      "timeoutMs": 30000,
+      "stopOnFail": true
+    },
+    {
+      "id": "sync",
+      "do": "WaitTicks",
+      "timeoutMs": 50000,
+      "stopOnFail": true,
+      "args": [
+        "1"
+      ]
+    },
+    {
+      "id": "conversion",
+      "do": "Raid.ExpectConversion",
+      "timeoutMs": 130000,
+      "stopOnFail": true,
+      "args": [
+        "3"
+      ]
+    },
+    {
+      "id": "watch",
+      "do": "WaitTicks",
+      "timeoutMs": 50000,
+      "stopOnFail": true,
+      "args": [
+        "150"
+      ]
+    },
+    {
+      "id": "partner",
+      "do": "Paired.WaitCheckpoint",
+      "timeoutMs": 150000,
+      "stopOnFail": true,
+      "args": [
+        "host-left"
+      ]
+    },
+    {
+      "id": "leave",
+      "do": "QuitToMenu",
+      "timeoutMs": 50000,
+      "stopOnFail": true
+    }
+  ],
+  "relay": [
+    {
+      "from": "host",
+      "step": "prebuild",
+      "checkpoint": "host-built"
+    },
+    {
+      "from": "host",
+      "step": "leave",
+      "checkpoint": "host-left"
+    }
+  ]
+}

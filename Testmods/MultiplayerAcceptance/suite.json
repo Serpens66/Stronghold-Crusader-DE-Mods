@@ -193,6 +193,10 @@
     "Raid.BuildTarget",
     "Raid.Contribution",
     "Raid.ExpectRecruit",
+    "Raid.ArmTraining",
+    "Raid.ArmHold",
+    "Raid.WaitHold",
+    "Raid.ExpectConversion",
     "Raid.FarmDamage",
     "Raid.World",
     "Savegame.SelectSingleplayer",
@@ -680,6 +684,25 @@
       "id": "MP-raid-observe-host",
       "role": "host",
       "client": "MP-raid-observe-client.json"
+    },
+    {
+      "id": "MP-raid-recovery-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-raid-recovery-host",
+      "testPlugins": ["MakeDesync"],
+      "role": "host",
+      "client": "MP-raid-recovery-client.json"
+    },
+    {
+      "id": "MP-raid-training-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-raid-training-host",
+      "role": "host",
+      "client": "MP-raid-training-client.json"
     },
     {
       "id": "MP-resync-exit-client",

@@ -1,0 +1,37 @@
+{
+  "suite": "RaidJoinProbe",
+  "kind": "api",
+  "guid": "RaidJoinProbe_Serp",
+  "tests": [
+    {
+      "id": "RaidJoinProbe.raid-civil",
+      "scenario": "raid-civil",
+      "role": "sp"
+    },
+    {
+      "id": "RaidJoinProbe.raid-recruitment",
+      "scenario": "raid-recruitment",
+      "role": "sp"
+    },
+    {
+      "id": "RaidJoinProbe.raid-load",
+      "scenario": "raid-load",
+      "role": "sp"
+    },
+    {
+      "id": "RaidJoinProbe.raid-legacy",
+      "scenario": "raid-legacy",
+      "role": "sp"
+    },
+    {
+      "id": "RaidJoinProbe.raid-reservations",
+      "scenario": "raid-reservations",
+      "role": "sp"
+    },
+    {
+      "id": "RaidJoinProbe.raid-stress",
+      "scenario": "raid-stress",
+      "role": "sp"
+    }
+  ]
+}

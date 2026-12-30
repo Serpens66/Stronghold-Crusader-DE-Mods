@@ -112,6 +112,11 @@ namespace BugfixesAndQoL
         private static volatile bool engageWallAgreed;
         private static bool engageWallWorldAllowed;
         private static IDisposable engageWallLifecycle;
+        private static AiOutpostDefenseTargetFix processAiOutpostDefense;
+        private const string OutpostDefenseAgreementFeature = AiOutpostDefenseTargetFix.Agreement;
+        private static volatile bool outpostDefenseAgreed;
+        private static bool outpostDefenseWorldAllowed;
+        private static IDisposable outpostDefenseLifecycle;
         private static AiOutpostRetargetFix processAiOutpostRetargetFix;
         private static APIShared.Economy.AiMarketSellRegistration processAiSellThresholdPolicy;
         private static bool aiRaidRetargetInitializationAttempted;
@@ -338,6 +343,9 @@ namespace BugfixesAndQoL
         internal static void RegisterEngageWallAgreement() =>
             APIShared.Multiplayer.SimulationAgreement.Register(BugfixesAndQoLPlugin.PluginGuid, EngageWallAgreementFeature, false,
                 () => processAiEngageWall?.CheckIntegrity() == true, enabled => engageWallAgreed = enabled);
+        internal static void RegisterOutpostDefenseAgreement() =>
+            APIShared.Multiplayer.SimulationAgreement.Register(BugfixesAndQoLPlugin.PluginGuid, OutpostDefenseAgreementFeature, false,
+                () => processAiOutpostDefense?.CheckIntegrity() == true, enabled => outpostDefenseAgreed = enabled);
 
         public void InitializeNative(CrusaderLibraryLoadContext context, bool isFixedLayoutHashValidated)
         {
@@ -520,6 +528,28 @@ namespace BugfixesAndQoL
                     wall.SetEnabled(false);
                 });
             });
+            TryInitializePersistentFeature("AI outpost defense", () =>
+            {
+                if (processAiOutpostDefense != null) return;
+                var wall = new AiOutpostDefenseTargetFix(log);
+                processAiOutpostDefense = wall;
+                wall.Install(context, isFixedLayoutHashValidated, false);
+                outpostDefenseLifecycle = Shared.GameplaySessionLifecycle.SubscribeStarted(log, mission =>
+                {
+                    bool ready = wall.CheckIntegrity();
+                    bool multiplayer = mission.Mode.IsRealMultiplayer;
+                    outpostDefenseWorldAllowed = ready && mission.Mode.Kind != APIShared.GameModes.GameModeKind.Unknown &&
+                        !mission.Mode.HasConflictingCustomizedOrigin && (!multiplayer || outpostDefenseAgreed);
+                    if (multiplayer && outpostDefenseAgreed && !outpostDefenseWorldAllowed)
+                        APIShared.Multiplayer.SimulationAgreement.ReportFault(BugfixesAndQoLPlugin.PluginGuid,
+                            OutpostDefenseAgreementFeature, "world-activation-failed", "The agreed AI outpost defense could not start.");
+                    wall.SetEnabled(outpostDefenseWorldAllowed && settings.EnableMod && settings.EnableAiOutpostDefenseTargetFix);
+                }, () =>
+                {
+                    outpostDefenseWorldAllowed = false;
+                    wall.SetEnabled(false);
+                });
+            });
             TryInitializePersistentFeature("AI market pending demand", () =>
                 AI.Market.MarketDemandFeature.Initialize(context, log, settings));
             TryInitializePersistentFeature("AI sell threshold safety", () =>
@@ -601,6 +631,8 @@ namespace BugfixesAndQoL
                 settings.EnableMod && settings.EnableAiEngageTargetFix));
             TryApplyFeature("AI engage wall fallback", () => processAiEngageWall?.SetEnabled(
                 engageWallWorldAllowed && settings.EnableMod && settings.EnableAiEngageTargetFix));
+            TryApplyFeature("AI outpost defense", () => processAiOutpostDefense?.SetEnabled(
+                outpostDefenseWorldAllowed && settings.EnableMod && settings.EnableAiOutpostDefenseTargetFix));
             processNativeTannerFade?.SetEnabled(
                 settings.EnableMod && settings.EnableTanneryAnimationFix);
             TryApplyFeature(
