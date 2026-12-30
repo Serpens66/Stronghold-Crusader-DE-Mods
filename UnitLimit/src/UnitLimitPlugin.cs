@@ -19,7 +19,7 @@ namespace UnitLimit
 
         public const string PluginGuid = "UnitLimit_Serp";
         public const string PluginName = "Unit Limit";
-        public const string PluginVersion = "1.0.116";
+        public const string PluginVersion = "1.0.117";
 
         private UnitLimitRuntime runtime;
         private int libraryInitializationStarted;
@@ -44,6 +44,8 @@ namespace UnitLimit
             Settings = new UnitLimitLobbyViewModel();
             runtime = new UnitLimitRuntime(Logger, Settings,
                 Shared.DebugLogHelper.DiagnosticsEnabled && verboseUnitEventLogging.Value);
+            // Unity thread, before any lobby manifest: the agreement requires both.
+            runtime.RegisterExternalLimitAgreement();
             CrusaderLibrary.Instance.LibraryLoaded += OnCrusaderLibraryLoaded;
         }
 
