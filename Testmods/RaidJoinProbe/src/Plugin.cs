@@ -152,11 +152,23 @@ namespace RaidJoinProbe
                             eMappers.MAPPER_WOODSMAN, 0, out int id, out _)) target = id;
             if (scenario == "raid-stress")
             {
-                for (int y = 8; y < 32 && alternate == 0; y += 3)
-                    for (int x = 24; x >= -24 && alternate == 0; x -= 3)
-                        if (GameTileManagerAPI.Instance.IsTileInsideMapBounds((int)door.X + x, (int)door.Y + y) &&
-                            run.TrySpawnBuilding(mission, 1, (int)door.X + x, (int)door.Y + y,
-                                eMappers.MAPPER_WOODSMAN, 0, out int replacement, out _)) alternate = replacement;
+                // Test order inheritance separately from surviving the entire
+                // approach to a defended keep. Place the replacement on the
+                // route from Saladin, away from both starting garrisons.
+                int mx = location.Item1 + ((int)door.X - location.Item1) / 3;
+                int my = location.Item2 + ((int)door.Y - location.Item2) / 3;
+                for (int dy = -9; dy <= 9 && alternate == 0; dy += 3)
+                    for (int dx = -9; dx <= 9 && alternate == 0; dx += 3)
+                    {
+                        int x = mx + dx, y = my + dy;
+                        if (Math.Max(Math.Abs(x - location.Item1), Math.Abs(y - location.Item2)) < 45 ||
+                            Math.Max(Math.Abs(x - (int)door.X), Math.Abs(y - (int)door.Y)) < 60 ||
+                            !GameTileManagerAPI.Instance.IsTileInsideMapBounds(x, y)) continue;
+                        if (!run.TrySpawnBuilding(mission, 1, x, y, eMappers.MAPPER_WOODSMAN, 0,
+                            out int replacement, out _)) continue;
+                        alternate = replacement;
+                        Note($"replacement={alternate} at={x},{y} origin={location.Item1},{location.Item2} defender={door.X},{door.Y}");
+                    }
                 Require(alternate > 0 && alternate != target, "replacement hut");
                 Require(run.InSimulation(mission, () =>
                 {
@@ -398,7 +410,14 @@ namespace RaidJoinProbe
                     *(int*)(row + 0x379E6DC) = 100;
                     Require(tribes.AttackBuildingEx(group, target, (int)hut->r_GlobalId), "attack");
                 }
-                Require(UnitAccess.TryGetById(units, joiner, out var u, out _) && u->r_GlobalId == uid, "identity");
+                if (!UnitAccess.TryGetById(units, joiner, out var u, out _) || u->r_GlobalId != uid)
+                    throw new InvalidOperationException($"lost identity age={age} slot={joiner}/{uid} last={lastObserved}");
+                if (age >= 105 && (age % 100 == 0 || lastHealth != u->r_CurrentHealth || u->r_AIState == 107))
+                {
+                    lastHealth = u->r_CurrentHealth;
+                    lastObserved = $"age={age} at={u->r_CurrentTilePositionX},{u->r_CurrentTilePositionY} hp={lastHealth} state={u->r_AIState} group={u->r_TribeId} target={g->N00000580 >> 16}";
+                    Note("tracking " + lastObserved);
+                }
                 int count = *(int*)(row + 0x379DEBC);
                 if (age == 70 || age == 78 || age == 79 || age == 100 || (age >= 102 && age <= 105) || age == 115 || u->r_AIState == 107)
                     Note($"age={age} id={joiner}/{uid} type={u->r_UnitChimp} state={u->r_AIState} role={u->r_AITribeRole} " +
@@ -722,6 +741,8 @@ namespace RaidJoinProbe
             }
         }
 
+        private long lastHealth = -1;
+        private string lastObserved;
         private bool reached;
         private readonly string scenario;
         private volatile int ageNow;
