@@ -461,7 +461,9 @@ namespace BugfixesAndQoL
             }
             try
             {
-                VanillaPerformance.VanillaPerformanceFeature.Install(Logger, Settings, context);
+                bool compactSelection = Config.Bind("Performance", "CompactSelectionStorage", false,
+                    "Use selection-sized PlayState arrays with Vanilla performance optimizations. Leave off for mods that expect 10000 entries. Restart to apply.").Value;
+                VanillaPerformance.VanillaPerformanceFeature.Install(Logger, Settings, context, compactSelection);
             }
             catch (Exception ex)
             {

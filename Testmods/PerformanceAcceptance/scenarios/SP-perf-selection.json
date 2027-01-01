@@ -1,0 +1,16 @@
+{"enabled":true,"series":"SP-perf-selection","role":"sp","quitWhenDone":true,"steps":[
+  {"id":"s1","do":"WaitMainMenu","args":[],"timeoutMs":60000,"stopOnFail":true,"allowErrors":true},
+  {"id":"s2","do":"Perf.Install","args":[],"timeoutMs":60000,"stopOnFail":true},
+  {"id":"s3","do":"RandomEvents","args":["off"],"timeoutMs":60000,"stopOnFail":true},
+  {"id":"s4","do":"Skirmish.Open","args":[],"timeoutMs":60000,"stopOnFail":true},
+  {"id":"s5","do":"Lobby.SelectMap","args":["4spielerkarte.map"],"timeoutMs":60000,"stopOnFail":true},
+  {"id":"s6","do":"Lobby.AddCustomAi","args":["DoNothing"],"timeoutMs":60000,"stopOnFail":true},
+  {"id":"s7","do":"Lobby.StartPositions","args":["0","1"],"timeoutMs":60000,"stopOnFail":true},
+  {"id":"s8","do":"Lobby.Play","args":[],"timeoutMs":60000,"stopOnFail":true},
+  {"id":"s9","do":"AiMilitary.ResumeBriefing","args":[],"timeoutMs":60000,"stopOnFail":true},
+  {"id":"s10","do":"Pause","args":["off"],"timeoutMs":60000,"stopOnFail":true},
+  {"id":"s11","do":"Speed","args":["90"],"timeoutMs":60000,"stopOnFail":true},
+  {"id":"s12","do":"WaitTicks","args":["100"],"timeoutMs":60000,"stopOnFail":true},
+  {"id":"s13","do":"Perf.Selection","args":[],"timeoutMs":200000,"stopOnFail":true},
+  {"id":"s14","do":"QuitToMenu","args":[],"timeoutMs":60000,"stopOnFail":true}
+]}

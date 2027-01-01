@@ -1,0 +1,233 @@
+{
+  "enabled": true,
+  "series": "SP-continuation",
+  "role": "sp",
+  "quitWhenDone": true,
+  "steps": [
+    {
+      "id": "menu",
+      "do": "WaitMainMenu",
+      "timeoutMs": 180000,
+      "stopOnFail": true,
+      "allowErrors": true
+    },
+    {
+      "id": "track",
+      "do": "Continuation.Track",
+      "args": [],
+      "timeoutMs": 170000,
+      "stopOnFail": true
+    },
+    {
+      "id": "no-random",
+      "do": "RandomEvents",
+      "args": [
+        "off"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "skirmish",
+      "do": "Skirmish.Open",
+      "timeoutMs": 30000,
+      "stopOnFail": true
+    },
+    {
+      "id": "map",
+      "do": "Lobby.SelectMap",
+      "args": [
+        "testanimals.map"
+      ],
+      "timeoutMs": 30000,
+      "stopOnFail": true
+    },
+    {
+      "id": "ai",
+      "do": "Lobby.AddAI",
+      "args": [
+        "6",
+        "1"
+      ],
+      "timeoutMs": 170000,
+      "stopOnFail": true
+    },
+    {
+      "id": "positions",
+      "do": "Lobby.StartPositions",
+      "args": [
+        "0",
+        "1"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "peace",
+      "do": "Lobby.PeaceTime",
+      "args": [
+        "60"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "play",
+      "do": "Lobby.Play",
+      "timeoutMs": 90000,
+      "stopOnFail": true
+    },
+    {
+      "id": "briefing",
+      "do": "AiMilitary.ResumeBriefing",
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "unpause",
+      "do": "Pause",
+      "args": [
+        "off"
+      ],
+      "timeoutMs": 15000,
+      "stopOnFail": true
+    },
+    {
+      "id": "advance",
+      "do": "WaitTicks",
+      "args": [
+        "349"
+      ],
+      "timeoutMs": 45000,
+      "stopOnFail": true
+    },
+    {
+      "id": "pause",
+      "do": "Pause",
+      "args": [
+        "on"
+      ],
+      "timeoutMs": 45000,
+      "stopOnFail": true
+    },
+    {
+      "id": "asave",
+      "do": "Continuation.Save",
+      "args": [],
+      "timeoutMs": 170000,
+      "stopOnFail": true
+    },
+    {
+      "id": "aresume",
+      "do": "Pause",
+      "args": [
+        "off"
+      ],
+      "timeoutMs": 170000,
+      "stopOnFail": true
+    },
+    {
+      "id": "atail",
+      "do": "WaitTicks",
+      "args": [
+        "439"
+      ],
+      "timeoutMs": 170000,
+      "stopOnFail": true
+    },
+    {
+      "id": "aexit",
+      "do": "QuitToMenu",
+      "args": [],
+      "timeoutMs": 170000,
+      "stopOnFail": true
+    },
+    {
+      "id": "first-aload",
+      "do": "Continuation.Reload",
+      "args": [],
+      "timeoutMs": 170000,
+      "stopOnFail": true
+    },
+    {
+      "id": "first-aunpause",
+      "do": "Pause",
+      "args": [
+        "off"
+      ],
+      "timeoutMs": 170000,
+      "stopOnFail": true
+    },
+    {
+      "id": "first-acompare",
+      "do": "WaitTicks",
+      "args": [
+        "175"
+      ],
+      "timeoutMs": 170000,
+      "stopOnFail": true
+    },
+    {
+      "id": "first-apause",
+      "do": "Pause",
+      "args": [
+        "on"
+      ],
+      "timeoutMs": 170000,
+      "stopOnFail": true
+    },
+    {
+      "id": "first-quit",
+      "do": "QuitToMenu",
+      "args": [],
+      "timeoutMs": 170000,
+      "stopOnFail": true
+    },
+    {
+      "id": "repeat-aload",
+      "do": "Continuation.Reload",
+      "args": [],
+      "timeoutMs": 170000,
+      "stopOnFail": true
+    },
+    {
+      "id": "repeat-aunpause",
+      "do": "Pause",
+      "args": [
+        "off"
+      ],
+      "timeoutMs": 170000,
+      "stopOnFail": true
+    },
+    {
+      "id": "repeat-acompare",
+      "do": "WaitTicks",
+      "args": [
+        "175"
+      ],
+      "timeoutMs": 170000,
+      "stopOnFail": true
+    },
+    {
+      "id": "repeat-apause",
+      "do": "Pause",
+      "args": [
+        "on"
+      ],
+      "timeoutMs": 170000,
+      "stopOnFail": true
+    },
+    {
+      "id": "verify",
+      "do": "Continuation.Verify",
+      "stopOnFail": true,
+      "timeoutMs": 30000
+    },
+    {
+      "id": "repeat-quit",
+      "do": "QuitToMenu",
+      "args": [],
+      "timeoutMs": 170000,
+      "stopOnFail": true
+    }
+  ]
+}

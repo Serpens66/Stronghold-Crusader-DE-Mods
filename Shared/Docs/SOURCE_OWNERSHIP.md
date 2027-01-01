@@ -33,6 +33,14 @@ Changing an APIShared internal helper must not change a mod's compiled helpers.
 Do not add source links in either direction to avoid this boundary.
 Tests may intentionally compile both independent implementations.
 
+The sole production exception is VanillaQoL/VanillaQoL.csproj. This standalone
+alternative to the modpack embeds selected APIShared sources to preserve UI
+parity. Review additions individually in Tools/Validation/VanillaQoL-sources.txt.
+The boundary check evaluates Release compile items including wildcards, checks
+references and plugin metadata, and inspects the Release DLL when present.
+Packaging checks the freshly built DLL. APIShared must remain an incompatibility,
+never a plugin or assembly dependency.
+
 The API's helpers were initialized from commit `a7888900e` and then isolated.
 Each API-owned file records its original source path. These are independent
 implementations, not fallback variants, generated copies or synchronization inputs.

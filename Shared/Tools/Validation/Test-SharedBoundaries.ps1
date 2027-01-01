@@ -42,6 +42,11 @@ if ($modRoot) {
 }
 $projects = @($projects) + @($activeProjects | ForEach-Object { Get-Item -LiteralPath (Get-BoundaryInventoryPath $_) })
 $projects = @($projects | Sort-Object FullName -Unique)
+$standaloneProject = Join-Path $Workspace 'VanillaQoL\VanillaQoL.csproj'
+$standaloneSources = @()
+if ($projects.FullName -contains $standaloneProject) {
+    $standaloneSources = @(& (Join-Path $PSScriptRoot 'Test-VanillaQoLBoundary.ps1') -Workspace $Workspace)
+}
 if ($ModDirectory) {
 
     $projects = @($projects | Where-Object {
@@ -62,6 +67,8 @@ if ($ModDirectory) {
         foreach ($project in $projects) {
             [xml]$independentXml = [IO.File]::ReadAllText($project.FullName)
             foreach ($entry in $independentXml.SelectNodes('//*[local-name()="Reference" or local-name()="ProjectReference" or local-name()="Compile"]')) {
+                # The standalone compile list (including globs and adapters) was evaluated above.
+                if ($project.FullName -eq $standaloneProject -and $entry.LocalName -eq 'Compile') { continue }
                 if ($entry.OuterXml -match '(?i)APIShared') { throw 'IndependentRuntime cannot exclude a declared APIShared dependency.' }
             }
         }
@@ -87,6 +94,7 @@ foreach ($project in $projects) {
         }
         if (-not $testProject -and -not $project.FullName.StartsWith($apiRoot + '\', [StringComparison]::OrdinalIgnoreCase) -and
             $target.StartsWith((Join-Path $apiRoot 'src') + '\', [StringComparison]::OrdinalIgnoreCase)) {
+            if ($project.FullName -eq $standaloneProject -and $entry.LocalName -eq 'Compile' -and $target -in $standaloneSources) { continue }
             throw "Production consumer compiles APIShared source instead of using its public assembly: $target"
         }
     }

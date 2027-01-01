@@ -517,8 +517,8 @@ namespace Pathfinding.UnitCommands
 
         private bool IsMovingAttackGroundTile(int tile, int region) =>
             region > 0 && IsValidTileId(tile) && pathRegionGrid[tile] == region && nativeBuildingLayer[tile] == 0 &&
-            (tileFlags[tile] & OrdinaryWalkableTileFlag) != 0 &&
-            (tileFlags[tile] & (CursorSpecialStructureTileFlagMask | CompletedMoatTileFlag | MovementBlockedLowTileFlagMask)) == 0;
+            (tileFlags[tile] & (CompletedMoatTileFlag | MovementBlockedLowTileFlagMask)) == 0 &&
+            IsOrdinaryGroundCandidate(tile);
 
         private bool IsMovingAttackGroundEdge(int from, int to, int direction, out bool moat, out bool structure)
         {

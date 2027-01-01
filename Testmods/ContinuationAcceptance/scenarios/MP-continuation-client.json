@@ -1,0 +1,246 @@
+{
+  "enabled": true,
+  "quitWhenDone": true,
+  "quitDelayMs": 6000,
+  "series": "MP-continuation",
+  "role": "client",
+  "steps": [
+    {
+      "id": "menu",
+      "do": "WaitMainMenu",
+      "timeoutMs": 180000,
+      "stopOnFail": true,
+      "allowErrors": true
+    },
+    {
+      "id": "observe",
+      "do": "Observe.Arm",
+      "timeoutMs": 30000,
+      "stopOnFail": true,
+      "args": [
+        "100",
+        "3"
+      ]
+    },
+    {
+      "id": "hold",
+      "do": "Continuation.Track",
+      "args": [
+        "client"
+      ],
+      "timeoutMs": 170000,
+      "stopOnFail": true
+    },
+    {
+      "id": "lobby",
+      "do": "Mp.Follow",
+      "args": [
+        "lobby"
+      ],
+      "timeoutMs": 300000,
+      "stopOnFail": true
+    },
+    {
+      "id": "setup",
+      "do": "Paired.WaitCheckpoint",
+      "timeoutMs": 180000,
+      "stopOnFail": true,
+      "args": [
+        "host-built"
+      ]
+    },
+    {
+      "id": "ready",
+      "do": "Mp.Ready",
+      "timeoutMs": 180000,
+      "stopOnFail": true,
+      "allowErrors": true
+    },
+    {
+      "id": "play",
+      "do": "Mp.Follow",
+      "args": [
+        "mission"
+      ],
+      "timeoutMs": 90000,
+      "stopOnFail": true
+    },
+    {
+      "id": "real-mp",
+      "do": "Mp.ExpectRealMultiplayer",
+      "stopOnFail": true
+    },
+    {
+      "id": "mission",
+      "do": "Observe.Mission",
+      "timeoutMs": 30000,
+      "stopOnFail": true
+    },
+    {
+      "id": "sync",
+      "do": "WaitTicks",
+      "timeoutMs": 50000,
+      "stopOnFail": true,
+      "args": [
+        "1"
+      ]
+    },
+    {
+      "id": "check-original",
+      "do": "Continuation.Advantage",
+      "args": [
+        "5"
+      ],
+      "stopOnFail": true,
+      "timeoutMs": 30000
+    },
+    {
+      "id": "issued",
+      "do": "WaitTicks",
+      "args": [
+        "364"
+      ],
+      "timeoutMs": 850000,
+      "stopOnFail": true,
+      "allowErrors": true
+    },
+    {
+      "id": "save-file",
+      "do": "Mp.AwaitSaveFile",
+      "timeoutMs": 150000,
+      "stopOnFail": true
+    },
+    {
+      "id": "host-left",
+      "do": "Paired.WaitCheckpoint",
+      "args": [
+        "host-training-left"
+      ],
+      "timeoutMs": 120000,
+      "stopOnFail": true
+    },
+    {
+      "id": "leave-first",
+      "do": "QuitToMenu",
+      "timeoutMs": 50000,
+      "stopOnFail": true
+    },
+    {
+      "id": "reload-lobby",
+      "do": "Mp.Follow",
+      "args": [
+        "lobby",
+        "fresh"
+      ],
+      "timeoutMs": 300000,
+      "stopOnFail": true
+    },
+    {
+      "id": "reload-ready",
+      "do": "Mp.Ready",
+      "timeoutMs": 180000,
+      "stopOnFail": true,
+      "allowErrors": true
+    },
+    {
+      "id": "load",
+      "do": "Mp.Follow",
+      "args": [
+        "mission",
+        "fresh"
+      ],
+      "timeoutMs": 240000,
+      "stopOnFail": true
+    },
+    {
+      "id": "reload-mp",
+      "do": "Mp.ExpectRealMultiplayer",
+      "stopOnFail": true
+    },
+    {
+      "id": "reload-visible",
+      "do": "Mp.WaitSaveVisible",
+      "args": [
+        "2"
+      ],
+      "timeoutMs": 30000,
+      "stopOnFail": true
+    },
+    {
+      "id": "reload-ticks",
+      "do": "WaitTicks",
+      "args": [
+        "35"
+      ],
+      "timeoutMs": 30000,
+      "stopOnFail": true
+    },
+    {
+      "id": "check-reload",
+      "do": "Continuation.Advantage",
+      "args": [
+        "5"
+      ],
+      "stopOnFail": true,
+      "timeoutMs": 30000
+    },
+    {
+      "id": "held",
+      "do": "Observe.Mission",
+      "args": [],
+      "timeoutMs": 170000,
+      "stopOnFail": true
+    },
+    {
+      "id": "repair",
+      "do": "Paired.ArmRepair",
+      "args": [
+        "units"
+      ],
+      "timeoutMs": 170000,
+      "stopOnFail": true
+    },
+    {
+      "id": "restored",
+      "do": "WaitTicks",
+      "args": [
+        "490"
+      ],
+      "timeoutMs": 100000,
+      "stopOnFail": true,
+      "allowErrors": true
+    },
+    {
+      "id": "check-repair",
+      "do": "Continuation.Advantage",
+      "args": [
+        "5"
+      ],
+      "stopOnFail": true,
+      "timeoutMs": 30000
+    },
+    {
+      "id": "verify",
+      "do": "Continuation.Verify",
+      "stopOnFail": true,
+      "timeoutMs": 30000
+    },
+    {
+      "id": "observe-after",
+      "do": "WaitTicks",
+      "args": [
+        "250"
+      ],
+      "timeoutMs": 170000,
+      "stopOnFail": true,
+      "allowErrors": true
+    }
+  ],
+  "relay": [
+    {
+      "from": "host",
+      "step": "settle-lobby",
+      "checkpoint": "host-built"
+    }
+  ]
+}

@@ -1,0 +1,183 @@
+{
+  "enabled": true,
+  "quitWhenDone": true,
+  "series": "MP-perf-resync",
+  "role": "host",
+  "relay": [
+    {
+      "from": "client",
+      "step": "check",
+      "checkpoint": "client-camera-done"
+    },
+    {
+      "from": "client",
+      "step": "repair",
+      "checkpoint": "repair-done"
+    }
+  ],
+  "steps": [
+    {
+      "id": "menu",
+      "do": "WaitMainMenu",
+      "timeoutMs": 180000,
+      "stopOnFail": true
+    },
+    {
+      "id": "make-desync",
+      "do": "ExpectPlugin",
+      "args": [
+        "MakeDesync_Serp",
+        "0.2.2"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "install",
+      "do": "Perf.Install",
+      "args": [],
+      "timeoutMs": 60000,
+      "stopOnFail": true
+    },
+    {
+      "id": "owners",
+      "do": "Perf.Owners",
+      "args": [],
+      "timeoutMs": 60000,
+      "stopOnFail": true
+    },
+    {
+      "id": "host",
+      "do": "Mp.Host",
+      "args": [
+        "DoHostDefault",
+        "private"
+      ],
+      "timeoutMs": 70000,
+      "stopOnFail": true
+    },
+    {
+      "id": "map",
+      "do": "Lobby.SelectMap",
+      "args": [
+        "Back to Back.map"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "members",
+      "do": "Mp.WaitMembers",
+      "args": [
+        "2"
+      ],
+      "timeoutMs": 300000,
+      "stopOnFail": true
+    },
+    {
+      "id": "places",
+      "do": "Lobby.StartPositions",
+      "args": [
+        "0",
+        "1"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "peace",
+      "do": "Lobby.PeaceTime",
+      "args": [
+        "0"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "speed",
+      "do": "Lobby.GameSpeed",
+      "args": [
+        "80",
+        "no-autosave"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "ready",
+      "do": "Mp.Ready",
+      "args": [
+        "after-peers"
+      ],
+      "timeoutMs": 180000,
+      "allowErrors": true,
+      "stopOnFail": true
+    },
+    {
+      "id": "play",
+      "do": "Lobby.Play",
+      "timeoutMs": 240000,
+      "stopOnFail": true
+    },
+    {
+      "id": "real-mp",
+      "do": "Mp.ExpectRealMultiplayer",
+      "stopOnFail": true
+    },
+    {
+      "id": "pan",
+      "do": "Perf.PairedPan",
+      "args": [],
+      "timeoutMs": 160000,
+      "stopOnFail": true
+    },
+    {
+      "id": "sync",
+      "do": "Paired.WaitCheckpoint",
+      "args": [
+        "repair-done"
+      ],
+      "timeoutMs": 180000,
+      "stopOnFail": true
+    },
+    {
+      "id": "after",
+      "do": "Mp.ExpectRealMultiplayer",
+      "args": [],
+      "timeoutMs": 180000,
+      "stopOnFail": true
+    },
+    {
+      "id": "hooks",
+      "do": "Perf.Owners",
+      "args": [],
+      "timeoutMs": 180000,
+      "stopOnFail": true
+    },
+    {
+      "id": "again",
+      "do": "Perf.PairedPan",
+      "args": [],
+      "timeoutMs": 180000,
+      "stopOnFail": true
+    },
+    {
+      "id": "check",
+      "do": "Mp.ExpectRealMultiplayer",
+      "args": [],
+      "timeoutMs": 60000,
+      "stopOnFail": true
+    },
+    {
+      "id": "wait",
+      "do": "Paired.WaitCheckpoint",
+      "args": [
+        "client-camera-done"
+      ],
+      "timeoutMs": 180000,
+      "stopOnFail": true
+    },
+    {
+      "id": "leave",
+      "do": "QuitToMenu",
+      "args": [],
+      "timeoutMs": 60000,
+      "stopOnFail": true
+    }
+  ]
+}

@@ -649,3 +649,56 @@ warehouse. Reusing an employee slot is not resuming that original charge.
 Complete evidence is retained in the current-hash function records and
 .work/a/rescue-tanner/001/AUDIT.md; these are static facts, not an accepted
 generic worker-replacement policy or a promise of immediate new employment.
+
+## Reloading wildlife (2026-12-31, FBCB9319)
+
+Direct callers of the growth function at RVA 0x118130 in this image are
+0x124F96 (deer), 0x1253A6 (goat), 0x12576E (hyena), 0x125AB2 (lion)
+and 0x125DDE (rabbit). Camels and crocodiles do not use that clock.
+Raw tribe manager 0x7CC6720, stride 0x688. The clock at +0x600 is a
+word incremented at 0x1181FB and reset at 0x11821E. The two words at
++0x5FC and +0x5FE govern the interval and limit. Compare initial values at
+0x11E38C/0x11E3A8 with the deer and goat updates at 0x124F63/0x125373.
+A birth calls 0x17FEF0 at 0x118285 and can shift the simulation RNG.
+
+The sector refresh at 0x126810 increments predator, prey and threat counts
+at +0x28/+0x2C/+0x48 (0x1270A1, 0x1270A8, 0x1270CE). Compare the pair
+of calls at 0xD1C75/0xD1C84 with the 80-column loops at 0x71C19 and
+0x87659. Deer and goats read +0x28 and +0x48 at 0x124F20/0x125330.
+Routing at 0x127E60 also checks +0x2C. Sector counts can therefore reflect
+different times even with identical current positions.
+
+Controlled saves (SP testanimals and MP eight-player setup, probes 660/608,
+662/609) show the clocks lost on load, rabbit limits recalculated, unit base
+speed +0x348 changed while current step +0x346 initially matched, and brown
+chickens (material 154 at +8, see 0x162D27) loaded with material 126.
+The loaded SP snapshot before the next update corresponds to the next tick
+entry of uninterrupted play. Comparing against the previous entry also shows
+ordinary single-step differences.
+
+## Sector history and repair (FBCB9319)
+
+The 80 x 80 grid at 0x3395E10 has stride 0xA0. Phases 110 through 149
+refresh two columns each (0xD1C75/84 to 0x126810). Structures at +0x0C
+(0x12700E) and occupants at +0x30 (0x1270CB) feed the next danger pass.
+At phase 150, 0xD1C9D calls 0x1271A0. It clears +0x34 at 0x1271E5 and
+reads +0x30, +0x0C and +0x28 at 0x127538/53E/543. The propagation at
+0x129F80 writes +0x34 at 0x129FC1 and decreases strength across neighbours.
+This field represents the previous completed pass even when the input
+columns have already changed. Deer routing (0x124FAF to 0x127E60) can
+reject a candidate solely on +0x34 (0x128072, 0x128150). Search scratch
++0x38/+0x3C is cleared per search and is not persistent history.
+
+Full refresh pairs include load 0x71C19/71C2C, editor 0x87659/8766C,
+0x4617B/4618E and phase-zero transfer 0x154F9/1558F. The transfer at
+0x15200 also calls 0x709B0 at 0x154AD, consuming one simulation random
+word (0x709CE to 0x7530, cursor +0x9C48), independently of animal positions.
+A late host capture can therefore agree with the client and still diverge
+from uninterrupted play.
+
+SP 718/719, testanimals, tick 387, slot 1221 serial 1446 at (422,419).
+The reference target was (425,375). Two loads selected (435,415).
+Restoring +0x30 alone still selected (435,425). Restoring +0x34 alone
+removed the observed divergence through tick 520 in the paired control.
+This isolates the immediate route choice. Preserve inputs as well for
+the next phase 150.

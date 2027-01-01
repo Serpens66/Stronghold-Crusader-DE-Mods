@@ -68,6 +68,7 @@
     <Compile Include="src\GateRouting\GatehouseTargetMarkerHeightPolicy.cs" />
     <Compile Include="src\GateRouting\GatehouseTargetMarkerHeightHook.cs" />
     <Compile Include="src\VanillaPerformance\VanillaPerformanceFeature.cs" />
+    <Compile Include="src\VanillaPerformance\SelectionStorage.cs" />
     <Compile Include="src\ProjectileTrails\*.cs" />
     <Compile Include="src\VanillaPerformance\RadarRebindOptimization.cs" />
     <Compile Include="src\VanillaPerformance\MeritDataLockOptimization.cs" />

@@ -2,6 +2,16 @@
 
 Momentaufnahme vom 07.11.2026, zusammengeführt aus den `UpdateToNewDLL.md` von MoatMove und BugfixesAndQoL. Verträge, RVAs und Herleitungen gelten für den dort genannten Native-Hash. Datierte Abschnitte sind historische Nachweise und nennen die damaligen Besitzer (MoatMove, BugfixesAndQoL). Heute besitzt Pathfinding alle hier beschriebenen Hooks und Verträge. In den Abschnitten unter „Aus MoatMove“ liegen Pfade `src/...` jetzt unter `src/Engine/...`; die DLLs heißen `PathfindingAnchor.dll` und `PathfindingAssassin.dll`.
 
+## Wegdaten beim Kartenstart und Laden
+
+Auf FBCB9319 kann die erste Besitzersuche vor der ersten Einheit liegen.
+Bei einem neuen Spiel und nach dem Laden den ersten Aufbau der Spielermasken
+vergleichen. Die Richtungsbytes bei 0x51890D0 können sich zwischen den ersten
+beiden Simulationsschritten ohne Kachelmeldung ändern. Die erste vollständige
+Messung vor dem normalen abschnittsweisen Vergleich beibehalten. Im Koop auf
+AcrossTheStream den Weg 401,136 nach 401,137 und die Gegenrichtung kontrollieren.
+Siehe DIRECTION_FINALIZATION.md und die Startfälle in AnchorIntegrationTests.
+
 ## Eigentümer in diesem Mod
 
 Die nativen Befehls-Hooks gehören `UnitCommands`; die verwalteten Publisher-Grenzen gehören `Core/TribeCommandDispatchBoundary`. Der Engine-Provider (`src/Engine`) installiert selbst keinen Hook. Nativer Fehlschlag schaltet das betroffene Teilfeature ab, Vanilla übernimmt. Neu seit der Zusammenführung: Ohne Grabenquerung veröffentlicht der Kern Bodenwege nur bei `+0x84 == 0` (`0xF4930`-Grabenmodus bleibt Vanilla, `GROUND_ROUTE_BUILDERS.md`), siehe `BuildEngineRoute`.

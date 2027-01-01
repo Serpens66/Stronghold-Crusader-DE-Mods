@@ -734,3 +734,58 @@ an update need not lie within 0..15. The state 4 arrival path clears
 the timer when entering state 5. Different times of arrival in state
 5 can thus shift readiness even with identical state 5 durations.
 This does not identify which earlier operation advanced the stream.
+
+### Multiplayer load and the Peasant animation stream [Vanilla facts]
+
+FBCB9319, Assembly-CSharp SHA256 BC8B6A395F01D48557DB413600C8DD8D1FDFD3ABDF97BFBBB68A3C56B04FD789.
+In Platform_Multiplayer.StartSave the managed map load at IL_021D
+precedes the host's StartMultiplayerGame(true) at IL_046D/046E.
+The client uses SetMPRandSeed(randSeedReceived) at IL_0594/0599.
+For a fresh StartGame the host argument at IL_057E/057F is false.
+
+In the native 0x94350 path the write at 0x94682 supplies 123456
+to context 0x856A6D0 +4. The comparison at 0x95131 selects 0x8690
+for mode 99, otherwise 0x9514D/0x95157 supplies 123456 and calls
+0x8600 again. DLL_StartMultiplayerGame (0x87880) with a true
+argument skips 0x7DD0 but **still calls 0x8600** and returns
+the seed. DLL_SetMPRandSeed at 0x87440 writes the received seed and
+jumps to 0x8600. These calls do not resume a saved draw position.
+
+0x8600 clears both DWORD cursors at +0x9C48 and +0x9C4C, fills
+20000 WORDs at +8 via 0x1DECF4 and primes both streams with word
+zero and cursor one. For seed 123456 the first two words are 9977
+and 22818. 0x7530 updates +2 using the first cursor, 0x7560
+updates +0 using the second. They share the table. Restoring just
+a cursor cannot reproduce a different seed's table. This trace
+does not establish which consumers of the second stream affect
+simulation, or that every SP or resync path follows this sequence.
+
+### Multiplayer seed delivery and unit creation draws [Vanilla facts]
+
+In the same managed image the host calls EditorDirector.postLoading at
+StartSave IL_04C8. The client calls it either at IL_05C3 after the
+SetMPRandSeed at IL_0599, or in processMessage IL_0130 after IL_011E
+when the map is already loaded. Returning from StartSave alone does
+not imply that the client has received its final seed. In 0xCDFC0 the
+pair of calls at 0xCE02A and 0xCE036 advances the primary and secondary
+cursors respectively before the observed first map tick on this path.
+
+In 0x17FEF0 the call at 0x180000 enters 0x19A240. The conditional
+0x19A47C call to 0x1909A0 leads to a direct 0x7530 call at 0x190AE8
+and a tail jump to 0x7530 at 0x190B26. Thus the second draw returns
+to 0x19A481, which is not itself a direct call site for the RNG.
+The subsequent 0x1800E1 draw returns to 0x1800E6. The observed triplet
+190AED / 19A481 / 1800E6 therefore identifies this unit initialization
+path. It does not by itself identify a particular unit type.
+
+For deer, 0x124F87 sets type 0x2C and 0x124F92 supplies 100 to
+0x118130. See also HUNTER_PREY_RULES.md. 0x118184 skips growth
+in flight. 0x1181FB increments raw herd WORD +0x600. 0x118209 and
+0x118210 select the interval divided by four for count <= +0x5FC,
+the full interval otherwise. 0x11821E resets the counter at threshold.
+Growth is capped at +0x5FE. The masked word at 0x1181AD/0x1181C1
+is sampled without advancing the simulation cursor. For deer below
++0x5FC the lower acceptance threshold is 25 instead of 100
+(0x118246..0x11825A). The creation call at 0x118285 then enters
+0x17FEF0. Separately, a draw returning to 0x1630E6 is the
+0x1630E1 call inside the chicken update (0x162CB0), not herd growth.

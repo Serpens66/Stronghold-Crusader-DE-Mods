@@ -1,0 +1,59 @@
+{
+  "suite": "ContinuationAcceptance",
+  "kind": "framework",
+  "modules": [
+    "MultiplayerAcceptance",
+    "RuntimeAiAcceptance",
+    "EconomyAcceptance"
+  ],
+  "actions": [
+    "Continuation.Track",
+    "Continuation.Save",
+    "Continuation.Reload",
+    "Continuation.Verify",
+    "Continuation.Roster",
+    "Continuation.Advantage"
+  ],
+  "tests": [
+    {
+      "id": "SP-continuation",
+      "role": "sp",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "MP-continuation-host",
+      "role": "host",
+      "mods": [
+        "BugfixesAndQoL"
+      ],
+      "client": "MP-continuation-client.json",
+      "testPlugins": [
+        "MakeDesync"
+      ]
+    },
+    {
+      "id": "MP-continuation-client",
+      "role": "client",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "MP-continuation-clean-host",
+      "role": "host",
+      "mods": [
+        "BugfixesAndQoL"
+      ],
+      "client": "MP-continuation-clean-client.json"
+    },
+    {
+      "id": "MP-continuation-clean-client",
+      "role": "client",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,170 @@
+{
+  "suite": "PerformanceAcceptance",
+  "kind": "framework",
+  "modules": [],
+  "actions": [
+    "Perf.Install",
+    "Perf.Configure",
+    "Perf.Measure",
+    "Perf.Focus",
+    "Perf.Selection",
+    "Perf.Owners",
+    "Perf.PairedPan"
+  ],
+  "tests": [
+    {
+      "id": "SP-perf-smoke",
+      "role": "sp",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "SP-perf-forward",
+      "role": "sp",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "SP-perf-reverse",
+      "role": "sp",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "SP-perf-final",
+      "role": "sp",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "SP-perf-compat",
+      "role": "sp",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "SP-perf-tilesA",
+      "role": "sp",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "SP-perf-tilesB",
+      "role": "sp",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "SP-perf-zones",
+      "role": "sp",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "SP-perf-selection",
+      "role": "sp",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "SP-perf-radar",
+      "role": "sp",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "SP-perf-warm",
+      "role": "sp",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "SP-perf-pan",
+      "role": "sp",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "MP-perf-joined-host",
+      "role": "host",
+      "mods": [
+        "BugfixesAndQoL"
+      ],
+      "client": "MP-perf-joined-client.json"
+    },
+    {
+      "id": "MP-perf-joined-client",
+      "role": "client",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "SP-perf-combo-normal",
+      "role": "sp",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "SP-perf-combo-fast",
+      "role": "sp",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "SP-perf-combo-reuse",
+      "role": "sp",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "SP-perf-combo-pan",
+      "role": "sp",
+      "mods": [
+        "BugfixesAndQoL"
+      ]
+    },
+    {
+      "id": "MP-perf-resync-host",
+      "role": "host",
+      "mods": [
+        "BugfixesAndQoL"
+      ],
+      "testPlugins": [
+        "MakeDesync"
+      ],
+      "modules": [
+        "MultiplayerAcceptance"
+      ],
+      "client": "MP-perf-resync-client.json"
+    },
+    {
+      "id": "MP-perf-resync-client",
+      "role": "client",
+      "mods": [
+        "BugfixesAndQoL"
+      ],
+      "testPlugins": [
+        "MakeDesync"
+      ],
+      "modules": [
+        "MultiplayerAcceptance"
+      ]
+    }
+  ]
+}

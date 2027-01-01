@@ -13,6 +13,8 @@ APIShared/src/Health/GameEffects.cs|versioned|Save effects together with health 
 APIShared/src/Health/HealthRuntime.cs|extender|Restore health basis without cumulative scaling|Shared/Tests/SaveContracts.Tests/Program.cs#Health empty replacement
 APIShared/src/Savegames/SavegameModSettings.cs|extender|Apply archived settings before gameplay|APIShared/tests/APISharedTests/SavegameModSettingsTests.cs
 APIShared/src/Savegames/VersionedSaveDataRuntime.cs|extender|Deliver each required record exactly once|APIShared/tests/Core.Tests/VersionedSaveDataTests.cs
+APIShared/src/Simulation/AdvantageRuntime.cs|versioned|Restore validated human or computer advantage for the same save tick|APIShared/tests/APISharedTests/AutoTradeArchiveTests.cs
+APIShared/src/Simulation/ContinuationRuntime.cs|versioned|Preserve matching lord identities, keep entrances, herd growth and the primary random stream|APIShared/tests/APISharedTests/ContinuationTests.cs
 APIShared/src/Simulation/SimulationPhaseRuntime.cs|versioned|Restore the scheduling phase only for matching player selectors|APIShared/tests/Core.Tests/SimulationPhaseTests.cs
 APIShared/src/Trails/ExtendedDataLaunchOriginApi.cs|extender|Bind launch origin to loaded world|Shared/Tests/SaveContracts.Tests/Program.cs#ExtendedData legacy trail origin
 APIShared/src/Trails/LordDataSyncCoordinator.cs|extender|Restore synchronized lord data|Shared/Tests/SaveContracts.Tests/Program.cs#Lord record version

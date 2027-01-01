@@ -376,6 +376,73 @@ namespace EngineHarness
                     return 950;
                 };
                 MoatWorkSelectionScope NewWork()=>new MoatWorkSelectionScope(mapEpoch,(IntPtr)records,1,1,2,10,10,1010,1);
+                // Keep the directed path via friendly moat 1013 and change only the
+                // two available contacts of enemy moat/attack target 1017.
+                var oldSelection = activeMoatWorkSelection;
+                uint left = tileFlags[1016], right = tileFlags[1018];
+                try
+                {
+                    MoatWorkApproach reserved = default;
+                    foreach (uint marker in new uint[] { TerrainLandMarker, 0, TerrainLandMarker })
+                    {
+                        tileFlags[1016] = tileFlags[1018] = marker;
+                        var trial = NewWork();
+                        activeMoatWorkSelection = trial;
+                        trial.ImprovedFillSelection = false;
+                        Check(TryFindBestFillMoatApproach(trial, 950, 1017, 17, 10, out var contact),
+                            "friendly moat crossing reaches an unmarked fill contact with improved filling off");
+                        if (reserved.TileId == 0) reserved = contact;
+                        Check(contact.TileId == reserved.TileId && ValidatePendingFillApproach(
+                            new PendingFillMoatApproach(mapEpoch, (IntPtr)records, 1, 1, 950, 10, 10, reserved, false)
+                            { SearchScope = trial }), "pending fill keeps the same reachable contact after terrain reclassification");
+                        trial.ImprovedFillSelection = true;
+                        Check(TryFindBestFillMoatApproach(trial, 950, 1017, 17, 10, out _),
+                            "improved fill accepts the same terrain");
+                        var scope = new AttackCursorPairScope(mapEpoch, 1, 1, 10, 10, 1010, 17, 10, 1017,
+                            CursorPairFallbackKind.UnitApproach);
+                        Check(TryFindFriendlyCompletedMoatRouteToAttackApproach(scope, out int x, out int y, out var route)
+                            && route.ReachedWithMoat && !route.ReachedWithoutMoat && x == 16 && y == 10,
+                            "attack approach retains a required friendly crossing without the terrain marker");
+                        Check(IsMovingAttackGroundTile(1016, pathRegionGrid[1016]),
+                            "moving target supplement admits connected hill ground");
+                    }
+                    tileFlags[1016] = tileFlags[1018] = 0;
+                    byte firstMask = nativeMovementMasks[1016], secondMask = nativeMovementMasks[1018];
+                    try
+                    {
+                        nativeMovementMasks[1016] = nativeMovementMasks[1018] = 0;
+                        var isolated = NewWork();
+                        isolated.ImprovedFillSelection = false;
+                        activeMoatWorkSelection = isolated;
+                        Check(!TryFindBestFillMoatApproach(isolated, 950, 1017, 17, 10, out _) &&
+                            !ValidatePendingFillApproach(new PendingFillMoatApproach(mapEpoch, (IntPtr)records,
+                                1, 1, 950, 10, 10, reserved, false) { SearchScope = isolated }),
+                            "unmarked fill contacts losing all directions are rejected at selection and validation");
+                        var isolatedScope = new AttackCursorPairScope(mapEpoch, 1, 1, 10, 10, 1010, 17, 10, 1017,
+                            CursorPairFallbackKind.UnitApproach);
+                        Check(!TryFindFriendlyCompletedMoatRouteToAttackApproach(isolatedScope, out _, out _, out _) &&
+                            !IsMovingAttackGroundTile(1016, pathRegionGrid[1016]),
+                            "attack and pursuit reject unmarked contacts lacking movement directions");
+                    }
+                    finally
+                    {
+                        nativeMovementMasks[1016] = firstMask;
+                        nativeMovementMasks[1018] = secondMask;
+                    }
+                    Check(!IsMovingAttackGroundTile(1016, 0) && !IsMovingAttackGroundTile(1016, pathRegionGrid[1010]),
+                        "moving target supplement still requires the correct component");
+                    foreach (uint blocked in new uint[] { CompletedMoatTileFlag, MovementBlockedLowTileFlagMask, CursorSpecialStructureTileFlagMask })
+                    {
+                        tileFlags[1016] = blocked;
+                        Check(!IsMovingAttackGroundTile(1016, pathRegionGrid[1016]), "special terrain is not ordinary pursuit ground");
+                    }
+                }
+                finally
+                {
+                    activeMoatWorkSelection = oldSelection;
+                    tileFlags[1016] = left;
+                    tileFlags[1018] = right;
+                }
                 var work=NewWork();
                 Check(SelectMoatWorkTarget(work,(IntPtr)records,1,1,2)==950 && calls==1 && work.FillApproaches.ContainsKey(950),
                     "enemy work behind friendly moat selected by a single native pass");
@@ -1198,7 +1265,7 @@ namespace EngineHarness
             ushort* oldBuildingLayer = GameTileManagerAPI.Instance.Buildings;
             GameTileManagerAPI.Instance.Buildings = nativeBuildingLayer;
             GameTileManagerAPI.Instance.Buildings[1017] = 1;
-            tileFlags[2016] = tileFlags[2017] = OrdinaryWalkableTileFlag;
+            tileFlags[2016] = tileFlags[2017] = TerrainLandMarker;
             movementTargetAvailability[11 * 800 + 16] = movementTargetAvailability[11 * 800 + 17] = 1;
             pathRegionGrid[2016] = pathRegionGrid[2017] = pathRegionGrid[1010];
             nativeHeightLayer[2017] = 16;
@@ -1212,6 +1279,38 @@ namespace EngineHarness
             Check(TryProbeBuildingApproachCursorRoute(buildingScope, true, RouteSurfaceClass.Any, ref approaches, out var legalApproach) &&
                 legalApproach.ReachedWithoutMoat && approaches.Length == 1 && approaches[0].ApproachTileId == 2017 &&
                 approaches[0].FootprintTileId == 1017, "the group cursor uses the exact legal command pair in the same fixture");
+            // test_hillgate: the gate and its accessible perimeter share the same
+            // elevation. Both hill plateaus lack IsLand, unlike the low gate.
+            byte oldMask = nativeMovementMasks[2017];
+            byte oldDefault = nativeHeightLayer[NativeTileCount + 1017];
+            tileFlags[2017] = 0;
+            nativeMovementMasks[2017] = 0x10;
+            foreach (byte elevation in new byte[] { 128, 130 })
+            {
+                building.r_HeightElevation = nativeHeightLayer[2017] = nativeHeightLayer[NativeTileCount + 1017] = elevation;
+                approaches = null;
+                Check(IsValidBuildingApproachPair(1, &building, 2017, 1017) &&
+                    TryProbeBuildingApproachCursorRoute(buildingScope, true, RouteSurfaceClass.Any, ref approaches, out _) &&
+                    approaches.Length == 1 && approaches[0].ApproachTileId == 2017 && approaches[0].FootprintTileId == 1017,
+                    "reachable unflagged hillside accepts the native pair and supplies the same cursor alternative");
+            }
+            nativeHeightLayer[2017] -= 16;
+            Check(CaptureManualBuildingAttackApproaches(1, &building).Length == 0, "hill contact retains the height cutoff");
+            nativeHeightLayer[2017] += 16;
+            nativeMovementMasks[2017] = 0;
+            Check(!IsValidBuildingApproachPair(1, &building, 2017, 1017), "isolated unflagged ground is not an approach");
+            nativeMovementMasks[2017] = 0x10;
+            pathRegionGrid[2017] = 0;
+            Check(!IsValidBuildingApproachPair(1, &building, 2017, 1017), "a direction without a path component is insufficient");
+            pathRegionGrid[2017] = pathRegionGrid[1010];
+            foreach (uint blocked in new uint[] { 0x100, 0x200, 0x10000000, CompletedMoatTileFlag, MovementBlockedLowTileFlagMask })
+            {
+                tileFlags[2017] = blocked;
+                Check(!IsValidBuildingApproachPair(1, &building, 2017, 1017), "hill rule must not open blocked or special surfaces");
+            }
+            nativeMovementMasks[2017] = oldMask;
+            nativeHeightLayer[NativeTileCount + 1017] = oldDefault;
+            nativeHeightLayer[2017] = 0;
             GameBuildingManagerAPI.Instance.Building = null;
             GameTileManagerAPI.Instance.Buildings[1017] = 0;
             GameTileManagerAPI.Instance.Buildings = oldBuildingLayer;

@@ -1505,6 +1505,8 @@ namespace EngineHarness
                 ResetAnchorMap();
                 // The scheduler scans unit owners on the first tick and every 256 ticks.
                 Check(AnchorPlayerScanDue(1), "first anchor tick does not scan unit owners");
+                RequestAnchorMasksForPlayers(0);
+                Check(AnchorPlayerScanDue(2) && !anchorBuildAll, "empty pre-spawn scan consumed startup prebuilding");
                 RequestAnchorMasksForPlayers(1 << 1);
                 Check(!AnchorPlayerScanDue(2) && AnchorPlayerScanDue(256), "unit owners are not rescanned every 256 ticks");
                 // The map's first scan builds its masks completely in one tick (no Vanilla moves while pending).
@@ -1512,6 +1514,16 @@ namespace EngineHarness
                 AnchorTick(++ticks);
                 Check(AnchorReady(1), "the map's first scan did not build its mask in one tick");
                 for (int p = 2; p <= 8; p++) Check(anchorMaskNext[p] == -1, "mask started for a player without units");
+
+                Check(anchorWatchPrimed == total && anchorWatchConfirm, "startup masks published before the direction baseline");
+                int opening = api.GetTileId(10, 10);
+                long initialChanges = anchorWatchChanges;
+                nativeMovementMasks[opening] = 0;
+                SyncDirectionBaseline();
+                Check(!anchorWatchConfirm && anchorWatchCursor == 0 && anchorWatchChanges > initialChanges,
+                    "an unreported edge transition immediately after loading was silently adopted");
+                nativeMovementMasks[opening] = 0x04;
+                SyncDirectionBaseline();
 
                 // Edge memo of one group order (AnchorEdgeMemo): a repeated edge answers like LiveEdge without a
                 // second check; outside an order, after a reported map change, a topology mark or in the next

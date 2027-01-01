@@ -15,10 +15,15 @@ namespace BugfixesAndQoL.VanillaPerformance
         private static BugfixesAndQoLViewModel settings;
         private static int installed;
 
-        internal static void Install(ManualLogSource log, BugfixesAndQoLViewModel viewModel, CrusaderLibraryLoadContext context)
+        internal static void Install(ManualLogSource log, BugfixesAndQoLViewModel viewModel, CrusaderLibraryLoadContext context, bool compactSelection)
         {
             if (Interlocked.Exchange(ref installed, 1) != 0) return;
             settings = viewModel ?? throw new ArgumentNullException(nameof(viewModel));
+            if (compactSelection)
+            {
+                try { SelectionStorage.Install(log); }
+                catch (Exception ex) { log.LogError("Selection storage unavailable: " + ex); }
+            }
             RadarRebindOptimization.Install(log);
             EnginePresentationBridge.Install(log);
             MeritDataLockOptimization.Install(log);
@@ -44,6 +49,7 @@ namespace BugfixesAndQoL.VanillaPerformance
         private static void RefreshEnabled()
         {
             bool enabled = settings.VanillaPerformanceOptimizationsActive;
+            SelectionStorage.Enabled = enabled;
             RadarRebindOptimization.SetEnabled(enabled);
             EnginePresentationBridge.SetEnabled(enabled);
             MeritDataLockOptimization.SetEnabled(enabled);
