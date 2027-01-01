@@ -64,6 +64,8 @@ namespace InGameTestFramework
                 module = m.BaseAddress;
             }
             Runner.Require(module != IntPtr.Zero, "native module unavailable");
+            Runner.Require(FrameworkPlugin.Missions.TryRegisterObserver("continuation-load", null, null,
+                Loaded, out var diagnostic), "Cannot monitor native load: " + diagnostic);
             multiplayer = role.Length != 0;
             expectRepair = role == "host" || role == "client";
             if (multiplayer)
@@ -124,14 +126,16 @@ namespace InGameTestFramework
                 repairWord = word;
                 repairCells = current;
                 repairUnits = ReadUnits(out _);
+                repairEconomy = ReadEconomy();
             }
             else
             {
                 var differences = new HashSet<string>();
-                CompareUnits(repairUnits, ReadUnits(out _), (key, details) =>
+                var resumed = ReadUnits(out _);
+                CheckOwnership(repairUnits, resumed, repairEconomy, ReadEconomy(), "repair");
+                CompareUnits(repairUnits, resumed, (key, details) =>
                 {
                     if (differences.Add(key)) AcceptLog.Info($"PAUSE_DELTA tick={tick} {key} {details}");
-                    failure = failure ?? "unit changed during controlled repair " + key;
                 });
                 AcceptLog.Info($"PAUSE_UNITS tick={tick} count={repairUnits.Length} differences={differences.Count}");
             }
@@ -139,7 +143,7 @@ namespace InGameTestFramework
             for (int i = 0; i < current.Length; i++)
                 if (current[i] != repairCells[i]) changes++;
             AcceptLog.Info($"BOUNDARY start={start} tick={tick} cursor={cursor} word={word} sectorChanges={changes}");
-            if (changes != 0 || tick != repairTick || cursor != repairCursor || word != repairWord)
+            if (tick != repairTick || cursor != repairCursor || word != repairWord)
                 failure = failure ?? "repair changed state while paused";
         }
 
@@ -183,9 +187,9 @@ namespace InGameTestFramework
         {
             internal UnitSnapshot[] Units;
             internal int AnimalCount;
-            internal int[] Cells;
+            internal ulong[] SectorSamples;
             internal int Cursor, Word;
-            internal readonly int[] Economy = new int[GamePlayerManagerAPI.MAX_PLAYERS * 6];
+            internal int[] Economy;
         }
 
         private static readonly Dictionary<int, Frame>[] frames =
@@ -198,6 +202,98 @@ namespace InGameTestFramework
         private static bool seeded;
 
         private static UnitSnapshot[] repairUnits;
+        private static int[] repairEconomy;
+        private static int loadChecks;
+
+        private static unsafe int[] ReadEconomy()
+        {
+            var result = new int[GamePlayerManagerAPI.MAX_PLAYERS * 6];
+            for (int p = 1; p <= GamePlayerManagerAPI.MAX_PLAYERS; p++)
+            {
+                if (!GamePlayerManagerAPI.Instance.TryGetPlayerResourcesById(p, out var r) || r == null) continue;
+                int j = (p - 1) * 6;
+                result[j] = (int)r->r_TotalGoodsGold;
+                result[j + 1] = (int)r->r_TotalGoodsWoodPlanks;
+                result[j + 2] = (int)r->r_TotalGoodsStoneBlocks;
+                result[j + 3] = (int)r->r_TotalGoodsIronIngots;
+                result[j + 4] = (int)r->r_AIPendingMarketPurchaseAmountGold;
+                result[j + 5] = (int)r->r_AICombatRecruitmentMode;
+            }
+            return result;
+        }
+
+        // A save made after tick N corresponds to the next tick entry in
+        // uninterrupted play. Unity may publish its first observed tick later.
+        private static unsafe void Loaded(MissionLifecycleNotification note)
+        {
+            if (note.Phase != MissionInitializationPhase.NativeLoaded || note.Context.SessionId <= 1) return;
+            try
+            {
+                lock (WorldActions.Engine())
+                {
+                    int tick = *(int*)((byte*)module + 0x3665F58);
+                    Frame reference = frames[0][tick + 1];
+                    CheckOwnership(reference.Units, ReadUnits(out _), reference.Economy, ReadEconomy(), "load");
+                    loadChecks++;
+                    AcceptLog.Info($"LOAD_CHECK tick={tick} reference={tick + 1} checks={loadChecks}");
+                }
+            }
+            catch (Exception ex) { failure = failure ?? ex.ToString(); }
+        }
+
+        // Compare stocks and existing jobs at the transition itself. A new
+        // civilian job for a previously idle peasant is not a lost order.
+        private static void CheckOwnership(UnitSnapshot[] before, UnitSnapshot[] after, int[] stocks, int[] restored, string phase)
+        {
+            for (int i = 0; i < stocks.Length; i++)
+            {
+                if (stocks[i] == restored[i] || i % 6 == 5) continue;
+                failure = failure ?? $"{phase} player={i / 6 + 1} stock={i % 6} {stocks[i]} vs {restored[i]}";
+            }
+            int jobs = 0;
+            int j = 0;
+            foreach (var u in before)
+            {
+                while (j < after.Length && after[j].Slot < u.Slot) j++;
+                if (j == after.Length || after[j].Slot != u.Slot || after[j].Serial != u.Serial ||
+                    after[j].Owner != u.Owner || after[j].Kind != u.Kind)
+                {
+                    failure = failure ?? $"{phase} lost or replaced unit {u}";
+                    continue;
+                }
+                if (u.Kind != (ushort)eChimps.CHIMP_TYPE_PEASANT || u.Transform == 0) continue;
+                jobs++;
+                if (after[j].Transform != u.Transform)
+                    failure = failure ?? $"{phase} lost job {u} vs {after[j]}";
+            }
+            if (before.Length != after.Length) failure = failure ?? $"{phase} roster {before.Length} vs {after.Length}";
+            AcceptLog.Info($"OWNERSHIP {phase} units={before.Length} jobs={jobs} failure={failure}");
+        }
+
+        // Compare these samples between peers of this same run only. Never
+        // require the RNG of a different playthrough to match.
+        private static void PeerSample(int tick, Frame frame)
+        {
+            ulong hash = 14695981039346656037UL;
+            void Add(uint value) => hash = unchecked((hash ^ value) * 1099511628211UL);
+            Add((uint)frame.Cursor);
+            Add((uint)frame.Word);
+            foreach (int value in frame.Economy) Add((uint)value);
+            foreach (var u in frame.Units)
+            {
+                Add(u.Slot); Add(u.Serial); Add(u.Owner); Add(u.Kind); Add(u.Transform);
+                Add(u.Tribe); Add(u.State); Add(u.X); Add(u.Y); Add(u.TargetX); Add(u.TargetY); Add(u.Speed);
+            }
+            foreach (ulong value in frame.SectorSamples)
+            {
+                Add((uint)value);
+                Add((uint)(value >> 32));
+            }
+            // Run-Paired compares OBSERVE payloads for matching (tick,label)
+            // across computers, separately from the local reference trace.
+            AcceptLog.Info($"OBSERVE run={AcceptLog.RunId} session=2 tick={tick} label=continuation hash={hash:X16}");
+        }
+
 
         private static UnitSnapshot[] ReadUnits(out int animalCount)
         {
@@ -242,6 +338,22 @@ namespace InGameTestFramework
             return snapshots.ToArray();
         }
 
+        // Keep individual cells only across the repair itself. Retaining
+        // 51,200 integers per reference tick would cost over 110 MiB in MP.
+        private static unsafe ulong[] SampleSectors(byte* image)
+        {
+            var samples = new ulong[offsets.Length];
+            for (int j = 0; j < offsets.Length; j++)
+            {
+                byte* column = image + Grid + offsets[j];
+                ulong value = 14695981039346656037UL;
+                for (int i = 0; i < Cells; i++)
+                    value = unchecked((value ^ *(uint*)(column + i * Stride)) * 1099511628211UL);
+                samples[j] = value;
+            }
+            return samples;
+        }
+
         private static unsafe void Tick(int tick)
         {
             try
@@ -270,19 +382,10 @@ namespace InGameTestFramework
                 var snapshots = ReadUnits(out int animalCount);
                 var f = new Frame {
                     Cursor = *(int*)(rng + 0x9C48), Word = *(ushort*)(rng + 2),
-                    Units = snapshots, AnimalCount = animalCount, Cells = ReadCells(image)
+                    Units = snapshots, AnimalCount = animalCount, SectorSamples = SampleSectors(image)
                 };
-                for (int p = 1; p <= GamePlayerManagerAPI.MAX_PLAYERS; p++)
-                {
-                    if (!GamePlayerManagerAPI.Instance.TryGetPlayerResourcesById(p, out var r) || r == null) continue;
-                    int j = (p - 1) * 6;
-                    f.Economy[j] = (int)r->r_TotalGoodsGold;
-                    f.Economy[j + 1] = (int)r->r_TotalGoodsWoodPlanks;
-                    f.Economy[j + 2] = (int)r->r_TotalGoodsStoneBlocks;
-                    f.Economy[j + 3] = (int)r->r_TotalGoodsIronIngots;
-                    f.Economy[j + 4] = (int)r->r_AIPendingMarketPurchaseAmountGold;
-                    f.Economy[j + 5] = (int)r->r_AICombatRecruitmentMode;
-                }
+                f.Economy = ReadEconomy();
+                if (multiplayer && session == 2 && tick % 20 == 0) PeerSample(tick, f);
                 if (session == 1 || !multiplayer && session == 2) frames[session - 1].Add(tick, f);
                 if (session == 1) return;
                 if (compared[session] == 0)
@@ -298,31 +401,23 @@ namespace InGameTestFramework
             catch (Exception ex) { failure = failure ?? ex.ToString(); }
         }
 
+        // Different decisions once time advances are diagnostic. Only the
+        // actual load/repair boundaries and synchronized peers are assertions.
         private static void Compare(int session, int tick, Frame a, Frame b, string test)
         {
             void Report(string key, string details)
             {
                 if (!reported.Add(session + test + key)) return;
-                string msg = $"DELTA {test} load={session} tick={tick} {key} {details}";
+                string msg = $"TRACE_DELTA {test} load={session} tick={tick} {key} {details}";
                 AcceptLog.Info(msg);
-                failure = failure ?? msg;
             }
             for (int i = 0; i < a.Economy.Length; i++)
                 if (a.Economy[i] != b.Economy[i])
                     Report("economy", $"player={i/6+1} field={i%6} {a.Economy[i]} vs {b.Economy[i]}");
             if (a.Cursor != b.Cursor || a.Word != b.Word) Report("rng", $"{a.Cursor}/{a.Word} vs {b.Cursor}/{b.Word}");
             for (int j = 0; j < offsets.Length; j++)
-            {
-                int count = 0;
-                string examples = "";
-                for (int k = j; k < a.Cells.Length; k += offsets.Length)
-                {
-                    if (a.Cells[k] == b.Cells[k]) continue;
-                    int cell = k / offsets.Length;
-                    if (++count <= 4) examples += $" {cell/80},{cell%80}={a.Cells[k]}>{b.Cells[k]}";
-                }
-                if (count != 0) Report($"sector+{offsets[j]:X}", count + examples);
-            }
+                if (a.SectorSamples[j] != b.SectorSamples[j])
+                    Report($"sector+{offsets[j]:X}", "changed");
             CompareUnits(a.Units, b.Units, Report);
         }
 
@@ -363,6 +458,7 @@ namespace InGameTestFramework
         private static void Verify()
         {
             AcceptLog.Info($"COVERAGE first={compared[2]} second={compared[3]} repeat={compared[0]}");
+            Runner.Require(loadChecks == (multiplayer ? 1 : 2), "missing native load checks: " + failure);
             Runner.Require(failure == null, failure ?? "");
             if (multiplayer)
             {

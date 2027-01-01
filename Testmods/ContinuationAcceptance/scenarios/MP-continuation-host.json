@@ -21,8 +21,13 @@
     },
     {
       "from": "client",
-      "step": "restored",
+      "step": "observe-after",
       "checkpoint": "client-training-restored"
+    },
+    {
+      "from": "host",
+      "step": "leave-final",
+      "checkpoint": "host-finished"
     }
   ],
   "steps": [

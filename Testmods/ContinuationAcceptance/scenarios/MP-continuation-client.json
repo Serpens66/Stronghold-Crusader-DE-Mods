@@ -234,6 +234,21 @@
       "timeoutMs": 170000,
       "stopOnFail": true,
       "allowErrors": true
+    },
+    {
+      "id": "wait-host-exit",
+      "do": "Paired.WaitCheckpoint",
+      "args": [
+        "host-finished"
+      ],
+      "timeoutMs": 120000,
+      "stopOnFail": true
+    },
+    {
+      "id": "leave-final",
+      "do": "QuitToMenu",
+      "timeoutMs": 50000,
+      "stopOnFail": true
     }
   ],
   "relay": [
