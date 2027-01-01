@@ -1,5 +1,6 @@
 param([Parameter(Mandatory)][string]$Workspace)
 $ErrorActionPreference = 'Stop'
+$Workspace = (Resolve-Path -LiteralPath $Workspace).ProviderPath
 $directory = Join-Path $Workspace 'VanillaQoL'
 $project = Join-Path $directory 'VanillaQoL.csproj'
 $root = Join-Path $Workspace 'APIShared'

@@ -5,6 +5,9 @@ using SHCDESE.API.LowLevel;
 using System;
 using System.Threading;
 
+[assembly: System.Reflection.AssemblyVersion(StartConditions.StartConditionsPlugin.PluginVersion + ".0")]
+[assembly: System.Reflection.AssemblyFileVersion(StartConditions.StartConditionsPlugin.PluginVersion + ".0")]
+
 namespace StartConditions
 {
     [BepInDependency(ScriptExtenderGuid, "2.14.0")]
@@ -17,7 +20,7 @@ namespace StartConditions
 
         public const string PluginGuid = "StartConditions_Serp";
         public const string PluginName = "Start Conditions";
-        public const string PluginVersion = "1.0.40";
+        public const string PluginVersion = "1.0.41";
 
         private StartConditionsRuntime runtime;
         private int libraryInitializationStarted;

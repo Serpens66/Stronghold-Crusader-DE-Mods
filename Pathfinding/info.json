@@ -22,75 +22,35 @@
     {
       "Version": "0.1.52",
       "Changes": [
+        "Keep a new click on the other mouse button when releasing a formation.",
+        "Ladders on diagonal walls are now placed at the wall section you clicked, not one tile beside it.",
         "Melee troops can now attack buildings and pursue enemies on walkable hills. Attacks across friendly moats and moat filling also recognize reachable hillside positions."
       ]
     },
     {
-      "Version": "0.1.51",
-      "Changes": [
-        "Ladders on diagonal walls are now placed at the wall section you clicked, not one tile beside it."
-      ]
-    },
-    {
-      "Version": "0.1.50",
+      "Version": "0.1.47",
       "Changes": [
         "AI armies now recognize routes to an enemy keep through their own gate and across one or more ladders.",
         "Outpost troops can use ladders to reach buildings and the keep entrance. They can still choose to attack the wall."
       ]
     },
     {
-      "Version": "0.1.49",
+      "Version": "0.1.46",
       "Changes": [
         "Avoid repeated path searches when aiming a group at a wall. Read migrated settings from long profile paths."
       ]
     },
     {
-      "Version": "0.1.48",
-      "Changes": [
-        "Keep a new click on the other mouse button when releasing a formation."
-      ]
-    },
-    {
-      "Version": "0.1.47",
-      "Changes": [
-        "Coordinate formation input and camera zoom with other mods through APIShared."
-      ]
-    },
-    {
-      "Version": "0.1.46",
+      "Version": "0.1.45",
       "Changes": [
         "Use APIShared for group movement timing to prevent conflicting changes to the same game code. All players need matching versions."
       ]
     },
     {
-      "Version": "0.1.43",
+      "Version": "0.1.44",
       "Changes": [
-        "Melee groups now spread out around their target by default and after a settings reset. The host can still enable shared attack positions so every melee unit attacks directly."
-      ]
-    },
-    {
-      "Version": "0.1.42",
-      "Changes": [
-        "Assassins gathering below a full wall stay on the ground when spreading out. Crowded rally groups can find free tiles beyond the nearest occupied positions. All multiplayer participants need the same version."
-      ]
-    },
-    {
-      "Version": "0.1.41",
-      "Changes": [
-        "Group moves and attacks now use the same approach checks. Assassins also validate the climb to each wall approach before sharing a route. All multiplayer participants need the same version."
-      ]
-    },
-    {
-      "Version": "0.1.40",
-      "Changes": [
-        "Assassins share route searches for group attacks on units and buildings behind walls. Each attacker still checks its own approach. All multiplayer participants need the same version."
-      ]
-    },
-    {
-      "Version": "0.1.39",
-      "Changes": [
-        "Direct player attacks, including queued attacks, can share melee contact positions. Disable All melee troops attack directly to spread large groups around the target instead.",
-        "Assassins share verified wall space across the group without the previous 32-search limit. All multiplayer participants need the same version."
+        "Discard stale ladder positions on a new order.",
+        "Use free wall positions for larger Assassin groups and keep surplus units on separate reachable ground tiles."
       ]
     },
     {

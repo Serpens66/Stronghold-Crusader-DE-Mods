@@ -3,6 +3,9 @@ using BepInEx;
 using SHCDESE.API.LowLevel;
 using System;
 
+[assembly: System.Reflection.AssemblyVersion(ImprovedHunters.ImprovedHuntersPlugin.PluginVersion + ".0")]
+[assembly: System.Reflection.AssemblyFileVersion(ImprovedHunters.ImprovedHuntersPlugin.PluginVersion + ".0")]
+
 namespace ImprovedHunters
 {
     [BepInDependency(ScriptExtenderGuid, "2.14.0")]

@@ -13,13 +13,14 @@
     {
       "Version": "0.8.63",
       "Changes": [
-        "Read castle plans, previews and saved preferences from deeply nested folders."
+        "Share camera and editor player updates with other mods.",
+        "Requires APIShared 0.127.0 or later."
       ]
     },
     {
       "Version": "0.8.62",
       "Changes": [
-        "Share camera and editor player updates with other mods."
+        "Read castle plans, previews and saved preferences from deeply nested folders."
       ]
     },
     {

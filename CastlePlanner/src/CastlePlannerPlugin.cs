@@ -8,6 +8,9 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 
+[assembly: System.Reflection.AssemblyVersion(CastlePlanner.CastlePlannerPlugin.PluginVersion + ".0")]
+[assembly: System.Reflection.AssemblyFileVersion(CastlePlanner.CastlePlannerPlugin.PluginVersion + ".0")]
+
 namespace CastlePlanner
 {
     [BepInDependency(ScriptExtenderGuid, "2.10.4")]

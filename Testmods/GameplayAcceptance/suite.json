@@ -41,6 +41,7 @@
     "HorseLink.SaveSingle",
     "HorseLink.Settings",
     "HorseLink.StopRestored",
+    "UnitCosts.GoldRefresh",
     "LongMap.AssertLoaded",
     "LongMap.EnableRadarZoom",
     "LongMap.RejectDeepPath",
@@ -68,6 +69,11 @@
     "Events.Calendar"
   ],
   "tests": [
+    {
+      "id": "SP-unit-cost-gold-refresh",
+      "role": "sp",
+      "mods": ["UnitCosts"]
+    },
     {
       "id": "MP-assassin-climb-client",
       "role": "client"

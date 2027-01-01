@@ -22,13 +22,14 @@
     {
       "Version": "0.2.15",
       "Changes": [
-        "Keep migrated spectator settings available in deeply nested profile folders."
+        "Coordinate spectator controls with building placement and editor updates.",
+        "Requires APIShared 0.127.0 or later."
       ]
     },
     {
       "Version": "0.2.14",
       "Changes": [
-        "Coordinate spectator controls with building placement and editor updates."
+        "Keep migrated spectator settings available in deeply nested profile folders."
       ]
     },
     {

@@ -13,13 +13,14 @@
     {
       "Version": "1.0.42",
       "Changes": [
-        "Load translations and maintain diagnostic caches in deeply nested installation folders."
+        "Apply siege limits through the shared placement handler.",
+        "Requires APIShared 0.127.0 or later."
       ]
     },
     {
       "Version": "1.0.41",
       "Changes": [
-        "Apply siege limits through the shared placement handler."
+        "Load translations and maintain diagnostic caches in deeply nested installation folders."
       ]
     },
     {

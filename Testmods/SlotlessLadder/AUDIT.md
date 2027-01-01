@@ -237,3 +237,18 @@ Getestete Korrektur mit Multiplayer-Kennung slotless-ladder-v16, Pathfinding.dll
 Beide Seiten bestanden alle Schritte ohne Desync- oder Reparaturmeldung. Verglichen wurden alle Zeilen ab AI_SLOTLESS_COVER_ in Player.log und client-Player.log je Lauf. Die Stichproben im Abstand von 100 Ticks beginnen bei 300 und umfassen auch den Nachlauf von 650 Ticks. Keine Aussage über die vollständige Spielwelt zwischen den Proben, erzwungenen Resync, Save/Load oder das gesamte Modpack.
 
 Zur Wiederholung über Tests.ps1 zuerst SlotlessLadder und die jeweiligen Hostfälle der PathfindingAcceptance-Suite bauen. Das Pluginlayout enthält 000shcdese, Pathfinding_Serp und SlotlessLadder_Serp aus Testmods/SlotlessLadder/obj/TestPackage. Beide Rechner benötigen die identische 4spielerkarte.map und den Testlord DoNothingEngageCover mit DoNothing.aivjson unter seinem eigenen Namen. Die Hostfälle enden auf -host, die Client-Szenarien werden automatisch gestartet.
+
+## Hotfix auf main
+
+Pathfinding 0.1.47 auf Basis von e34bdefc5 mit APIShared 0.102.12 (afb6eb0c7623790405ba7d75f3e4e55ce54ab3b5).
+SHA-256 der Pathfinding.dll im Test war 96F3A43A943F01716326FF21117FF170164653E0BD39344FE887143AE3F99C96.
+Die vier Host-/Client-Fälle oben wurden mit den Testmods von main und demselben Vergleich im Abstand von 100 Ticks wiederholt.
+
+| Lauf | Fall | Beobachtung | Identische Zeilen | Davon Zustandsproben |
+| --- | --- | --- | ---: | ---: |
+| d03940ec3ae2 | MP-ladder-ai-building | Außenposten greift über die Leiter den Kornspeicher an | 145 | 59 |
+| 7135ee241fbb | MP-ladder-ai-chain | Zweite Burg offen ab Tick 4122, Sturm in 4205, sechs Abstiege bis 5920 | 146 | 63 |
+| 24115c8f01fd | MP-ladder-ai-post | Außenposten mit Befehl zum Bergfriedeingang im Innenbereich in Tick 6444 | 157 | 68 |
+| 78cd4b063821 | MP-ladder-ai-siege | Sechs Ankünfte in Tick 5326 trotz Öffnung der zweiten Burg in 4031 | 130 | 57 |
+
+Alle vier Partien bestanden auf beiden PCs ohne beobachteten Desync. Die SP-Vergleiche mit Vanilla wurden für den Backport nicht wiederholt. Getestet wurde die oben beschriebene Modauswahl ohne das vollständige Releasepaket.

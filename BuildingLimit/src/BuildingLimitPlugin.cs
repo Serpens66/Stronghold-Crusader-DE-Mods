@@ -5,6 +5,9 @@ using SHCDESE.API.LowLevel;
 using System;
 using System.Threading;
 
+[assembly: System.Reflection.AssemblyVersion(BuildingLimit.BuildingLimitPlugin.PluginVersion + ".0")]
+[assembly: System.Reflection.AssemblyFileVersion(BuildingLimit.BuildingLimitPlugin.PluginVersion + ".0")]
+
 namespace BuildingLimit
 {
     [BepInDependency(ScriptExtenderGuid, "2.14.0")]

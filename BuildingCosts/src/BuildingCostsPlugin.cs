@@ -5,6 +5,9 @@ using SHCDESE.API.LowLevel;
 using System;
 using System.Threading;
 
+[assembly: System.Reflection.AssemblyVersion(BuildingCosts.BuildingCostsPlugin.PluginVersion + ".0")]
+[assembly: System.Reflection.AssemblyFileVersion(BuildingCosts.BuildingCostsPlugin.PluginVersion + ".0")]
+
 namespace BuildingCosts
 {
     [BepInDependency(ScriptExtenderGuid, "2.3.0")]

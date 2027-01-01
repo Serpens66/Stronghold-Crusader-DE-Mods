@@ -13,13 +13,14 @@
     {
       "Version": "1.2.13",
       "Changes": [
-        "Support longer installation paths. With the updated APIShared, herd settings also survive a restart under long profile paths."
+        "Route tannery deliveries through APIShared for both leather and meat.",
+        "Requires APIShared 0.127.0 or later."
       ]
     },
     {
       "Version": "1.2.12",
       "Changes": [
-        "Route tannery deliveries through APIShared for both leather and meat."
+        "Support longer installation paths. With the updated APIShared, herd settings also survive a restart under long profile paths."
       ]
     },
     {

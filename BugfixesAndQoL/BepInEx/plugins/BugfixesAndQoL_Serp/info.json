@@ -19,92 +19,37 @@
     {
       "Version": "1.0.289",
       "Changes": [
-        "Hold Shift during area demolition to select walls of the same type regardless of damage. High walls, low walls and crenellations stay separate."
+        "Prevent a black flash or leftover map border when middle-clicking a troop icon to jump across the map.",
+        "Synchronize AI castle plans again when a player rejoins the same lobby after a rejected start.",
+        "Hold Shift during area demolition to select walls of the same type regardless of damage. High walls, low walls and crenellations stay separate.",
+        "Compact selection storage is optional and disabled by default."
       ]
     },
     {
-      "Version": "1.0.288",
+      "Version": "1.0.283",
       "Changes": [
         "Use the built-in Close Encounters map when returning to the lobby to load a save. A Workshop map remembered by the host no longer blocks players who do not have it.",
         "Keep the Load button for the host available after a failed or cancelled selection. Preserve the previous map and AI choices."
       ]
     },
     {
-      "Version": "1.0.287",
+      "Version": "1.0.282",
       "Changes": [
         "Keep autosaves and personal settings working in deep folders. A cleanup warning no longer marks a completed save as failed."
       ]
     },
     {
-      "Version": "1.0.286",
+      "Version": "1.0.281",
       "Changes": [
         "Restore building entrance, gatehouse and AI siege corrections across compatible Fixes versions. Skip the keep correction when no keep lookup is present."
       ]
     },
     {
-      "Version": "1.0.285",
+      "Version": "1.0.280",
       "Changes": [
-        "Synchronize AI castle plans again when a player rejoins the same lobby after a rejected start."
-      ]
-    },
-    {
-      "Version": "1.0.284",
-      "Changes": [
-        "Prevent a black flash or leftover map border when middle-clicking a troop icon to jump across the map."
-      ]
-    },
-    {
-      "Version": "1.0.283",
-      "Changes": [
-        "Avoid sending AI castle data twice when a multiplayer start is requested again before the map opens."
-      ]
-    },
-    {
-      "Version": "1.0.282",
-      "Changes": [
-        "Coordinate placement, simulation and interface changes through APIShared."
-      ]
-    },
-    {
-      "Version": "1.0.281",
-      "Changes": [
-        "Fix a crash when placing pitch ditches. Keep normal construction sounds and limit repeated sounds during area construction."
-      ]
-    },
-    {
-      "Version": "1.0.279",
-      "Changes": [
-        "Keep drawbridges attached to surviving gates when damage effects are active. Requires APIShared 0.118.0."
-      ]
-    },
-    {
-      "Version": "1.0.278",
-      "Changes": [
-        "AI players with a market can request missing goods for customized building and unit costs. Mod goods need a buy offer. Requires APIShared 0.117.0."
-      ]
-    },
-    {
-      "Version": "1.0.277",
-      "Changes": [
-        "Fair siege reloads and automatic stone requests now account for per-engine ammunition and cost effects. Requires APIShared 0.108.0."
-      ]
-    },
-    {
-      "Version": "1.0.276",
-      "Changes": [
-        "Quarries built by dragging an area now look right from every camera direction. Quarries already built this way in older saves keep their wrong picture."
-      ]
-    },
-    {
-      "Version": "1.0.275",
-      "Changes": [
-        "You can now place mangonels and ballistas on towers full of units. The units stay where they are. The host option is on by default under Host → Gates and siege rules → Fixes."
-      ]
-    },
-    {
-      "Version": "1.0.274",
-      "Changes": [
-        "In the foreign troop HUD, right-click to remove a group or left-click to keep only that group. Troops of the same type from different players stay separate. Requires APIShared 0.105.0."
+        "Fix a crash when placing pitch ditches. Keep normal construction sounds and limit repeated sounds during area construction.",
+        "Fix quarry pictures after area construction in all four camera directions.",
+        "Allow tower weapon placement regardless of the occupied tile under the cursor. The host can turn this fix off."
       ]
     },
     {

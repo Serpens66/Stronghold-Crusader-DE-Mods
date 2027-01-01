@@ -13,26 +13,15 @@
     {
       "Version": "1.0.130",
       "Changes": [
-        "Load translations and maintain diagnostic caches in deeply nested installation folders."
-      ]
-    },
-    {
-      "Version": "1.0.129",
-      "Changes": [
-        "Preview human and AI prices before bonuses and warn about goods the AI may not obtain."
-      ]
-    },
-    {
-      "Version": "1.0.128",
-      "Changes": [
         "Set fixed prices and signed adjustments for humans and AI in one table. Previous extra costs migrate automatically.",
-        "Use APIShared 0.114.0 or newer to pay with physically stored goods in multiplayer."
+        "Use APIShared 0.114.0 or newer to pay with physically stored goods in multiplayer.",
+        "Preview human and AI prices before bonuses and warn about goods the AI may not obtain."
       ]
     },
     {
       "Version": "1.0.127",
       "Changes": [
-        "Set separate costs for humans and AI, including goods offered by other mods. Requires APIShared 0.107.0."
+        "Load translations and maintain diagnostic caches in deeply nested installation folders."
       ]
     },
     {

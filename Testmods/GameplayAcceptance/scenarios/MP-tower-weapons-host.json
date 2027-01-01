@@ -40,7 +40,7 @@
       "do": "ExpectPlugin",
       "args": [
         "BugfixesAndQoL_Serp",
-        "1.0.275"
+        "1.0.280"
       ],
       "timeoutMs": 60000,
       "stopOnFail": true

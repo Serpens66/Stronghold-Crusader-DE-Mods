@@ -19,20 +19,20 @@
     {
       "Version": "1.0.69",
       "Changes": [
-        "Load event files and diagnostic information from long installation paths."
-      ]
-    },
-    {
-      "Version": "1.0.68",
-      "Changes": [
         "Archer reinforcements now respect your troop limit, including the accompanying monk.",
         "When the map lacks room for more units or groups, events send fewer units or skip without a notification or cooldown."
       ]
     },
     {
+      "Version": "1.0.68",
+      "Changes": [
+        "Load event files and diagnostic information from long installation paths."
+      ]
+    },
+    {
       "Version": "1.0.67",
       "Changes": [
-        "Signposts placed by the mod now look right from every camera direction. Signposts already placed in older saves keep their wrong picture."
+        "Fix signpost pictures in all four camera directions."
       ]
     },
     {
