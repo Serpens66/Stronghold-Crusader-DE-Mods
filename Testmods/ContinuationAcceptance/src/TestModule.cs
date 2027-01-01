@@ -31,7 +31,8 @@ namespace InGameTestFramework
         private static IEnumerable<Wait> Save(Step step)
         {
             string directory = Path.GetFullPath(ConfigSettings.GetSavesPath());
-            string name = "Continuation-" + AcceptLog.RunId + "-" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".sav";
+            // The runner only archives and removes this exact run-bound pattern.
+            string name = "ProductionAcceptance-" + AcceptLog.RunId + "-" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".sav";
             string path = Path.Combine(directory, name);
             Runner.Require(!File.Exists(path), "Refusing to overwrite an existing save: " + name);
             var location = CameraControls2D.instance.getScreenXYForSaveCentring(
