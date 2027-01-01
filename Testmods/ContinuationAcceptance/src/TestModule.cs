@@ -123,6 +123,17 @@ namespace InGameTestFramework
                 repairCursor = cursor;
                 repairWord = word;
                 repairCells = current;
+                repairUnits = ReadUnits(out _);
+            }
+            else
+            {
+                var differences = new HashSet<string>();
+                CompareUnits(repairUnits, ReadUnits(out _), (key, details) =>
+                {
+                    if (differences.Add(key)) AcceptLog.Info($"PAUSE_DELTA tick={tick} {key} {details}");
+                    failure = failure ?? "unit changed during controlled repair " + key;
+                });
+                AcceptLog.Info($"PAUSE_UNITS tick={tick} count={repairUnits.Length} differences={differences.Count}");
             }
             int changes = 0;
             for (int i = 0; i < current.Length; i++)
@@ -186,6 +197,51 @@ namespace InGameTestFramework
         private static string failure;
         private static bool seeded;
 
+        private static UnitSnapshot[] repairUnits;
+
+        private static UnitSnapshot[] ReadUnits(out int animalCount)
+        {
+            animalCount = 0;
+            var snapshots = new List<UnitSnapshot>(2400);
+            var units = GameUnitManagerAPI.Instance.GetUnitsAsSpan();
+            for (int i = 0; i < units.Length; i++)
+            {
+                ref var u = ref units[i];
+                if (u.r_AliveState != AliveState.IsAlive || u.r_GlobalId == 0) continue;
+                bool animal = true;
+                switch (u.r_UnitChimp)
+                {
+                    case eChimps.CHIMP_TYPE_DEER:
+                    case eChimps.CHIMP_TYPE_LION:
+                    case eChimps.CHIMP_TYPE_RABBIT:
+                    case eChimps.CHIMP_TYPE_CAMEL:
+                    case eChimps.CHIMP_TYPE_GOAT:
+                    case eChimps.CHIMP_TYPE_HYENA:
+                    case eChimps.CHIMP_TYPE_CROCODILE: break;
+                    case eChimps.CHIMP_TYPE_QUARRY_OX:
+                    case eChimps.CHIMP_TYPE_TRADER_HORSE:
+                    case eChimps.CHIMP_TYPE_CROW:
+                    case eChimps.CHIMP_TYPE_SEAGULL:
+                    case eChimps.CHIMP_TYPE_COW:
+                    case eChimps.CHIMP_TYPE_DOG:
+                    case eChimps.CHIMP_TYPE_CHICKEN:
+                    case eChimps.CHIMP_TYPE_WAR_DOG:
+                    case eChimps.CHIMP_TYPE_BURNING_ANIMAL_BIG:
+                    case eChimps.CHIMP_TYPE_BURNING_ANIMAL_SMALL: break;
+                    default: animal = false; break;
+                }
+                if (animal) animalCount++;
+                snapshots.Add(new UnitSnapshot {
+                    Owner = (uint)u.r_ControllableForPlayerId, Transform = (ushort)u.r_TransformIntoUnitOfType,
+                    Serial = u.r_GlobalId, Slot = (ushort)(i + 1), Kind = (ushort)u.r_UnitChimp, Tribe = u.r_TribeId,
+                    X = u.r_CurrentTilePositionX, Y = u.r_CurrentTilePositionY,
+                    TargetX = u.r_TargetTilePositionX, TargetY = u.r_TargetTilePositionY,
+                    State = u.r_AIState, Speed = animal ? u.r_CurrentSpeed : (ushort)0
+                });
+            }
+            return snapshots.ToArray();
+        }
+
         private static unsafe void Tick(int tick)
         {
             try
@@ -211,47 +267,10 @@ namespace InGameTestFramework
                 if (tick < 320 || tick > (multiplayer ? 900 : 520)) return;
                 Runner.Require(last[session] == 0 || last[session] + 1 == tick, "tick gap");
                 last[session] = tick;
-                int animalCount = 0;
-                var snapshots = new List<UnitSnapshot>(2400);
-                var units = GameUnitManagerAPI.Instance.GetUnitsAsSpan();
-                for (int i = 0; i < units.Length; i++)
-                {
-                    ref var u = ref units[i];
-                    if (u.r_AliveState != AliveState.IsAlive || u.r_GlobalId == 0) continue;
-                    bool animal = true;
-                    switch (u.r_UnitChimp)
-                    {
-                        case eChimps.CHIMP_TYPE_DEER:
-                        case eChimps.CHIMP_TYPE_LION:
-                        case eChimps.CHIMP_TYPE_RABBIT:
-                        case eChimps.CHIMP_TYPE_CAMEL:
-                        case eChimps.CHIMP_TYPE_GOAT:
-                        case eChimps.CHIMP_TYPE_HYENA:
-                        case eChimps.CHIMP_TYPE_CROCODILE: break;
-                        case eChimps.CHIMP_TYPE_QUARRY_OX:
-                        case eChimps.CHIMP_TYPE_TRADER_HORSE:
-                        case eChimps.CHIMP_TYPE_CROW:
-                        case eChimps.CHIMP_TYPE_SEAGULL:
-                        case eChimps.CHIMP_TYPE_COW:
-                        case eChimps.CHIMP_TYPE_DOG:
-                        case eChimps.CHIMP_TYPE_CHICKEN:
-                        case eChimps.CHIMP_TYPE_WAR_DOG:
-                        case eChimps.CHIMP_TYPE_BURNING_ANIMAL_BIG:
-                        case eChimps.CHIMP_TYPE_BURNING_ANIMAL_SMALL: break;
-                        default: animal = false; break;
-                    }
-                    if (animal) animalCount++;
-                    snapshots.Add(new UnitSnapshot {
-                        Owner = (uint)u.r_ControllableForPlayerId, Transform = (ushort)u.r_TransformIntoUnitOfType,
-                        Serial = u.r_GlobalId, Slot = (ushort)(i + 1), Kind = (ushort)u.r_UnitChimp, Tribe = u.r_TribeId,
-                        X = u.r_CurrentTilePositionX, Y = u.r_CurrentTilePositionY,
-                        TargetX = u.r_TargetTilePositionX, TargetY = u.r_TargetTilePositionY,
-                        State = u.r_AIState, Speed = animal ? u.r_CurrentSpeed : (ushort)0
-                    });
-                }
+                var snapshots = ReadUnits(out int animalCount);
                 var f = new Frame {
                     Cursor = *(int*)(rng + 0x9C48), Word = *(ushort*)(rng + 2),
-                    Units = snapshots.ToArray(), AnimalCount = animalCount, Cells = ReadCells(image)
+                    Units = snapshots, AnimalCount = animalCount, Cells = ReadCells(image)
                 };
                 for (int p = 1; p <= GamePlayerManagerAPI.MAX_PLAYERS; p++)
                 {
@@ -267,7 +286,7 @@ namespace InGameTestFramework
                 if (session == 1 || !multiplayer && session == 2) frames[session - 1].Add(tick, f);
                 if (session == 1) return;
                 if (compared[session] == 0)
-                    AcceptLog.Info($"BEGIN session={session} tick={tick} animals={animalCount} units={snapshots.Count} cursor={f.Cursor}");
+                    AcceptLog.Info($"BEGIN session={session} tick={tick} animals={animalCount} units={snapshots.Length} cursor={f.Cursor}");
                 compared[session]++;
                 Compare(session, tick, frames[0][tick], f, "continue");
                 if (session == 3 && frames[1].TryGetValue(tick, out var first))
@@ -304,16 +323,40 @@ namespace InGameTestFramework
                 }
                 if (count != 0) Report($"sector+{offsets[j]:X}", count + examples);
             }
-            if (a.Units.Length != b.Units.Length) Report("count", $"{a.Units.Length} vs {b.Units.Length}");
-            for (int i = 0; i < Math.Min(a.Units.Length, b.Units.Length); i++)
+            CompareUnits(a.Units, b.Units, Report);
+        }
+
+        // Slots are in ascending order. A spawn must not shift all subsequent
+        // comparisons or hide a later change to an unrelated unit.
+        private static void CompareUnits(UnitSnapshot[] a, UnitSnapshot[] b, Action<string, string> report)
+        {
+            if (a.Length != b.Length) report("count", $"{a.Length} vs {b.Length}");
+            int left = 0, right = 0;
+            while (left < a.Length || right < b.Length)
             {
-                UnitSnapshot x = a.Units[i], y = b.Units[i];
-                if (x.Serial != y.Serial || x.Slot != y.Slot || x.Kind != y.Kind || x.Tribe != y.Tribe ||
-                    x.Owner != y.Owner || x.Transform != y.Transform)
-                { Report("identity", $"{x} vs {y}"); break; }
-                if (x.TargetX != y.TargetX || x.TargetY != y.TargetY) Report("target" + x.Kind, $"{x} vs {y}");
-                if (x.X != y.X || x.Y != y.Y || x.State != y.State || x.Speed != y.Speed)
-                    Report("motion" + x.Kind, $"{x} vs {y}");
+                if (right == b.Length || left < a.Length && a[left].Slot < b[right].Slot)
+                {
+                    report("missing", a[left++].ToString());
+                    continue;
+                }
+                if (left == a.Length || b[right].Slot < a[left].Slot)
+                {
+                    report("added", b[right++].ToString());
+                    continue;
+                }
+                UnitSnapshot x = a[left++], y = b[right++];
+                if (x.Serial != y.Serial)
+                {
+                    report("identity", $"{x} vs {y}");
+                    continue;
+                }
+                if (x.Kind != y.Kind || x.Tribe != y.Tribe || x.Owner != y.Owner)
+                    report("assignment", $"{x} vs {y}");
+                if (x.Transform != y.Transform) report("transform", $"{x} vs {y}");
+                if (x.State != y.State) report("state" + x.Kind, $"{x} vs {y}");
+                if (x.TargetX != y.TargetX || x.TargetY != y.TargetY) report("target" + x.Kind, $"{x} vs {y}");
+                if (x.X != y.X || x.Y != y.Y || x.Speed != y.Speed)
+                    report("motion" + x.Kind, $"{x} vs {y}");
             }
         }
 

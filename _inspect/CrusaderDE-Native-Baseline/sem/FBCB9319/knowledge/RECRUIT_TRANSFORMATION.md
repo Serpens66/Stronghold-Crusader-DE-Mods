@@ -789,3 +789,26 @@ is sampled without advancing the simulation cursor. For deer below
 (0x118246..0x11825A). The creation call at 0x118285 then enters
 0x17FEF0. Separately, a draw returning to 0x1630E6 is the
 0x1630E1 call inside the chicken update (0x162CB0), not herd growth.
+
+## Civilian hiring during native repair (FBCB9319, 2027-01-01)
+
+0xCEF00 has two direct callers. The regular scheduler compares phase to
+0x5F at 0xD1C17 and calls at 0xD1C1F. Phase-zero transfer independently
+calls at 0x15548 after its full sector sweep. For each eligible player
+0xCEF67 calls 0xB6890, then the positive demand branch at 0xCEF6C
+calls 0xC5990 and at 0xCEF8C calls 0xB6340. The latter is the direct
+caller of 0x190B30. Its writes include target +0x922 at 0x190C58 and
+state +0x918 at 0x190C76 (0x6D). This is a new work assignment. Do not
+infer a paid recruit from state 109 or undo only the two unit fields.
+
+Paired 646 (queue 734), AcrossTheStream, two human and six AI players,
+load tick 340. At repair start and completion within tick 432, both
+machines observed slot 124, global ID 11395, owner 3, (622,350), type 1,
+target type 0 to 3 (woodcutter) and state 8 to 109. The controlled
+client changes affected a different lord's HP and sector danger, never
+this worker. RNG cursor 1795 and word 29289 stayed fixed, as did eight
+sector fields across 6400 cells after repair. First sector differences
+at tick 518 and first simulation cursor difference at 629. The worker was absent from the active-slot sample at 466, consistent
+with a transient AliveState 4.
+At 467 the same ID was observed as type 3. Missing from this sample
+does not by itself prove death or a free slot.
