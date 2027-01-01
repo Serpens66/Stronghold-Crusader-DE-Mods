@@ -69,10 +69,10 @@ namespace InGameTestFramework
             string row = "CHIMP_TYPE_SWORDSMAN=" + string.Concat(System.Linq.Enumerable.Repeat("0,", count)) + "1";
             try
             {
-                Put(settings, "HumanExtraUnitCosts", row);
+                // The setter migrates this legacy input. Put would require an unchanged round trip.
+                settings.GetType().GetProperty("HumanExtraUnitCosts").SetValue(settings, row);
                 string migrated = (string)Get(settings, "HumanExtraUnitCosts");
-                Runner.Require(migrated.StartsWith("v2|", StringComparison.Ordinal) &&
-                    migrated.Contains("H,CHIMP_TYPE_SWORDSMAN,HORSE,1"), "Legacy horse cost did not migrate");
+                Runner.Require(migrated == "v2|H,CHIMP_TYPE_SWORDSMAN,HORSE,1", "Legacy horse cost did not migrate");
                 string changed = gold == "CHIMP_TYPE_SWORDSMAN=23,0" ? "CHIMP_TYPE_SWORDSMAN=24,0" : "CHIMP_TYPE_SWORDSMAN=23,0";
                 Put(settings, "UnitCosts", changed);
                 Runner.Require((string)Get(settings, "UnitCosts") == changed, "Gold change was ignored");
