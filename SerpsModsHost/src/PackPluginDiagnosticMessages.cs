@@ -6,6 +6,10 @@ namespace SerpsModsHost
     {
         internal const string ApiSharedGuid = "APIShared_Serp";
 
+        public static string DamagedFiles(string detail) =>
+            detail + " Close the game and let Steam finish updating Serps Mods and APIShared before restarting. " +
+            "For a separate mod update, install all files from the same release.";
+
         public static string MissingInfrastructure(PackModRecord dependency)
         {
             if (IsApiShared(dependency))
@@ -42,8 +46,9 @@ namespace SerpsModsHost
                     "incompatible and may have caused this mod to be skipped.";
             }
 
-            return $"Packed mod was not loaded by BepInEx: {identity}. APIShared is loaded; check " +
-                "the earlier BepInEx messages for another missing dependency or a plugin startup error.";
+            return $"Packed mod was not loaded by BepInEx: {identity}. APIShared is loaded. " +
+                "Check BepInEx/LogOutput.log for this mod's dependency or startup error. " +
+                "After a Workshop update, close the game, let Steam finish both downloads and restart.";
         }
 
         public static string MissingChildForScriptExtender(

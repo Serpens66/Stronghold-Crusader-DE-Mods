@@ -36,6 +36,8 @@ namespace SerpsModsHost
         private static LobbyModHashWarning lobbyModHashWarning;
         private static int settingsSortQueued;
         private readonly List<PackModRecord> activeMods = new List<PackModRecord>();
+        private readonly List<PackModRecord> pendingUpdates = new List<PackModRecord>();
+        private readonly string apiVersion;
         private readonly HashSet<string> expectedLogSources = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private SerpsModsDiagnosticsViewModel diagnostics;
         private ModSettingsSearchViewModel modSettingsSearch;
@@ -49,8 +51,10 @@ namespace SerpsModsHost
             APIShared.SavegameModSettings.ExcludePluginFromAutomaticSettings(owner.GetType());
             this.owner = owner;
             instance = this;
+            apiVersion = Chainloader.PluginInfos.TryGetValue(PackPluginDiagnosticMessages.ApiSharedGuid, out PluginInfo api)
+                ? api.Metadata.Version.ToString() : "missing";
             diagnostics = new SerpsModsDiagnosticsViewModel(expectedLogSources);
-            diagnostics.SetRefreshAction(() => AuditLoadedPlugins(true));
+            diagnostics.SetRefreshAction(() => AuditLoadedPlugins(refresh: true));
             modSettingsSearch = new ModSettingsSearchViewModel(Logger);
             diagnostics.SetSearch(modSettingsSearch);
 
@@ -64,6 +68,9 @@ namespace SerpsModsHost
             }
 
             BepInEx.Logging.Logger.Listeners.Add(diagnostics.ErrorLog);
+            // LibraryLoaded can run inline before child plugins start. The next Unity
+            // dispatch sees the completed chainloader even if settings registration fails.
+            UnityMainThreadDispatcher.EnqueueStatic(() => AuditLoadedPlugins(refresh: false));
 
             try
             {
@@ -389,11 +396,18 @@ namespace SerpsModsHost
             if (!paths.Add(mod.RelativePath))
                 throw new InvalidDataException($"H002: Duplicate mod path: {mod.RelativePath}");
 
-            // One damaged or replaced mod must not hide the others or stop the remaining startup checks.
-            switch (PackFileIntegrity.Check(PackManifest.PluginDirectory(pluginsRoot, mod), mod, out string detail))
+            ValidateFiles(mod, PackManifest.PluginDirectory(pluginsRoot, mod));
+        }
+
+        private void ValidateFiles(PackModRecord mod, string directory, Func<Version> lookupVersion = null)
+        {
+            switch (PackFileIntegrity.Check(directory, mod, out string detail, lookupVersion))
             {
+                case PackFileState.AwaitingPlugin:
+                    pendingUpdates.Add(mod);
+                    return;
                 case PackFileState.Damaged:
-                    ReportError("H003", detail);
+                    ReportError("H003", PackPluginDiagnosticMessages.DamagedFiles(detail));
                     return;
                 case PackFileState.NewerVersion:
                     Shared.DebugLogHelper.LogInfo(
@@ -402,6 +416,15 @@ namespace SerpsModsHost
                     break;
             }
             validatedCount++;
+        }
+
+        private static Version LoadedVersionInDirectory(string guid, string directory)
+        {
+            if (!Chainloader.PluginInfos.TryGetValue(guid, out PluginInfo plugin) ||
+                string.IsNullOrEmpty(plugin.Location) ||
+                !DuplicateInstallationDetector.PathsEqual(Path.GetDirectoryName(plugin.Location), directory))
+                return null;
+            return plugin.Metadata.Version;
         }
 
         private void OnCrusaderLibraryLoaded(CrusaderLibraryLoadContext context)
@@ -430,7 +453,6 @@ namespace SerpsModsHost
                 NoesisTextBox searchTextBox = registration?.View?.FindName("SerpsModSettingsSearchTextBox") as NoesisTextBox;
                 if (searchTextBox != null)
                     searchTextBox.PreviewKeyDown += OnSearchTextBoxPreviewKeyDown;
-                AuditLoadedPlugins(false);
             }
             catch (Exception ex)
             {
@@ -472,30 +494,50 @@ namespace SerpsModsHost
                 args.Handled = true;
         }
 
-        private void AuditLoadedPlugins(bool reportMissing)
+        private void AuditLoadedPlugins(bool refresh)
         {
-            if (reportMissing)
-                AuditDuplicateInstallations();
+            try
+            {
+                if (refresh) AuditDuplicateInstallations();
+                CheckLoadedPlugins();
+            }
+            catch (Exception ex)
+            {
+                ReportError("H005", $"Could not finish checking loaded plugins. Check BepInEx/LogOutput.log. {ex}");
+            }
+        }
 
-            bool apiSharedAvailable = AuditInfrastructurePlugins(reportMissing);
+        private void CheckLoadedPlugins()
+        {
+            if (pendingUpdates.Count != 0)
+            {
+                foreach (PackModRecord mod in pendingUpdates)
+                {
+                    string directory = PackManifest.PluginDirectory(pluginsRoot, mod);
+                    ValidateFiles(mod, directory, () => LoadedVersionInDirectory(mod.Guid, directory));
+                }
+                pendingUpdates.Clear();
+                diagnostics.SetStatus(manifest.PackVersion,
+                    ScriptExtenderCompatibility.SelectRuntimePackRecords(manifest).Count, validatedCount, registeredCount);
+            }
+
+            bool apiSharedAvailable = AuditInfrastructurePlugins();
             foreach (PackModRecord mod in activeMods)
             {
                 if (!Chainloader.PluginInfos.TryGetValue(mod.Guid, out PluginInfo pluginInfo))
                 {
-                    if (reportMissing)
-                    {
-                        string message = TryGetScriptExtenderMismatchMessage(mod, out string mismatchMessage)
-                            ? mismatchMessage
-                            : PackPluginDiagnosticMessages.MissingChild(mod, apiSharedAvailable);
-                        ReportError("H005", message);
-                    }
+                    string message = TryGetScriptExtenderMismatchMessage(mod, out string mismatchMessage)
+                        ? mismatchMessage
+                        : PackPluginDiagnosticMessages.MissingChild(mod, apiSharedAvailable);
+                    ReportError("H005", message);
                     continue;
                 }
 
                 string actualVersion = pluginInfo.Metadata.Version?.ToString() ?? string.Empty;
                 if (!string.Equals(actualVersion, mod.Version, StringComparison.Ordinal) &&
                     !PackFileIntegrity.IsNewerVersion(actualVersion, mod.Version))
-                    ReportError("H005", $"Loaded child version mismatch: {mod.Guid}, expected {mod.Version}, actual {actualVersion}.");
+                    ReportError("H005", $"Loaded child version mismatch: {mod.Guid}, expected {mod.Version}, actual {actualVersion}. " +
+                        "Update the mod and its files together, then restart the game.");
 
                 string expectedDirectory = PackManifest.PluginDirectory(pluginsRoot, mod);
                 string loadedDirectory = Path.GetDirectoryName(pluginInfo.Location);
@@ -508,7 +550,7 @@ namespace SerpsModsHost
             }
         }
 
-        private bool AuditInfrastructurePlugins(bool reportMissing)
+        private bool AuditInfrastructurePlugins()
         {
             bool apiSharedAvailable = true;
             foreach (PackModRecord dependency in manifest?.Infrastructure ?? new List<PackModRecord>())
@@ -518,8 +560,7 @@ namespace SerpsModsHost
                 {
                     if (isApiShared)
                         apiSharedAvailable = false;
-                    if (reportMissing)
-                        ReportError("H009", PackPluginDiagnosticMessages.MissingInfrastructure(dependency));
+                    ReportError("H009", PackPluginDiagnosticMessages.MissingInfrastructure(dependency));
                     continue;
                 }
 
@@ -629,7 +670,7 @@ namespace SerpsModsHost
 
         private void ReportError(string code, string message)
         {
-            string full = $"[{PluginName}] ERROR {code}: {message}";
+            string full = $"[{PluginName}] ERROR {code}: {message} (Serps Mods {PluginVersion}, APIShared {apiVersion})";
             diagnostics?.RecordError(full);
             Shared.DebugLogHelper.LogErrorLimited(Logger, "SerpsModsHost/SerpsModsHostPlugin/SerpsModsHostRuntime.ReportError", full);
         }
