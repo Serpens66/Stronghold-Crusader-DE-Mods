@@ -22,7 +22,9 @@ internal static partial class Program
     private static string PrimaryEditorProperty(XmlNode editor)
     {
         string property = BindingProperty(editor.Attributes?[editor.LocalName == "CheckBox" ? "IsChecked" :
-            editor.LocalName == "Slider" ? "Value" : "SelectedIndex"]?.Value);
+            editor.LocalName == "Slider" ? "Value" : editor.LocalName == "TextBox" ? "Text" : "SelectedIndex"]?.Value);
+        if (editor.LocalName == "TextBox" && property == "AiRaidFocusProfilesInput")
+            return "AiRaidFocusProfiles";
         if (editor.LocalName != "Slider")
             return property;
 
@@ -118,7 +120,7 @@ internal static partial class Program
         }
 
         // Read the actual editor bindings, rather than fixing the total to a historical snapshot.
-        var editors = nodes.Where(n => n.LocalName == "CheckBox" || n.LocalName == "Slider" || n.LocalName == "ComboBox")
+        var editors = nodes.Where(n => n.LocalName == "CheckBox" || n.LocalName == "Slider" || n.LocalName == "ComboBox" || (n.LocalName == "TextBox" && SearchAttribute(n, "StateValue") == null))
             .Where(n => Ancestors(n).Any(a => SearchAttribute(a, "SectionKey")?.StartsWith("bugfixes.topic.", StringComparison.Ordinal) == true))
             .Select(n => new { Node = n, Property = PrimaryEditorProperty(n) })
             .Where(x => x.Property.Length > 0).ToArray();

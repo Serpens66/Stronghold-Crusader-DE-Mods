@@ -23,7 +23,7 @@
     {"id":"speed-on","do":"Speed","args":["250"],"stopOnFail":true},
     {"id":"ticks-on","do":"WaitTicks","args":["100"],"timeoutMs":15000,"stopOnFail":true},
     {"id":"plain","do":"PathfindingDiagonalTower.Deploy","args":["diagonal","dock","plain","wall"],"timeoutMs":120000,"stopOnFail":true},
-    {"id":"plain-saveload","do":"PathfindingDiagonalTower.SaveReload","timeoutMs":180000,"stopOnFail":true},
+    {"id":"plain-saveload","do":"PathfindingDiagonalTower.SaveReload","args":["column"],"timeoutMs":180000,"stopOnFail":true},
     {"id":"plain-unpause","do":"Pause","args":["off"],"stopOnFail":true},
     {"id":"plain-speed","do":"Speed","args":["250"],"stopOnFail":true},
     {"id":"plain-disembark","do":"PathfindingDiagonalTower.Disembark","timeoutMs":60000},

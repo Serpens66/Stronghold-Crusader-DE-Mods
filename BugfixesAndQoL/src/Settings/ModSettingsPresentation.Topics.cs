@@ -92,6 +92,24 @@ namespace BugfixesAndQoL
         public SettingsOptionPresentation EnableRandomOpponentSelectionEnhancements => options["EnableRandomOpponentSelectionEnhancements"];
         public SettingsOptionPresentation EnableAiMarketOverbuyFix => options["EnableAiMarketOverbuyFix"];
         public SettingsOptionPresentation EnableAiProcurement => options["EnableAiProcurement"];
+        public SettingsOptionPresentation EnableWorkshopTrade => options["EnableWorkshopTrade"];
+        public SettingsOptionPresentation EnableAiDynamicOxen => options["EnableAiDynamicOxen"];
+        public SettingsOptionPresentation LimitFireDiversion => options["LimitFireDiversion"];
+        public SettingsOptionPresentation AiDefenseOnly => options["AiDefenseOnly"];
+        public SettingsOptionPresentation AiProcessorsOnly => options["AiProcessorsOnly"];
+        public SettingsOptionPresentation AiHousingReserve => options["AiHousingReserve"];
+        public SettingsOptionPresentation AiCampReserve => options["AiCampReserve"];
+        public SettingsOptionPresentation AiDoorRecovery => options["AiDoorRecovery"];
+        public SettingsOptionPresentation AiReserves => options["AiReserves"];
+        public SettingsOptionPresentation AiTowerEngines => options["AiTowerEngines"];
+        public SettingsOptionPresentation AiSiegeCoordination => options["AiSiegeCoordination"];
+        public SettingsOptionPresentation AiRebuild => options["AiRebuild"];
+        public SettingsOptionPresentation AiVacantPosts => options["AiVacantPosts"];
+        public SettingsOptionPresentation AiTentSites => options["AiTentSites"];
+        public SettingsOptionPresentation AiTentCrew => options["AiTentCrew"];
+        public SettingsOptionPresentation AiTentRecruit => options["AiTentRecruit"];
+        public SettingsOptionPresentation AiKeepStores => options["AiKeepStores"];
+        public SettingsOptionPresentation EnableAiPostBalance => options["EnableAiPostBalance"];
         public SettingsOptionPresentation EnableAiSelectionRepair => options["EnableAiSelectionRepair"];
         public SettingsOptionPresentation EnableAiRaidTunnelers => options["EnableAiRaidTunnelers"];
         public SettingsOptionPresentation EnableAiStoneReserveFix => options["EnableAiStoneReserveFix"];
@@ -155,6 +173,7 @@ namespace BugfixesAndQoL
         public SettingsOptionPresentation EnableFairSiegeAmmoRestock => options["EnableFairSiegeAmmoRestock"];
         public SettingsOptionPresentation EnableAssassinCapturedGateProtectionFix => options["EnableAssassinCapturedGateProtectionFix"];
         public SettingsOptionPresentation EnableAiRaidRetargetFix => options["EnableAiRaidRetargetFix"];
+        public SettingsOptionPresentation AiRaidFocusProfiles => options["AiRaidFocusProfiles"];
 
         private void CreateTopics()
         {
@@ -240,6 +259,24 @@ namespace BugfixesAndQoL
             HostAi = AddTopic("HostAi", "bugfixes.topic.host-ai", true);
             AddOption("EnableAiMarketOverbuyFix", "bugfixes.enable-ai-market-overbuy-fix", SettingsCategory.Fixes, HostAi);
             AddOption("EnableAiProcurement", "bugfixes.enable-ai-procurement", SettingsCategory.Fixes, HostAi);
+            AddOption("EnableWorkshopTrade", "bugfixes.enable-workshop-trade", SettingsCategory.Fixes, HostAi);
+            AddOption("EnableAiDynamicOxen", "bugfixes.enable-ai-dynamic-oxen", SettingsCategory.Fixes, HostAi);
+            AddOption("LimitFireDiversion", "bugfixes.limit-fire-diversion", SettingsCategory.Fixes, HostAi);
+            AddOption("AiDefenseOnly", "bugfixes.ai-defense-only", SettingsCategory.Fixes, HostAi);
+            AddOption("AiProcessorsOnly", "bugfixes.ai-processors-only", SettingsCategory.Fixes, HostAi);
+            AddOption("AiHousingReserve", "bugfixes.ai-housing-reserve", SettingsCategory.Fixes, HostAi);
+            AddOption("AiCampReserve", "bugfixes.ai-camp-reserve", SettingsCategory.Fixes, HostAi);
+            AddOption("AiDoorRecovery", "bugfixes.ai-door-recovery", SettingsCategory.Fixes, HostAi);
+            AddOption("AiReserves", "bugfixes.ai-reserves", SettingsCategory.Fixes, HostAi);
+            AddOption("AiTowerEngines", "bugfixes.ai-tower-engines", SettingsCategory.Fixes, HostAi);
+            AddOption("AiSiegeCoordination", "bugfixes.ai-siege-coordination", SettingsCategory.Fixes, HostAi);
+            AddOption("AiRebuild", "bugfixes.ai-rebuild", SettingsCategory.Fixes, HostAi);
+            AddOption("AiVacantPosts", "bugfixes.ai-vacant-posts", SettingsCategory.Fixes, HostAi);
+            AddOption("AiTentSites", "bugfixes.ai-tent-sites", SettingsCategory.Fixes, HostAi);
+            AddOption("AiTentCrew", "bugfixes.ai-tent-crew", SettingsCategory.Fixes, HostAi);
+            AddOption("AiTentRecruit", "bugfixes.ai-tent-recruit", SettingsCategory.Fixes, HostAi);
+            AddOption("AiKeepStores", "bugfixes.ai-keep-stores", SettingsCategory.Fixes, HostAi);
+            AddOption("EnableAiPostBalance", "bugfixes.enable-ai-post-balance", SettingsCategory.Fixes, HostAi);
             AddOption("EnableAiSelectionRepair", "bugfixes.enable-ai-selection-repair", SettingsCategory.Fixes, HostAi);
             AddOption("EnableAiRaidTunnelers", "bugfixes.enable-ai-raid-tunnelers", SettingsCategory.Fixes, HostAi);
             AddOption("EnableAiStoneReserveFix", "bugfixes.enable-ai-stone-reserve-fix", SettingsCategory.Fixes, HostAi);
@@ -310,6 +347,7 @@ namespace BugfixesAndQoL
             AddOption("EnableAssassinCapturedGateProtectionFix", "bugfixes.enable-assassin-captured-gate-protection-fix", SettingsCategory.Possible, HostSiege);
             HostPerformance = AddTopic("HostPerformance", "bugfixes.topic.host-performance", true);
             AddOption("EnableAiRaidRetargetFix", "bugfixes.enable-ai-raid-retarget-fix", SettingsCategory.Fixes, HostPerformance);
+            AddOption("AiRaidFocusProfiles", "bugfixes.ai-raid-focus-profiles", SettingsCategory.Fixes, HostPerformance);
         }
     }
 }

@@ -61,12 +61,50 @@ namespace InGameTestFramework
             Runner.Require(!System.IO.File.Exists(path), "the tower fixture save already exists");
             List<(int X, int Y)> tilesBefore, reachableBefore;
             (int X, int Y) dock = diagonalTowerDock;
+            var column = new List<int>();
+            (int X, int Y) landing = default;
+            if (step.Args != null && step.Args.Length > 0 && step.Arg(0) == "column")
+            {
+                List<(int X, int Y)> ground;
+                lock (WorldActions.Engine())
+                {
+                    landing = diagonalTowerReachable.First();
+                    ground = GroupSquare((diagonalTowerCentre.X + 6, diagonalTowerCentre.Y + 6), 3)
+                        .Where(p => IsFreeGround(p.X, p.Y)).Take(3).ToList();
+                    Runner.Require(ground.Count == 3, "column spawn area blocked");
+                }
+                foreach (var p in ground)
+                {
+                    int actor = SpawnRegressionActor(WorldActions.Local(), p, eChimps.CHIMP_TYPE_SPEARMAN);
+                    column.Add(actor);
+                    diagonalTowerActors.Add(actor);
+                }
+                int queued = Volatile.Read(ref FrameworkPlugin.Ticks);
+                yield return new Until("wait with three spearmen for 1300 ticks", () => Volatile.Read(ref FrameworkPlugin.Ticks) >= queued + 1300);
+                lock (WorldActions.Engine())
+                {
+                    Runner.Require(column.All(i => IsAlive(i)), "column lost before crossing");
+                    Runner.Require(PathComponentRefresh.TryRefresh(true, out _, out string why), why);
+                    Runner.Require(GameTribeManagerAPI.Instance.IssueMoveHereCommand(
+                        EnsureRegressionTribe(WorldActions.Local(), column[0]), landing.X, landing.Y), "leader order rejected");
+                }
+                yield return new Until("leader on deck", () =>
+                {
+                    lock (WorldActions.Engine())
+                        return TowerTilesAround(building, dock).Contains(ReadDiagonalActorTile(column[0]));
+                });
+            }
             yield return new Until("game safe to save", () => Director.instance.SafeToSave());
             lock (WorldActions.Engine())
             {
                 DescribeDiagonalDock(building);
                 tilesBefore = TowerTilesAround(building, dock).OrderBy(t => t).ToList();
                 reachableBefore = diagonalTowerReachable.OrderBy(t => t).ToList();
+                if (column.Count > 0)
+                {
+                    Runner.Require(tilesBefore.Contains(ReadDiagonalActorTile(column[0])), "leader already left deck before save");
+                    AcceptLog.Info($"COLUMN_SAVE leader={ReadDiagonalActorTile(column[0])} landing={landing} ids={string.Join(",", column)}");
+                }
                 var screen = CameraControls2D.instance.getScreenXYForSaveCentring(1, 1);
                 int centreX = -1, centreY = -1;
                 GameMap.instance.getRotationCentre(ref centreX, ref centreY);
@@ -94,6 +132,21 @@ namespace InGameTestFramework
                         $"tower tiles changed by save/load: before=[{string.Join(" ", tilesBefore)}] after=[{string.Join(" ", tilesAfter)}]");
                     Runner.Require(reachableAfter.SequenceEqual(reachableBefore),
                         $"reachable wall tiles changed by save/load: before=[{string.Join(" ", reachableBefore)}] after=[{string.Join(" ", reachableAfter)}]");
+                }
+                if (column.Count > 0)
+                {
+                    foreach (int actor in column)
+                    {
+                        lock (WorldActions.Engine())
+                        {
+                            Runner.Require(IsAlive(actor), "missing reloaded spearman " + actor);
+                            if (actor != column[0])
+                                Runner.Require(GameTribeManagerAPI.Instance.IssueMoveHereCommand(
+                                    EnsureRegressionTribe(WorldActions.Local(), actor), landing.X, landing.Y), "follower order rejected");
+                        }
+                        yield return new Until("reloaded spearman reaches wall " + actor, () => ReadDiagonalActorTile(actor) == landing);
+                        AcceptLog.Info($"COLUMN_RELOADED id={actor} landing={landing}");
+                    }
                 }
             }
             finally

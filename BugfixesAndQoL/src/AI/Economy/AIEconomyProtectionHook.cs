@@ -355,7 +355,7 @@ namespace BugfixesAndQoL
                 IntPtr playerManager = playerManagerApi.GetPlayerManager();
                 if (playerManager == IntPtr.Zero ||
                     !AIResourceShortageSleepPolicy.TryClearSleepRequests(
-                        (byte*)playerManager.ToPointer(), playerId))
+                        (byte*)playerManager.ToPointer(), playerId, AiCivicRules.ProcessorsOnly))
                 {
                     throw new InvalidOperationException("The native player manager or player id is invalid.");
                 }
@@ -448,7 +448,7 @@ namespace BugfixesAndQoL
             try
             {
                 if (!settings.EnableMod || !inaccessibleBuildingProtectionSupported ||
-                    mode == TemporaryGateBlockagePolicy.VanillaMode)
+                    (mode == TemporaryGateBlockagePolicy.VanillaMode && !AiCivicRules.KeepStores))
                 {
                     return;
                 }
@@ -469,6 +469,15 @@ namespace BugfixesAndQoL
                     GamePlayerManagerAPI.Instance.IsAIPlayer(building->r_PlayerIdOwner);
                 if (!isLivingAiBuilding)
                 {
+                    return;
+                }
+
+                // Vanilla already tried alternative entrances at 0xC8FD2. Only override this
+                // particular demolition reason, never the placement or general connectivity table.
+                if (AiCivicRules.KeepStores && (building->r_BuildingType == eStructs.STRUCT_GRANARY ||
+                    building->r_BuildingType == eStructs.STRUCT_ARMOURY))
+                {
+                    registers->RAX = TemporaryGateBlockagePolicy.AccessibleResult;
                     return;
                 }
 

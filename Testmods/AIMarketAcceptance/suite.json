@@ -3,6 +3,7 @@
   "kind": "api",
   "guid": "AIMarketAcceptance_Serp",
   "tests": [
+    {"id":"AIMarketAcceptance.workshop-trade","scenario":"workshop-trade","role":"sp"},
     {
       "id": "AIMarketAcceptance.market-gift-recruit",
       "scenario": "market-gift-recruit",

@@ -161,7 +161,7 @@ try {
     }
     Write-Host 'PASS: compiled enemy proximity adapter resolves Vanilla before category composition and retains explicit zero.'
     $viewModel = $assembly.GetType('ExtraFeatures.ExtraFeaturesViewModel', $true)
-    foreach ($name in @('KeepBuildRange','HealCivilianTargets','HealSiegeTargets','EnableBuildingRepair')) {
+    foreach ($name in @('KeepBuildRange','HealCivilianTargets','HealSiegeTargets','EnableBuildingRepair','EnableAiCivilRepair')) {
         $property = $viewModel.GetProperty($name)
         if (-not $property -or -not @($property.GetCustomAttributesData() | Where-Object { $_.AttributeType.Name -eq 'SyncHostOnlyAttribute' }).Count) {
             throw "Missing compiled host authority declaration: $name"

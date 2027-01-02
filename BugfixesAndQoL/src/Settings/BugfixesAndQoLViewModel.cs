@@ -100,10 +100,65 @@ namespace BugfixesAndQoL
         private bool enableCustomLordListEnhancements = true;
         private bool enableAiMarketOverbuyFix = true;
         private bool enableAiProcurement = true;
+        private bool enableWorkshopTrade = false;
+        private bool enableAiDynamicOxen = false;
+        private bool limitFireDiversion = false;
+        private bool aiDefenseOnly = false;
+        private bool aiProcessorsOnly = false;
+        private bool aiHousingReserve = false;
+        private bool aiCampReserve = false;
+        private bool aiDoorRecovery = false;
+        private bool aiReserves = false;
+        private bool aiTowerEngines = false;
+        private bool aiSiegeCoordination = false;
+        private bool aiRebuild = false;
+        private bool aiVacantPosts = false;
+        private bool aiTentSites = false;
+        private bool aiTentCrew = false;
+        private bool aiTentRecruit = false;
+        private bool aiKeepStores = false;
+        private bool enableAiPostBalance = false;
         private bool enableAiStoneReserveFix = true;
         private bool enableAiSellThresholdFix = false;
         private bool enableAiDefensePatrolFix = true;
         private bool enableAiOutpostRetargetFix = true;
+        private string aiRaidFocusProfiles = string.Empty;
+        public string AiRaidFocusProfilesText => SerpLocalization.Get("BugfixesAndQoL.AiRaidFocusProfiles");
+        public string AiRaidFocusProfilesHelpText => SerpLocalization.Get("BugfixesAndQoL.AiRaidFocusProfilesHelp");
+
+        [SyncHostOnly]
+        public string AiRaidFocusProfiles
+        {
+            get => aiRaidFocusProfiles;
+            set
+            {
+                SetSetting(ref aiRaidFocusProfiles, value ?? string.Empty, nameof(AiRaidFocusProfiles));
+                OnPropertyChanged(nameof(AiRaidFocusProfilesInput));
+            }
+        }
+
+        private string raidInputError = string.Empty;
+        public string RaidInputError => raidInputError;
+        public string AiRaidFocusProfilesInput
+        {
+            get => AiRaidFocusProfiles;
+            set
+            {
+                if (!CanEditHostSettings || !CanMutateSetting(nameof(AiRaidFocusProfiles))) return;
+                raidInputError = string.Empty;
+                try
+                {
+                    AiRaidFocusProfiles = RaidFocusImport.Resolve(value, UnityEngine.Application.persistentDataPath);
+                }
+                catch (Exception ex)
+                {
+                    raidInputError = SerpLocalization.Get("BugfixesAndQoL.RaidImportFailed") + " (" + ex.GetType().Name + ")";
+                    OnPropertyChanged(nameof(AiRaidFocusProfilesInput));
+                }
+                OnPropertyChanged(nameof(RaidInputError));
+            }
+        }
+
         private bool enableAiRaidRetargetFix = true;
         private bool enableAiEngageTargetFix = true;
         private bool enableAiRaidTunnelers = true;
@@ -572,8 +627,44 @@ namespace BugfixesAndQoL
         }
         public string EnableAiMarketOverbuyFixText => SerpLocalization.Get("BugfixesAndQoL.EnableAiMarketOverbuyFix");
         public string EnableAiProcurementText => SerpLocalization.Get("BugfixesAndQoL.EnableAiProcurement");
+        public string EnableWorkshopTradeText => SerpLocalization.Get("BugfixesAndQoL.EnableWorkshopTrade");
+        public string EnableAiDynamicOxenText => SerpLocalization.Get("BugfixesAndQoL.EnableAiDynamicOxen");
+        public string LimitFireDiversionText => SerpLocalization.Get("BugfixesAndQoL.LimitFireDiversion");
+        public string AiDefenseOnlyText => SerpLocalization.Get("BugfixesAndQoL.AiDefenseOnly");
+        public string AiProcessorsOnlyText => SerpLocalization.Get("BugfixesAndQoL.AiProcessorsOnly");
+        public string AiHousingReserveText => SerpLocalization.Get("BugfixesAndQoL.AiHousingReserve");
+        public string AiCampReserveText => SerpLocalization.Get("BugfixesAndQoL.AiCampReserve");
+        public string AiDoorRecoveryText => SerpLocalization.Get("BugfixesAndQoL.AiDoorRecovery");
+        public string AiReservesText => SerpLocalization.Get("BugfixesAndQoL.AiReserves");
+        public string AiTowerEnginesText => SerpLocalization.Get("BugfixesAndQoL.AiTowerEngines");
+        public string AiSiegeCoordinationText => SerpLocalization.Get("BugfixesAndQoL.AiSiegeCoordination");
+        public string AiRebuildText => SerpLocalization.Get("BugfixesAndQoL.AiRebuild");
+        public string AiVacantPostsText => SerpLocalization.Get("BugfixesAndQoL.AiVacantPosts");
+        public string AiTentSitesText => SerpLocalization.Get("BugfixesAndQoL.AiTentSites");
+        public string AiTentCrewText => SerpLocalization.Get("BugfixesAndQoL.AiTentCrew");
+        public string AiTentRecruitText => SerpLocalization.Get("BugfixesAndQoL.AiTentRecruit");
+        public string AiKeepStoresText => SerpLocalization.Get("BugfixesAndQoL.AiKeepStores");
+        public string EnableAiPostBalanceText => SerpLocalization.Get("BugfixesAndQoL.EnableAiPostBalance");
         public string EnableAiMarketOverbuyFixHelpText => SerpLocalization.Get("BugfixesAndQoL.EnableAiMarketOverbuyFixHelp");
         public string EnableAiProcurementHelpText => SerpLocalization.Get("BugfixesAndQoL.EnableAiProcurementHelp");
+        public string EnableWorkshopTradeHelpText => SerpLocalization.Get("BugfixesAndQoL.EnableWorkshopTradeHelp");
+        public string EnableAiDynamicOxenHelpText => SerpLocalization.Get("BugfixesAndQoL.EnableAiDynamicOxenHelp");
+        public string LimitFireDiversionHelpText => SerpLocalization.Get("BugfixesAndQoL.LimitFireDiversionHelp");
+        public string AiDefenseOnlyHelpText => SerpLocalization.Get("BugfixesAndQoL.AiDefenseOnlyHelp");
+        public string AiProcessorsOnlyHelpText => SerpLocalization.Get("BugfixesAndQoL.AiProcessorsOnlyHelp");
+        public string AiHousingReserveHelpText => SerpLocalization.Get("BugfixesAndQoL.AiHousingReserveHelp");
+        public string AiCampReserveHelpText => SerpLocalization.Get("BugfixesAndQoL.AiCampReserveHelp");
+        public string AiDoorRecoveryHelpText => SerpLocalization.Get("BugfixesAndQoL.AiDoorRecoveryHelp");
+        public string AiReservesHelpText => SerpLocalization.Get("BugfixesAndQoL.AiReservesHelp");
+        public string AiTowerEnginesHelpText => SerpLocalization.Get("BugfixesAndQoL.AiTowerEnginesHelp");
+        public string AiSiegeCoordinationHelpText => SerpLocalization.Get("BugfixesAndQoL.AiSiegeCoordinationHelp");
+        public string AiRebuildHelpText => SerpLocalization.Get("BugfixesAndQoL.AiRebuildHelp");
+        public string AiVacantPostsHelpText => SerpLocalization.Get("BugfixesAndQoL.AiVacantPostsHelp");
+        public string AiTentSitesHelpText => SerpLocalization.Get("BugfixesAndQoL.AiTentSitesHelp");
+        public string AiTentCrewHelpText => SerpLocalization.Get("BugfixesAndQoL.AiTentCrewHelp");
+        public string AiTentRecruitHelpText => SerpLocalization.Get("BugfixesAndQoL.AiTentRecruitHelp");
+        public string AiKeepStoresHelpText => SerpLocalization.Get("BugfixesAndQoL.AiKeepStoresHelp");
+        public string EnableAiPostBalanceHelpText => SerpLocalization.Get("BugfixesAndQoL.EnableAiPostBalanceHelp");
         public string EnableAiStoneReserveFixText => SerpLocalization.Get(SerpLocalization.EnableAiStoneReserveFix);
         public string EnableAiSellThresholdFixText => SerpLocalization.Get("BugfixesAndQoL.EnableAiSellThresholdFix");
         public string EnableAiSellThresholdFixHelpText => SerpLocalization.Get("BugfixesAndQoL.EnableAiSellThresholdFixHelp");
@@ -1385,6 +1476,114 @@ namespace BugfixesAndQoL
             get => enableAiProcurement;
             set => SetSetting(ref enableAiProcurement, value, nameof(EnableAiProcurement));
         }
+        [SyncHostOnly]
+        public bool EnableWorkshopTrade
+        {
+            get => enableWorkshopTrade;
+            set => SetSetting(ref enableWorkshopTrade, value, nameof(EnableWorkshopTrade));
+        }
+        [SyncHostOnly]
+        public bool EnableAiDynamicOxen
+        {
+            get => enableAiDynamicOxen;
+            set => SetSetting(ref enableAiDynamicOxen, value, nameof(EnableAiDynamicOxen));
+        }
+        [SyncHostOnly]
+        public bool LimitFireDiversion
+        {
+            get => limitFireDiversion;
+            set => SetSetting(ref limitFireDiversion, value, nameof(LimitFireDiversion));
+        }
+        [SyncHostOnly]
+        public bool AiDefenseOnly
+        {
+            get => aiDefenseOnly;
+            set => SetSetting(ref aiDefenseOnly, value, nameof(AiDefenseOnly));
+        }
+        [SyncHostOnly]
+        public bool AiProcessorsOnly
+        {
+            get => aiProcessorsOnly;
+            set => SetSetting(ref aiProcessorsOnly, value, nameof(AiProcessorsOnly));
+        }
+        [SyncHostOnly]
+        public bool AiHousingReserve
+        {
+            get => aiHousingReserve;
+            set => SetSetting(ref aiHousingReserve, value, nameof(AiHousingReserve));
+        }
+        [SyncHostOnly]
+        public bool AiCampReserve
+        {
+            get => aiCampReserve;
+            set => SetSetting(ref aiCampReserve, value, nameof(AiCampReserve));
+        }
+        [SyncHostOnly]
+        public bool AiDoorRecovery
+        {
+            get => aiDoorRecovery;
+            set => SetSetting(ref aiDoorRecovery, value, nameof(AiDoorRecovery));
+        }
+        [SyncHostOnly]
+        public bool AiReserves
+        {
+            get => aiReserves;
+            set => SetSetting(ref aiReserves, value, nameof(AiReserves));
+        }
+        [SyncHostOnly]
+        public bool AiTowerEngines
+        {
+            get => aiTowerEngines;
+            set => SetSetting(ref aiTowerEngines, value, nameof(AiTowerEngines));
+        }
+        [SyncHostOnly]
+        public bool AiSiegeCoordination
+        {
+            get => aiSiegeCoordination;
+            set => SetSetting(ref aiSiegeCoordination, value, nameof(AiSiegeCoordination));
+        }
+        [SyncHostOnly]
+        public bool AiRebuild
+        {
+            get => aiRebuild;
+            set => SetSetting(ref aiRebuild, value, nameof(AiRebuild));
+        }
+        [SyncHostOnly]
+        public bool AiVacantPosts
+        {
+            get => aiVacantPosts;
+            set => SetSetting(ref aiVacantPosts, value, nameof(AiVacantPosts));
+        }
+        [SyncHostOnly]
+        public bool AiTentSites
+        {
+            get => aiTentSites;
+            set => SetSetting(ref aiTentSites, value, nameof(AiTentSites));
+        }
+        [SyncHostOnly]
+        public bool AiTentCrew
+        {
+            get => aiTentCrew;
+            set => SetSetting(ref aiTentCrew, value, nameof(AiTentCrew));
+        }
+        [SyncHostOnly]
+        public bool AiTentRecruit
+        {
+            get => aiTentRecruit;
+            set => SetSetting(ref aiTentRecruit, value, nameof(AiTentRecruit));
+        }
+        [SyncHostOnly]
+        public bool AiKeepStores
+        {
+            get => aiKeepStores;
+            set => SetSetting(ref aiKeepStores, value, nameof(AiKeepStores));
+        }
+        [SyncHostOnly]
+        public bool EnableAiPostBalance
+        {
+            get => enableAiPostBalance;
+            set => SetSetting(ref enableAiPostBalance, value, nameof(EnableAiPostBalance));
+        }
 
         [SyncHostOnly]
         public bool EnableAiStoneReserveFix
@@ -1994,10 +2193,29 @@ namespace BugfixesAndQoL
                 ShowMpAdvancedSettingsInSingleplayer = true;
                 EnableAiMarketOverbuyFix = true;
                 EnableAiProcurement = true;
+                EnableWorkshopTrade = false;
+                EnableAiDynamicOxen = false;
+                LimitFireDiversion = false;
+                AiDefenseOnly = false;
+                AiProcessorsOnly = false;
+                AiHousingReserve = false;
+                AiCampReserve = false;
+                AiDoorRecovery = false;
+                AiReserves = false;
+                AiTowerEngines = false;
+                AiSiegeCoordination = false;
+                AiRebuild = false;
+                AiVacantPosts = false;
+                AiTentSites = false;
+                AiTentCrew = false;
+                AiTentRecruit = false;
+                AiKeepStores = false;
+                EnableAiPostBalance = false;
                 EnableAiStoneReserveFix = true;
                 EnableAiSellThresholdFix = false;
                 EnableAiDefensePatrolFix = true;
                 EnableAiOutpostRetargetFix = true;
+                AiRaidFocusProfiles = string.Empty;
                 EnableAiRaidRetargetFix = true;
                 EnableAiEngageTargetFix = true;
                 EnableAiRaidTunnelers = true;

@@ -62,6 +62,7 @@ namespace BugfixesAndQoL
         private readonly HookHandle<X64InlineHook> broadRuinClassifierHook = new HookHandle<X64InlineHook>();
         private bool callbackFailureLogged;
         private bool mapActive;
+        internal static bool ClassifiersReady { get; private set; }
         private volatile bool logicallyEnabled;
 
         public AITowerRuinRepairFix(
@@ -138,6 +139,7 @@ namespace BugfixesAndQoL
                     "The AI tower-ruin classifier hooks displaced an unexpected native span.");
             }
 
+            ClassifiersReady = true;
             if (Shared.DebugLogHelper.DiagnosticsEnabled)
                 Shared.DebugLogHelper.LogDebug(
                     log,
@@ -170,7 +172,7 @@ namespace BugfixesAndQoL
             NativePointer<X64SmartCPUContext> context,
             string branch)
         {
-            if (!IsEnabled || !mapActive)
+            if (!mapActive || (!IsEnabled && !AiCastleLogistics.Rebuild))
                 return;
 
             try
@@ -181,7 +183,25 @@ namespace BugfixesAndQoL
                 // remains at RSP+0xB0. Requiring the matching live mapper prevents a different
                 // tower footprint or size from clearing the ruin.
                 int mapperValue = *(short*)(registers->RSP + PlacementMapperStackOffset);
-                if (!IsTowerRuin(type) || !MatchesTowerRuinMapper(type, mapperValue))
+                if (AiCastleLogistics.Rebuild && IsTowerPlan((eMappers)mapperValue) &&
+                    (IsProtectedParent(type) || type == eStructs.STRUCT_QUARRYPILE || type == eStructs.STRUCT_PARADEGROUND_OIL ||
+                     type == eStructs.STRUCT_PARADEGROUND_ENG || type == eStructs.STRUCT_PARADEGROUND_TUN))
+                {
+                    int owner = *(int*)(registers->RSP + PlacementPlayerIdStackOffset);
+                    int id = (int)registers->R8;
+                    if (owner >= 1 && owner <= 8 && GamePlayerManagerAPI.Instance.IsAIPlayer(owner) &&
+                        APIShared.BuildingAccess.TryGetById(id, out GameBuilding* area, out _) &&
+                        area->r_BuildingType == type)
+                    {
+                        // 40 is excluded by both lists, including the permissive near-keep pass.
+                        // A tower footprint may also hit the quarry itself (type 20 is
+                        // normally removable). Its demolition also destroys the linked pile.
+                        registers->RCX = area->r_PlayerIdOwner == owner && !IsProtectedParent(type) &&
+                            Abandoned(area, id) ? NativeDeletableSurrogateType : 40UL;
+                    }
+                    return;
+                }
+                if (!IsEnabled || !IsTowerRuin(type) || !MatchesTowerRuinMapper(type, mapperValue))
                     return;
 
                 int buildingId = unchecked((int)(uint)registers->R8);
@@ -217,6 +237,45 @@ namespace BugfixesAndQoL
             {
                 LogCallbackFailure("native ruin classification", ex);
             }
+        }
+
+        private static bool IsProtectedParent(eStructs type) =>
+            type == eStructs.STRUCT_QUARRY || type == eStructs.STRUCT_OIL_SMELTER ||
+            type == eStructs.STRUCT_ENGINEERS_GUILD || type == eStructs.STRUCT_TUNNELLERS_GUILD;
+
+        private static bool IsTowerPlan(eMappers mapper) =>
+            mapper == eMappers.MAPPER_TOWER1 || mapper == eMappers.MAPPER_TOWER2 ||
+            mapper == eMappers.MAPPER_TOWER3 || mapper == eMappers.MAPPER_TOWER4 || mapper == eMappers.MAPPER_TOWER5;
+
+        private static bool Abandoned(GameBuilding* area, int id)
+        {
+            bool pile = area->r_BuildingType == eStructs.STRUCT_QUARRYPILE;
+            if (area->r_AliveState != AliveState.IsAlive || area->r_TotalCurrentWorkers != 0 ||
+                (pile && area->r_StoneBlocksAmount != 0)) return false;
+            int x = area->r_TilePositionXBegin, y = area->r_TilePositionYBegin;
+            var map = GameTileManagerAPI.Instance;
+            uint size = area->r_OccupyTileGridSize;
+            if (size == 0 || size > 16) return false;
+            for (int i = x; i < x + size; i++)
+            for (int j = y; j < y + size; j++)
+                if (!map.IsTileInsideMapBounds(i, j) || map.GetTileUnitId(map.GetTileId(i, j)) != 0) return false;
+
+            var buildings = GameBuildingManagerAPI.Instance.GetBuildingsAsSpan();
+            for (int i = 0; i < buildings.Length; i++)
+            {
+                ref var parent = ref buildings[i];
+                if (parent.r_AliveState != AliveState.NeedsInit && parent.r_AliveState != AliveState.IsAlive) continue;
+                if (pile)
+                {
+                    if (parent.r_BuildingType == eStructs.STRUCT_QUARRY && parent.r_StoneQuarry_StockPileBuildingId == id)
+                        return false;
+                }
+                else if (parent.r_PlayerIdOwner == area->r_PlayerIdOwner &&
+                    BetterAIOverbuildPolicy.IsReservationParentCandidate(area->r_BuildingType, parent.r_BuildingType) &&
+                    BetterAIOverbuildPolicy.IsWithinReservationParentRange(area->r_BuildingType, x, y,
+                        parent.r_TilePositionXBegin, parent.r_TilePositionYBegin)) return false;
+            }
+            return true;
         }
 
         private void InitializeRuntimeRuinTracking()

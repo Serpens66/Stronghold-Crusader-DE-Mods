@@ -2,7 +2,13 @@
 # does not release a reservation for a complete series.
 function Assert-TestReservation {
     param([switch]$RequireOwner, [switch]$RestoreOnly, [switch]$RequireClient)
-    $state = Join-Path $PSScriptRoot '../../../.work/ingame-queue.json'
+    $workspace = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../..'))
+    if ([IO.File]::Exists((Join-Path $workspace '.git'))) {
+        $common = git -C $workspace rev-parse --path-format=absolute --git-common-dir
+        if ($LASTEXITCODE -ne 0 -or !$common) { throw 'Cannot identify shared worktree queue.' }
+        $workspace = Split-Path -Parent $common
+    }
+    $state = Join-Path $workspace '.work/ingame-queue.json'
     $active = @()
     if ([IO.File]::Exists($state)) {
         # Queue updates atomically replace the file. Retry only a transient

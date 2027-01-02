@@ -39,7 +39,8 @@ namespace BugfixesAndQoL
                 AIEmergencyDemolitionNativeContract.Validate(candidate, target, false);
                 permanentHook = candidate;
                 dispatch = new AIEmergencyDemolitionDispatch(
-                    () => Volatile.Read(ref ready) != 0 && settings.EnableMod && settings.PreventEmergencyDemolition,
+                    category => Volatile.Read(ref ready) != 0 && settings.EnableMod && settings.PreventEmergencyDemolition &&
+                        (!AiCivicRules.DefenseOnly || category == 3), // Native defense and guild filter at 0x2D8F9.
                     candidate.Original,
                     error =>
                     {

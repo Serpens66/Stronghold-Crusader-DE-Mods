@@ -117,7 +117,7 @@ namespace Pathfinding.UnitCommands
             if (!towerDeckReady || disposed) return;
             try
             {
-                var tiles = new NativeSiegeDockTiles(siegeDockModule, siegeDockReachability, 0);
+                var tiles = DockTilesFor(0);
                 int dockX = args.TileX + 1, dockY = args.TileY + 1;
                 if (!tiles.IsInside(dockX, dockY)) return;
                 int dockTile = tiles.Encode(dockX, dockY);
@@ -158,7 +158,7 @@ namespace Pathfinding.UnitCommands
             {
                 if (towerDeckReady && !disposed)
                 {
-                    tiles = new NativeSiegeDockTiles(siegeDockModule, siegeDockReachability, 0);
+                    tiles = DockTilesFor(0);
                     deck = CollectTowerDeck(tiles, (byte*)tileManager, beginX, beginY, size);
                 }
             }
@@ -223,7 +223,7 @@ namespace Pathfinding.UnitCommands
             if (!towerDeckReady || disposed) return;
             try
             {
-                var tiles = new NativeSiegeDockTiles(siegeDockModule, siegeDockReachability, 0);
+                var tiles = DockTilesFor(0);
                 if (!IsValidTileId(tile)) return;
                 tiles.Decode(tile, out int x, out int ty);
                 // 0xD86F0 recomputed the tile and its 8 neighbours; a deck tile or its behind tile can be among them.
@@ -243,7 +243,7 @@ namespace Pathfinding.UnitCommands
             if (!towerDeckReady || disposed) return;
             try
             {
-                var tiles = new NativeSiegeDockTiles(siegeDockModule, siegeDockReachability, 0);
+                var tiles = DockTilesFor(0);
                 uint* flags = (uint*)(TileManagerBase + TileFlagsOffset);
                 for (int tile = 0; tile < NativeTileCount; tile++)
                 {

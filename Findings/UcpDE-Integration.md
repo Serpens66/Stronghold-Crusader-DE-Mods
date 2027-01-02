@@ -1,0 +1,42 @@
+# Gemeinsame Entwürfe mit UcpDE
+
+[Übersicht für xCara mit drei konkreten Vorschlägen](UcpDE-Gemeinsamer-Vorschlag.md)
+
+Öffentlicher Stand als ein zusammengefasster Commit. Die Commitnummern in den Testberichten kennzeichnen die ursprünglichen lokalen Teststände. Sie sind auf diesem Zweig nicht einzeln abrufbar.
+
+Zweig `ucpde_public`, abgezweigt von `develop` bei `650074953e8766e94976cfc4ee9972ae8e07e591`. Der [Projektvergleich](CrusaderDE-devCara-Vergleich.md) bleibt die Übersicht über beide Projekte. Hier stehen die tatsächlich entwickelten Vorschläge.
+
+| Thema | Umsetzung und Nachweise | Entscheidung |
+|---|---|---|
+| K15 · KI-Einkauf | [Vorschlag, Vergleich und Tests](../BugfixesAndQoL/docs/WorkshopTrade.md) · [Kaufentscheidung](../BugfixesAndQoL/src/AI/Market/WorkshopTrade.cs) · [Mengenregel](../BugfixesAndQoL/src/AI/Market/WorkshopTradePolicy.cs) | Experiment, ab Werk aus. Vor einer Empfehlung die Langzeitwirkung gemeinsam messen. |
+
+## Weitere Entwürfe
+
+| Thema | Umsetzung und Nachweise | Entscheidung |
+|---|---|---|
+| K16 · Verkaufsreserven | [Handel und Burgbau](UcpDE-KI-Handel-Turmgeraete.md) | Im MP stieg die Steinreserve von 6 auf 35. Nach dem Laden verbaute die KI alle 35 Steine im Turm. |
+| K21 · KI-Wirtschaft | [Notabriss, Stillstand und Wohnraum](UcpDE-KI-Burgwirtschaft.md#k21--wirtschaft) | Engere Schutzvarianten und zwei Schwellen für den geplanten Hüttenbau. Der umfassende Notabrissschutz bleibt empfohlen, weil die KI sonst alle Gebäude einer Kategorie auf einmal verkaufen kann. |
+| K22 · Gebäudezugang | [Türsuche und Lager](UcpDE-KI-Burgwirtschaft.md#k22--zugang-und-lager) | Im MP fand die Bäckerei einen neuen Eingang. Der Erhalt einer abgeschlossenen Waffenkammer funktioniert unabhängig von der allgemeinen Zugangsregel. |
+| K23 · Wiederaufbau | [Abrissregeln und Mauerreparatur](UcpDE-KI-Wiederaufbau.md) | Im [autonomen MP-Test](UcpDE-KI-Wiederaufbau.md#autoturm) baute die KI den zerstörten Turm für 15 Steine aus dem eigenen Vorrat neu und besetzte ihn anschließend. 523/523 gemeinsame Stichproben stimmten überein. Eigene verwaiste Steinablagen und Sammelplätze dürfen einem geplanten Turm weichen. Die KI darf eigene erhöhte Mauern schon ab einem Schadenspunkt mit Steinvorrat reparieren. |
+| K24 · Zivile Reparatur | [Auswahl, Abrechnung und Spieltests](UcpDE-KI-Reparatur.md) | ExtraFeatures repariert pro KI höchstens ein Gebäude je Spielminute aus eigenen Vorräten. Standardmäßig aus. Im MP stimmten 44/44 gemeinsame Stichproben überein. Im Einzelspieler sind Materialmangel und Reparatur nach dem Laden geprüft. |
+| K26 · Ochsenjoche | [Transportvergleich und Schwellen](UcpDE-KI-Verteidigung-Transport.md#k26--ochsenjoche-nach-bedarf-bauen) | Auf langen Wegen 96 statt 84 Steine in 12.000 Ticks gegenüber deaktivierter Option. Die Anpassung spart gegenüber dem ersten Entwurf im Mittel 0,50 Jocharbeiter bei gleicher Liefermenge. Auf kurzem Weg 36 statt bisher 24 Steine. Die Option bleibt standardmäßig aus. |
+| K27 · Feuerwehr | [Umwege und Brandziele](UcpDE-KI-Burgwirtschaft.md#k27--feuerwehr) | Die optionale Grenze von 40 zusätzlichen Feldern ergänzt die Reservierungen. Im gemeinsamen MP-Lauf zu K21, K22 und K27 stimmten 40/40 Stichproben überein. Im Einzelspieler reparierte K24 die Bäckerei nach dem Brand. |
+| K33 · Verteidiger | [Wachwechsel und Nachweise](UcpDE-KI-Verteidigung-Transport.md#k33--ki-verteidiger-gleichmäßig-verteilen) | Die beiden Probleme nach Turmverlust sind behoben. Zwei MP-Angriffe mit Resync und vorgegebenem Wiederaufbau ergaben 14/14 und 16/16 Ankünfte. Pikeniere und Schleuderer schlossen den Wachwechsel auch nach Speichern und Laden ab. Im [MP-Dachtest](UcpDE-KI-Wiederaufbau.md#dachtest) besetzte die KI den wiederaufgebauten Turm nach einem Ritterangriff selbstständig. Eine von drei Wachen des Nachbarturms erreichte die exakte Zielkachel. 179/179 gemeinsame Stichproben stimmten überein. |
+| K34 · Gegner und Sammelplatz | [Feldzug und Gegenprobe](UcpDE-KI-Feldzug.md) | Im MP sammelte sich Saladin außerhalb der Reichweite eines vorgeschobenen Armbrustschützen. Bei einem neuen Raubgegner blieb das Heer beim bisherigen Ziel. Nach dem Tod des Ziellords sammelte es gegen Spieler 2. |
+| K35 · Raubziele | [Lordprofile und Ersatzwahl](UcpDE-KI-Taktik.md#k35) | Der Host kann einen festen Fokus aus aictactics übernehmen. Import und Abgleich mit dem Client sind geprüft. Beim [autonomen MP-Raubzug](UcpDE-KI-Taktik.md#raid-mp) traf die KI den Apfelhof auf beiden PCs bei Tick 5.996. Alle 242 gemeinsamen Stichproben stimmten überein. Auch die [automatische Ersatzwahl im Multiplayer](UcpDE-KI-Taktik.md#raid-retry-mp) ist belegt. Nach einem vorgegebenen unerreichbaren Erstziel wechselte die KI selbstständig zum offenen Hof und traf ihn. 372/372 gemeinsame Stichproben stimmten überein. |
+| K36 · Mauersturm | [Durchbruch im Multiplayer](UcpDE-KI-Feldzug.md) | Ein Schwertkämpfer passierte die von der KI geschlagene Bresche. In der Gegenprobe griff eine Gruppe die Mauer an, die andere den Lord. 22 und 15 identische Meldungen. Mit Pathfinding gelangen auch der Durchbruch nach Laden und Resync sowie der erneute Leiterauftrag. Mit Pathfinding 0.1.51 legte die KI die Leiter an und schickte vier Streitkolbenkämpfer gleichzeitig hinauf. Alle vier erreichten die Mauerkrone. Auch Mischgruppen mit zwei Leitern, der Verlust einer belegten Leiter und der gemeinsame Mauerangriff mit einem Schwertkämpfer wurden im MP bestätigt. Alle vier Wartenden der ausgefallenen Leiter und eine neue Vierergruppe erreichten in getrennten Versuchen die Krone über die verbliebene Leiter. |
+| K51 · Belagerungstürme | [Anfahrt und Übergang](UcpDE-KI-Taktik.md#k51) | Die KI dockte selbstständig am diagonalen Mauerring an. Turmverlust, wartende Kolonne, Laden während des Übergangs und der Übergang im Multiplayer wurden separat geprüft. |
+| K52 · Turmgeräte | [Planplätze](UcpDE-KI-Handel-Turmgeraete.md) und [Besatzung](UcpDE-KI-Belagerung.md) | Je zehn Mangonellen und Ballisten gleichzeitig bemannt. Zwei freie Ingenieure besetzten das geräumte Gerät automatisch. |
+| K52 · Treppen | [Automatischer Wiederaufbau](UcpDE-KI-Belagerung.md#fehlende-turmtreppen) | Nach dem Verlust der Treppe wartete die KI auf Stein, stellte alle fünf Stufen wieder her und besetzte die Balliste mit denselben zwei Ingenieuren. Alle 37 MP-Beobachtungen stimmten überein. [Ohne Maueranschluss](UcpDE-KI-Belagerung.md#treppenneubau-ohne-maueranschluss) gelang der Neubau bei allen fünf Turmtypen, auch mit nur einer freien Seite. Bei vier verbauten Seiten blieben die Häuser stehen. |
+| K52 und K55 · Autonomer Ablauf | [Angriff und Zugang zum Turmdach](UcpDE-KI-Belagerung.md#autonome-vorbereitung-und-ingenieurnachschub) | Saladin rekrutierte und feuerte selbstständig. Die Verteidiger besetzten die Balliste nach dem Treppenbau mit zwei zuvor am Boden erfassten Ingenieuren. Alle 41 MP-Beobachtungen stimmten überein. |
+| K55 · KI-Belagerung | [Beschuss und Schutz](UcpDE-KI-Belagerung.md) | Drei Katapulte rückten vor. Nach dem Turmverlust wechselte Katapult 205 innerhalb von 58 Takten das Ziel. Alle 146 MP-Beobachtungen stimmten überein. |
+| K53 · Zeltplätze | [Bauplatz und Reservierung](UcpDE-KI-Belagerungsaufbau.md#k53--standort) | Im kontrollierten SP und MP wählte die KI bei fehlendem Standardplatz den Distanzwert 66. Eine belegte Reservierung blieb erhalten, eine verwaiste wurde freigegeben. |
+| K54 · Ingenieure | [Besetzung und Nachrekrutierung](UcpDE-KI-Belagerungsaufbau.md#k54--personal) | Nach dem Verlust kam ein freier Ersatz im Zelt an. Ein separater bezahlter Ausbildungsauftrag kostete 30 Gold, die erneute Prüfung 0. Alle 52 gemeinsamen MP-Beobachtungen stimmten überein. |
+
+## So bleibt der Zweig übersichtlich
+
+Jedes weitere Thema bekommt eine Zeile, einen eigenen Bericht und klar abgegrenzte Commits für Umsetzung und Tests. Für die Besprechung einen festen Commit des Berichts verlinken, damit spätere Experimente den besprochenen Stand nicht verändern. Bei gemeinsam genutzten Stellen Abhängigkeiten im jeweiligen Bericht nennen.
+
+Vor der Übernahme in `develop` nur die vereinbarten Themen auswählen. Geänderte Modpakete aus den integrierten Quellen neu bauen und die betroffenen Tests dort erneut ausführen. Die gemeinsame Testwarteschlange für Worktrees ist ein eigenständiger Werkzeugcommit. Die Kaufregel hat davon keine Laufzeitabhängigkeit.
+
+Bei einem späteren gemeinsamen Projekt vor Übernahme fremder Quellen Lizenz, Zuständigkeit für den Markteingriff und das Format der Spielstandsdaten klären.

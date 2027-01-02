@@ -32,6 +32,9 @@
     <Compile Include="src\TrappedUnitRescue\*.cs" />
     <Compile Include="src\MapPings\*.cs" />
     <Compile Include="src\Multiplayer\SaveLoading\*.cs" />
+    <Compile Include="src\AI\Market\WorkshopTrade.cs" />
+    <Compile Include="src\AI\Market\SaleReserves.cs" />
+    <Compile Include="src\AI\Market\WorkshopTradePolicy.cs" />
     <Compile Include="src\AI\Market\MarketPendingDemandFix.cs" />
     <Compile Include="src\AI\Market\MarketDemandPersistence.cs" />
     <Compile Include="src\AI\Market\MarketDemandMissionState.cs" />
@@ -105,6 +108,7 @@
     <Compile Include="src\SiegeCrew\FixesSiegeTentDirectionCorrection.cs" />
     <Compile Include="src\SiegeCrew\AutoCrewBindingPatch.cs" />
     <Compile Include="src\SiegeCrew\SiegeCrewFirePatch.cs" />
+    <Compile Include="src\SiegeCrew\AiTent*.cs" />
     <Compile Include="src\SiegeCrew\FixRuntime.cs" />
     <Reference Include="System" /><Reference Include="System.Core" /><Reference Include="System.Numerics" /><Reference Include="System.Xml" /><Reference Include="System.Xml.Linq" />
     <Reference Include="BepInEx"><HintPath>$(GameDir)\BepInEx\core\BepInEx.dll</HintPath><Private>false</Private></Reference>
@@ -145,6 +149,13 @@
     <Compile Include="src\SavegameMissingMap\SavegameMissingMapFeature.cs" />
     <Compile Include="src\Core\Common\LocalSelectionSnapshot.cs" />
     <Compile Include="src\AI\Raid\AiRaidRetargetFixRuntime.cs" />
+    <Compile Include="src\AI\Fixes\AiCastleLogistics.cs" />
+    <Compile Include="src\AI\Fixes\AiTowerEngines.cs" />
+    <Compile Include="src\AI\Fixes\AiTowerAccess.cs" />
+    <Compile Include="src\AI\Fixes\AiSiegeCoordination.cs" />
+    <Compile Include="src\AI\Fixes\AiCampaign.cs" />
+    <Compile Include="src\AI\Raid\RaidFocusProfiles.cs" />
+    <Compile Include="src\AI\Raid\RaidFocusImport.cs" />
     <Compile Include="src\AI\Raid\RaidActivationState.cs" />
     <Compile Include="src\AI\Engage\*.cs" />
 
@@ -181,6 +192,7 @@
     <Compile Include="src\AI\Prebuilt\AIPreplacedEconomyPersistence.cs" />
     <Compile Include="src\AI\Prebuilt\AiWoodBuildCallScope.cs" />
     <Compile Include="src\AI\Economy\AIEconomyProtectionHook.cs" />
+    <Compile Include="src\AI\Economy\AiCivicRules.cs" />
     <Compile Include="src\AI\Economy\AiStableAccessRuntime.cs" />
     <Compile Include="src\AI\Economy\AIEmergencyDemolitionHook.cs" />
     <Compile Include="src\AI\Economy\AIEmergencyDemolitionNativeContract.cs" />

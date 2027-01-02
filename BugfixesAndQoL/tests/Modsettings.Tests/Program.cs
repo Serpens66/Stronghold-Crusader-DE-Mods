@@ -161,6 +161,32 @@ internal static partial class Program
             .Select(player => (predator, player)))), "wildlife rule covers all and only the audited predators and slots 1..8");
     }
 
+    private static void SiegeCoordinationTests()
+    {
+        Type logistics = mod.GetType("BugfixesAndQoL.AiCastleLogistics", true);
+        var affinity = (Func<uint,uint,uint>)Delegate.CreateDelegate(typeof(Func<uint,uint,uint>),
+            logistics.GetMethod("Affinity", All));
+        var distance = (Func<int,int,int>)Delegate.CreateDelegate(typeof(Func<int,int,int>),
+            logistics.GetMethod("RangeDistance", All));
+        Check(distance(0,0)==0 && distance(-73,0)==73 && distance(0,74)==74, "siege range boundary");
+        Check(distance(50,-50)==70 && distance(-20,60)==distance(60,20), "siege diagonal");
+        uint[] targets = { 101, 202, 303, 404 };
+        var hits = new HashSet<uint>();
+        for (uint engine=1; engine<=256; engine++)
+        {
+            uint current=engine;
+            Func<uint,uint> rank = roof => affinity(current,roof);
+            uint first = targets.OrderByDescending(rank).First();
+            hits.Add(first);
+            foreach (uint lost in targets)
+            {
+                uint next = targets.Where(t => t!=lost).OrderByDescending(rank).First();
+                Check(next!=lost && (lost==first || first==next), "only affected engine retargets");
+            }
+        }
+        Check(hits.Count==targets.Length, "siege fire distributed");
+    }
+
     public static int Main(string[] args)
     {
         try
@@ -197,6 +223,7 @@ internal static partial class Program
                 return null;
             };
             mod=Assembly.LoadFrom(dll);modelType=mod.GetType("BugfixesAndQoL.BugfixesAndQoLViewModel",true);
+            SiegeCoordinationTests();
             if (args.Length > 3 && args[3] == "--map-ping-routing-only")
             {
                 MapPingRoutingTests();
@@ -362,6 +389,7 @@ internal static partial class Program
             CompactLobbyChatTests(workspace, game);
             WorkshopOriginalBranchTests();
             CallerGates();
+            TentSupplyRules();
             SiegeCrewActivationMatrix();
             Console.WriteLine("PASS: built production DLL settings matrices, independent AI-list capacity, callers, classifications/defaults/XAML: "+checks+" checks.");return 0;
         }
@@ -503,6 +531,24 @@ internal static partial class Program
         var scopes=new Dictionary<string,bool>{{"EnableCompactLobbyChat",false},{"EnableLocalAutosave",false},{"EnableLordAndMapListEnhancements",false},{"EnableMissingMapSaveRecovery",false},{"EnablePitchMoatLines",false},{"EnableAreaDemolition",false},{"EnableOccupiedWallDemolition",true},{"EnableTroopPanelPageCountFix",false},{"EnableRandomOpponentSelectionEnhancements",true},{"EnableMultiplayerStartupStateFix",true},{"EnablePeaceTimeGameplayFixes",true},{"EnablePeaceTimeCivilianProximityReduction",true},{"EnablePitchStairsFix",true},{"EnableSiegeCrewDuplicationFix",true},{"EnableSiegeCrewFireLossFix",true},{"EnableTreeBlightDecayFix",true},{"EnablePrebuiltAiStorageFix",true},{"EnableAiOutpostRetargetFix",true}};
         scopes.Add("EnableAiMarketOverbuyFix", true);
         scopes.Add("EnableAiProcurement", true);
+        scopes.Add("EnableWorkshopTrade", true);
+        scopes.Add("EnableAiPostBalance", true);
+        scopes.Add("EnableAiDynamicOxen", true);
+        scopes.Add("LimitFireDiversion", true);
+        scopes.Add("AiDefenseOnly", true);
+        scopes.Add("AiProcessorsOnly", true);
+        scopes.Add("AiHousingReserve", true);
+        scopes.Add("AiCampReserve", true);
+        scopes.Add("AiDoorRecovery", true);
+        scopes.Add("AiReserves", true);
+        scopes.Add("AiTowerEngines", true);
+        scopes.Add("AiSiegeCoordination", true);
+        scopes.Add("AiRebuild", true);
+        scopes.Add("AiVacantPosts", true);
+        scopes.Add("AiTentSites", true);
+        scopes.Add("AiTentCrew", true);
+        scopes.Add("AiTentRecruit", true);
+        scopes.Add("AiKeepStores", true);
         scopes.Add("EnableAiEngageTargetFix", true);
         scopes.Add("EnableAreaConstruction", false);
         scopes.Add("EnableMapPings", false);
@@ -522,7 +568,11 @@ internal static partial class Program
             string attr=pair.Value?"SyncHostOnlyAttribute":"PresetLocalAttribute";
             Check(property.GetCustomAttributesData().Any(a=>a.AttributeType.Name==attr),"new setting category "+pair.Key);
             FieldInfo field=modelType.GetField(char.ToLowerInvariant(pair.Key[0])+pair.Key.Substring(1),All);
-            Check(body.Select((v,i)=>new{v,i}).Any(x=>x.v.Item1==OpCodes.Stfld && Equals(x.v.Item2,field) && x.i>0 && body[x.i-1].Item1==OpCodes.Ldc_I4_1),"new setting constructor default true: "+pair.Key);
+            var writes = body.Select((v,i)=>new{v,i}).Where(x=>x.v.Item1==OpCodes.Stfld && Equals(x.v.Item2,field)).ToArray();
+            if (pair.Key == "EnableWorkshopTrade" || pair.Key == "EnableAiPostBalance" || pair.Key == "EnableAiDynamicOxen" || pair.Key == "LimitFireDiversion" || pair.Key == "AiDefenseOnly" || pair.Key == "AiProcessorsOnly" || pair.Key == "AiHousingReserve" || pair.Key == "AiCampReserve" || pair.Key == "AiTentSites" || pair.Key == "AiTentCrew" || pair.Key == "AiTentRecruit" || pair.Key == "AiRebuild" || pair.Key == "AiVacantPosts" || pair.Key == "AiReserves" || pair.Key == "AiSiegeCoordination" || pair.Key == "AiTowerEngines" || pair.Key == "AiDoorRecovery" || pair.Key == "AiKeepStores")
+                Check(field != null && writes.All(x=>x.i>0 && body[x.i-1].Item1==OpCodes.Ldc_I4_0), pair.Key + " defaults off");
+            else
+                Check(writes.Any(x=>x.i>0 && body[x.i-1].Item1==OpCodes.Ldc_I4_1),"new setting constructor default true: "+pair.Key);
             XmlNode node=xaml.SelectSingleNode("//*[local-name()='CheckBox' and contains(@IsChecked,'"+pair.Key+",')]");
             Check(node!=null,"new setting has a UI editor");
             XmlNode popupHelp = node.SelectSingleNode("./*[local-name()='CheckBox.ToolTip']/*[local-name()='ToolTip']/@Content");
@@ -579,6 +629,9 @@ internal static partial class Program
                 Equals(entry.instruction.Item2, setter) && entry.index > 0 &&
                 reset[entry.index - 1].Item1 == OpCodes.Ldc_I4_1), "reset restores enabled default for " + option);
         }
+        Check(reset.Select((instruction, index) => new { instruction, index }).Any(entry => entry.index > 0 &&
+            Equals(entry.instruction.Item2, modelType.GetProperty("EnableWorkshopTrade").GetSetMethod()) &&
+            reset[entry.index - 1].Item1 == OpCodes.Ldc_I4_0), "reset disables workshop trade");
         AutoSendSettingsMetadata(xaml, hostProperties, reset);
         StorageLimitSettings(xaml, hostProperties, body, reset);
         foreach (var slider in new[] { (Name: "ProjectileTrailLength", Max: "10"), (Name: "ProjectileTrailMaximum", Max: "60000") })
@@ -714,6 +767,26 @@ internal static partial class Program
     }
 
     private static IEnumerable<XmlNode> Ancestors(XmlNode n){for(;n!=null;n=n.ParentNode)yield return n;}
+    private static void TentSupplyRules()
+    {
+        Type t=mod.GetType("BugfixesAndQoL.AiTents",true);
+        var demand=t.GetMethod("Demand",All);
+        var kind=demand.GetParameters()[0].ParameterType;
+        var required=new Dictionary<string,int>{
+            {"STRUCT_SIEGE_TENT_CATAPULT",2},{"STRUCT_SIEGE_TENT_TREBUCHET",3},
+            {"STRUCT_SIEGE_TENT_SIEGE_TOWER",4},{"STRUCT_SIEGE_TENT_BATTERING_RAM",4},
+            {"STRUCT_SIEGE_TENT_PORTABLE_SHIELD",1},{"STRUCT_SIEGE_TENT_ARAB_BALLISTA",2},
+            {"STRUCT_GRANARY",0},{"STRUCT_SIEGE_TENT",0}};
+        foreach(var row in required)
+            Check((int)demand.Invoke(null,new[]{Enum.Parse(kind,row.Key)})==row.Value,"tent crew "+row.Key);
+        foreach(bool ranged in new[]{true,false})
+        {
+            int[] expected=ranged ? new[]{60,66,54,72} : new[]{60,54,66,48};
+            for(int i=0;i<expected.Length;i++)
+                Check((int)t.GetMethod("Band",All).Invoke(null,new object[]{60,ranged,i})==expected[i],"tent alternative "+i);
+        }
+    }
+
     private static void SiegeCrewActivationMatrix()
     {
         // Exercise the production toggle method without publishing executable hooks.

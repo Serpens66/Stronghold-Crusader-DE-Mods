@@ -1,0 +1,21 @@
+{
+  "enabled":true, "series":"SP-ox-near-dynamic", "role":"sp", "quitWhenDone":true,
+  "steps":[
+    {"id":"menu","do":"WaitMainMenu","args":[],"timeoutMs":90000,"stopOnFail":true},
+    {"id":"enabled","do":"SetModSetting","args":["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings","EnableMod","true"],"timeoutMs":30000,"stopOnFail":true},
+    {"id":"ox","do":"SetModSetting","args":["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings","EnableAiDynamicOxen","true"],"timeoutMs":30000,"stopOnFail":true},
+    {"id":"skirmish","do":"Skirmish.Open","args":[],"timeoutMs":30000,"stopOnFail":true},
+    {"id":"map","do":"Lobby.SelectMap","args":["4spielerkarte.map"],"timeoutMs":30000,"stopOnFail":true},
+    {"id":"ai","do":"Lobby.AddAI","args":["1","1"],"timeoutMs":30000,"stopOnFail":true},
+    {"id":"pos","do":"Lobby.StartPositions","args":["0","1"],"timeoutMs":30000,"stopOnFail":true},
+    {"id":"play","do":"Lobby.Play","args":[],"timeoutMs":90000,"stopOnFail":true},
+    {"id":"briefing","do":"AiMilitary.ResumeBriefing","args":[],"timeoutMs":30000,"stopOnFail":true},
+    {"id":"go","do":"Pause","args":["off"],"timeoutMs":30000,"stopOnFail":true},
+    {"id":"warm","do":"WaitTicks","args":["100"],"timeoutMs":30000,"stopOnFail":true},
+    {"id":"pause","do":"Pause","args":["on"],"timeoutMs":30000,"stopOnFail":true},
+    {"id":"short","do":"Castle.Near","args":["on"],"timeoutMs":30000,"stopOnFail":true},
+    {"id":"shot","do":"Screenshot","args":["ox-near"],"timeoutMs":30000,"stopOnFail":true},
+    {"id":"speed","do":"Speed","args":["200"],"timeoutMs":30000,"stopOnFail":true},
+    {"id":"measure","do":"Castle.Transport","args":["on","8000","near"],"timeoutMs":160000,"stopOnFail":true}
+  ]
+}

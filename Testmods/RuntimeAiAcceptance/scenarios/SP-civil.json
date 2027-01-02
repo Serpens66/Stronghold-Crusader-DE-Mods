@@ -1,0 +1,12 @@
+{
+  "enabled":true, "series":"SP-civil", "role":"sp", "quitWhenDone":true,
+  "steps":[
+    {"id":"menu","do":"WaitMainMenu","args":[],"timeoutMs":90000,"stopOnFail":true},
+    {"id":"options","do":"Civil.Configure","args":["test_dustynoattack2.sav"],"stopOnFail":true},
+    {"id":"load","do":"LoadSave","args":["test_dustynoattack2.sav","paused"],"timeoutMs":120000,"stopOnFail":true},
+    {"id":"speed","do":"Speed","args":["200"],"stopOnFail":true},
+    {"id":"save","do":"Civil.Save","args":[],"timeoutMs":100000,"stopOnFail":true},
+    {"id":"quit","do":"QuitToMenu","args":[],"timeoutMs":45000,"stopOnFail":true},
+    {"id":"resume","do":"Civil.Resume","args":[],"timeoutMs":105000,"stopOnFail":true}
+  ]
+}

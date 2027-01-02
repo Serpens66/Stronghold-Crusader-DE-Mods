@@ -1,0 +1,12 @@
+{
+  "enabled":true, "series":"SP-guard-pike", "role":"sp", "quitWhenDone":true,
+  "steps":[
+    {"id":"menu","do":"WaitMainMenu","args":[],"timeoutMs":90000,"stopOnFail":true},
+    {"id":"options","do":"Castle.Configure","args":["test_dustynoattack2.sav","on"],"stopOnFail":true},
+    {"id":"load","do":"LoadSave","args":["test_dustynoattack2.sav","paused"],"timeoutMs":120000,"stopOnFail":true},
+    {"id":"speed","do":"Speed","args":["200"],"stopOnFail":true},
+    {"id":"save","do":"Castle.SaveGuards","args":["pike"],"timeoutMs":45000,"stopOnFail":true},
+    {"id":"quit","do":"QuitToMenu","args":[],"timeoutMs":45000,"stopOnFail":true},
+    {"id":"resume","do":"Castle.ResumeGuards","args":[],"timeoutMs":105000,"stopOnFail":true}
+  ]
+}

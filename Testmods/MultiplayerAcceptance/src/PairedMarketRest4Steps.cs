@@ -245,6 +245,7 @@ namespace InGameTestFramework
                     if (marketGiftAmount != 1 || !MarketFixtureRecruitExists()) return false;
                     var state = ReadMarketFixtureRow(marketBuyer);
                     if (!state.IsPartial) return false;
+                    RequireWorkshopTrade();
                     marketPartial = state;
                     AcceptLog.Info($"PAIRED_MARKET_REST4 player={marketBuyer} good={(int)MarketFixtureGood} source={state.Source:X} unit={marketRecruit} package=5 remaining=4 credit=1 stock=0");
                     return true;
@@ -262,7 +263,18 @@ namespace InGameTestFramework
             {
                 lock (Gate()) { RequireMarketFixtureHealthy(); return marketBuyTick != 0; }
             });
+            RequireWorkshopTrade();
             AcceptLog.Info($"PAIRED_MARKET_REST4_PURCHASED player={marketBuyer} good={(int)MarketFixtureGood} quantity=4 tick={marketBuyTick}");
+        }
+
+        private static void RequireWorkshopTrade()
+        {
+            var owner = marketRequests.DeclaringType;
+            const BindingFlags flags = BindingFlags.Static | BindingFlags.NonPublic;
+            Runner.Require(owner.GetField("workshopTrade", flags)?.GetValue(null) is true &&
+                owner.GetProperty("CorrectionActive", flags)?.GetValue(null) is true,
+                "workshop trade was not admitted on this peer");
+            AcceptLog.Info("WORKSHOP_TRADE_ACTIVE");
         }
 
         private static void ObserveMarketFixtureGift(AllyTransferPostEventArgs args)

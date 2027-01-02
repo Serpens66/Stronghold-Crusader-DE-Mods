@@ -282,6 +282,19 @@
       ]
     },
     {
+      "id": "MP-raid-focus-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-raid-focus-host",
+      "role": "host",
+      "client": "MP-raid-focus-client.json",
+      "mods": [
+        "BugfixesAndQoL",
+        "Pathfinding"
+      ]
+    },
+    {
       "id": "MP-gate-capture-client",
       "role": "client"
     },

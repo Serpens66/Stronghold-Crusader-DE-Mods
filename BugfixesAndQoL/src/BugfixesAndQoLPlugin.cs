@@ -86,6 +86,9 @@ namespace BugfixesAndQoL
             AreaConstruction.AreaConstructionFeature.RegisterAgreement();
             AiEngagePhaseSixFixRuntime.RegisterAgreement();
             AiRaidRetargetFixRuntime.RegisterAgreement();
+            AiCivicRules.RegisterAgreement();
+            AiTents.RegisterAgreement();
+            AiCastleLogistics.RegisterAgreement();
             BugfixesAndQoLRuntime.RegisterEngageWallAgreement();
             BugfixesAndQoLRuntime.RegisterGatehouseCaptureAgreement();
             FixesCompatibility.FixesSiegeCaptureAgreement.Register();

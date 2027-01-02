@@ -109,6 +109,10 @@ bisherigen Nachweise.
 
 Stand: 20.10.2026. Untersucht wurden die installierten Spielassemblies, der lokale Script Extender sowie die Arbeitsquellen von BugfixesAndQoL und CastlePlanner.
 
+## Stabile Eingaben in der gemeinsamen Testqueue
+
+Die Queue prüft beim Start erneut die eingereihten Eingaben. Auch ein SDK aus einem fremden Worktree kann während der Wartezeit neu gebaut werden. Bei parallelen Builds eine eigene stabile Kopie des vollständigen Plugin- und Patcher-Paars für `doctor`, `build` und `run` verwenden. Bei leerem `runner.log` den eigenen Auftrag auf `Changed inputs while queued` prüfen. [K36-Spieltests](Testmods/MultiplayerAcceptance/K36-Spieltests.md) beschreiben den Ablauf und die Unterscheidung zwischen Sammelmarsch, Warteschlange und Leiteraufstieg.
+
 ## Testwelt festlegen statt Zufall wegerklären
 
 Verbindlich für jeden Spieltest. Alles, was das geprüfte Ergebnis beeinflussen kann, legt das Szenario selbst fest und

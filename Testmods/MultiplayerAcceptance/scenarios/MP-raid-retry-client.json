@@ -1,0 +1,32 @@
+{
+  "enabled": true,
+  "quitWhenDone": true,
+  "series": "MP-raid-retry",
+  "role": "client",
+  "relay": [{"from":"host","checkpoint":"raid-setup-complete","step":"prebuild"},{"from":"host","checkpoint":"host-raid-simulation","step":"simulation"},{"from":"host","checkpoint":"host-left","step":"leave"}],
+  "steps": [
+    {"id":"menu","do":"WaitMainMenu","args":[],"timeoutMs":180000,"stopOnFail":true,"allowErrors":true},
+    {"id":"api","do":"ExpectPlugin","args":["APIShared_Serp","present"],"timeoutMs":30000,"stopOnFail":true,"allowErrors":false},
+    {"id":"bugfixes","do":"ExpectPlugin","args":["BugfixesAndQoL_Serp","present"],"timeoutMs":30000,"stopOnFail":true,"allowErrors":false},
+    {"id":"arm-retry","do":"Raid.ArmRetry","args":["390","367"],"timeoutMs":15000,"stopOnFail":true},
+    {"id":"observe","do":"Observe.Arm","args":["25","3"],"timeoutMs":30000,"stopOnFail":true,"allowErrors":false},
+    {"id":"join","do":"Mp.Follow","args":["lobby"],"timeoutMs":300000,"stopOnFail":true,"allowErrors":false},
+    {"id":"setup-complete","do":"Paired.WaitCheckpoint","args":["raid-setup-complete"],"timeoutMs":180000,"stopOnFail":true,"allowErrors":false},
+    {"id":"ready","do":"Mp.Ready","args":[],"timeoutMs":180000,"stopOnFail":true,"allowErrors":true},
+    {"id":"play","do":"Mp.Follow","args":["mission"],"timeoutMs":240000,"stopOnFail":true,"allowErrors":false},
+    {"id":"real-mp","do":"Mp.ExpectRealMultiplayer","args":[],"timeoutMs":30000,"stopOnFail":true,"allowErrors":false},
+    {"id":"mission","do":"Observe.Mission","args":[],"timeoutMs":30000,"stopOnFail":true,"allowErrors":false},
+    {"id":"simulation","do":"WaitTicks","args":["25"],"timeoutMs":50000,"stopOnFail":true,"allowErrors":false},
+    {"id":"peer-simulation","do":"Paired.WaitCheckpoint","args":["host-raid-simulation"],"timeoutMs":50000,"stopOnFail":true,"allowErrors":false},
+    {"id":"check-AiRaidFocusProfiles","do":"WaitModSetting","args":["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings","AiRaidFocusProfiles","*=Food"],"timeoutMs":15000,"stopOnFail":true},
+    {"id":"check-EnableAiRaidRetargetFix","do":"WaitModSetting","args":["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings","EnableAiRaidRetargetFix","true"],"timeoutMs":15000,"stopOnFail":true},
+    {"id":"raid-value","do":"WaitModSetting","args":["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings","EnableAiRaidTunnelers","false"],"timeoutMs":30000,"stopOnFail":true,"allowErrors":false},
+    {"id":"admission","do":"Raid.Admission","args":["3","off"],"timeoutMs":30000,"stopOnFail":true,"allowErrors":false},
+    {"id":"world","do":"Raid.World","args":["3","control"],"timeoutMs":30000,"stopOnFail":true,"allowErrors":false},
+    {"id":"ring","do":"Raid.CheckRing","timeoutMs":30000,"stopOnFail":true},
+    {"id":"recruit-late","do":"Raid.FarmDamage","args":["3","390","367","knight"],"timeoutMs":360000,"stopOnFail":true,"allowErrors":false},
+    {"id":"confirm-retry","do":"Raid.ConfirmRetry","timeoutMs":5000,"stopOnFail":true},
+    {"id":"host-left","do":"Paired.WaitCheckpoint","args":["host-left"],"timeoutMs":300000,"stopOnFail":true,"allowErrors":false},
+    {"id":"leave","do":"QuitToMenu","args":[],"timeoutMs":50000,"stopOnFail":true,"allowErrors":false}
+  ]
+}

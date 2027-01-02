@@ -72,6 +72,7 @@ namespace AIMarketAcceptance
             yield return AutomationWait.Until("ready front end before initial test settings",()=>
                 FatControler.currentScene==Enums.SceneIDS.FrontEnd&&run.CurrentMission==null&&MainViewModel.viewModelLoaded&&MainViewModel.Instance.Show_Frontend_MainMenu);
             SetMainSettings(run,true,true,true);
+            if(workshopRun) WriteSetting(MainSettings(),"EnableWorkshopTrade",true);
             fixture=Path.GetFullPath(Path.IsPathRooted(fixture)?fixture:Path.Combine(ConfigSettings.GetSavesPath(),fixture));
             PrepareCurrentSettingsLoad(fixture);
             foreach(var wait in run.LoadSave(fixture))yield return wait;

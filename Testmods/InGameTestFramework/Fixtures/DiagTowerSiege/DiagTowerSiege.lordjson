@@ -1,4 +1,5 @@
 {
+  "aictactics": {"RaidTargetPolicy":"NearestReachable","RaidFocus":"Food"},
   "lord": {
     "opponent_type": 9,
     "lord_gfx_type": 0,

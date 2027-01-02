@@ -1531,3 +1531,11 @@ Since 1.0.279 the mod registers DrawbridgeProtection (namespace
 APIShared.Modifiers) during library load. Only host activation and confirmation
 remain here. Never patch 7EE6B. See APIShared UpdateToNewDLL, 7EE5E.
 Run EffectAcceptance.gate alone and EffectAcceptance.gate-bridge with this mod.
+
+## Optionaler Werkstattbedarf beim KI-Einkauf
+
+[Entwurf und Prüffälle](docs/WorkshopTrade.md) · `WorkshopTrade.cs` · bestehende Marktentscheidung 0x3EC90, kein eigener Detour.
+
+Beim DLL-Wechsel zusätzlich zum Marktvertrag den Aufruf 0xCEB10 (Preis in Gold für Spieler, Ware und Menge über den PlayerManager) einschließlich Mengenpreis und APIShared-Preisänderungen prüfen. Der Vergleich nutzt das unveränderte Referenzabbild. Zur Laufzeit den regulären Einstieg aufrufen, damit aktive Preisregeln greifen. Fehlt der Nachweis, keine Zusatzkäufe zulassen. Das Multiplayer-Agreement muss bei aktivierter Option dann scheitern.
+
+Interne AIC-Basis 0x404C950, Schritt 0x5E4, sell_all1 bis sell_all15 bei +D8 bis +110. Verkaufszuordnung aus der Tabelle bei 0x2CEC90 gegen 0x3EE10 nachprüfen, insbesondere Weizen mit Fixes und Eisen im Standardzweig. Im Spielerblock die Felder +4D0 (Bestand), +2A70 (Bestellung), +38EC (Holznotfall), +38F0 (letztes Aufgebot) und +3974 (regulärer Kauf) erneut zuordnen. Das kurz belegte Feld muss bei Rückkehr aus 0x3EC90 entweder verarbeitet oder noch unverändert sein. Bei Teilkäufen oder asynchronem Lesen diesen Vertrag neu entwerfen. Testfälle mit fremder Bestellung, Mangelquelle 0x2ADF9, Verkaufssperre, Teilbudget, Save und Resync wiederholen.

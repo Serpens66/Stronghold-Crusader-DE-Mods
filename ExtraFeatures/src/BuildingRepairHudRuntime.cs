@@ -100,7 +100,7 @@ namespace ExtraFeatures
             }
         }
 
-        private bool IsActive => Volatile.Read(ref active) != 0;
+        internal bool IsActive => Volatile.Read(ref active) != 0;
 
         private static MethodInfo FindMethod(Type owner, string name, BindingFlags flags, params Type[] parameters)
         {

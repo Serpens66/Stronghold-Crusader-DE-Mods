@@ -1,0 +1,10 @@
+{
+  "enabled":true, "series":"SP-ox-dynamic", "role":"sp", "quitWhenDone":true,
+  "steps":[
+    {"id":"menu","do":"WaitMainMenu","args":[],"timeoutMs":90000,"stopOnFail":true},
+    {"id":"options","do":"Castle.Configure","args":["test_dustynoattack2.sav","on"],"stopOnFail":true},
+    {"id":"load","do":"LoadSave","args":["test_dustynoattack2.sav","paused"],"timeoutMs":120000,"stopOnFail":true},
+    {"id":"speed","do":"Speed","args":["200"],"stopOnFail":true},
+    {"id":"measure","do":"Castle.Transport","args":["on","12000"],"timeoutMs":200000,"stopOnFail":true}
+  ]
+}

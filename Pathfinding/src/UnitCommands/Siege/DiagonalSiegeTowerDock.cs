@@ -76,6 +76,9 @@ namespace Pathfinding.UnitCommands
             }
         }
 
+        private NativeSiegeDockTiles DockTilesFor(int player) =>
+            new NativeSiegeDockTiles(siegeDockModule, siegeDockReachability, player);
+
         private int ChooseSiegeTowerDock(IntPtr unitManager, int unitId, int wallTile)
         {
             int native = siegeTowerDockDetour.Original(unitManager, unitId, wallTile);
@@ -84,7 +87,7 @@ namespace Pathfinding.UnitCommands
             {
                 if (!IsValidTileId(wallTile) || unitId <= 0 || unitId >= MaximumUnitCount) return native;
                 byte* row = (byte*)unitManager + (long)unitId * NativeUnitRowSize;
-                var tiles = new NativeSiegeDockTiles(siegeDockModule, siegeDockReachability, *(short*)(row + NativeUnitPlayerOffset));
+                var tiles = DockTilesFor(*(short*)(row + NativeUnitPlayerOffset));
                 int unitTile = *(int*)(row + NativeUnitTileOffset);
                 if (!IsValidTileId(unitTile)) return native;
                 tiles.SetSource(unitTile);

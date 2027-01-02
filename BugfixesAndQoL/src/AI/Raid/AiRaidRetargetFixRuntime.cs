@@ -638,6 +638,10 @@ namespace BugfixesAndQoL
                 reason = "selectedBuildingMissingFromPriorityOrder";
                 return false;
             }
+            var profiles = raidProfiles;
+            if (profiles != RaidFocusProfiles.Empty &&
+                GamePlayerManagerAPI.Instance.TryGetPlayerResourcesById(retry.PlayerId, out GamePlayerResources* raider) && raider != null)
+                Prioritize(result, profiles.ForLord(raider->r_AILordMinusOne));
             reason = $"count={count},priorityTableRva=0x{tableRva:X}";
             return true;
         }
@@ -856,7 +860,31 @@ namespace BugfixesAndQoL
             }
         }
 
-        private readonly struct BuildingTarget
+        private volatile RaidFocusProfiles raidProfiles = RaidFocusProfiles.Empty;
+
+        internal void ConfigureProfiles(string value)
+        {
+            if (!RaidFocusProfiles.TryParse(value, out var parsed))
+                Warn("AI_RAID_PROFILE_INVALID: expected e.g. *=Food,2=Industry. Using native priority.");
+            raidProfiles = parsed;
+        }
+
+        // Stable partition only. Keep the native tie order, all fallbacks and the per-group rejection history.
+        internal static void Prioritize(List<BuildingTarget> candidates, RaidFocus focus)
+        {
+            if (focus == RaidFocus.Native) return;
+            var remainder = new List<BuildingTarget>(candidates.Count);
+            int next = 0;
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                var item = candidates[i];
+                if (RaidFocusProfiles.Category((eStructs)item.Type) == focus) candidates[next++] = item;
+                else remainder.Add(item);
+            }
+            foreach (var item in remainder) candidates[next++] = item;
+        }
+
+        internal readonly struct BuildingTarget
         {
             internal readonly int Id;
             internal readonly uint GlobalId;

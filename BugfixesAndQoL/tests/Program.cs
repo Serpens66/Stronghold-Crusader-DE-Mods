@@ -54,6 +54,7 @@ namespace BugfixesAndQoL
                 TestSingleBuildingPauseUiIlContract();
                 TestSingleBuildingPauseOverrideStore();
                 TestSingleBuildingPauseGoodsPreservation();
+                TestAIResourceShortageSleepPolicy();
                 TestAIResourceShortageSleepIntegration();
                 Console.WriteLine("Single-building pause checks: failures=" + failures);
                 return failures == 0 ? 0 : 1;
@@ -4800,6 +4801,21 @@ namespace BugfixesAndQoL
                         playerManager, targetPlayerId) && targetStates[(int)eStructs.STRUCT_MILL] == 1,
                     "AI resource-shortage policy leaves outputs untouched when the native planner exits early");
                 *plannerEnabled = 1;
+                Check(AIResourceShortageSleepPolicy.TryClearSleepRequests(playerManager, targetPlayerId, true),
+                    "processor-only policy accepts a live AI");
+                var processors = new HashSet<eStructs>
+                {
+                    eStructs.STRUCT_BAKERS_WORKSHOP, eStructs.STRUCT_MILL, eStructs.STRUCT_BREWERS_WORKSHOP,
+                    eStructs.STRUCT_FLETCHERS_WORKSHOP, eStructs.STRUCT_ARMOURERS_WORKSHOP,
+                    eStructs.STRUCT_BLACKSMITHS_WORKSHOP, eStructs.STRUCT_POLETURNERS_WORKSHOP,
+                    eStructs.STRUCT_TANNERS_WORKSHOP
+                };
+                for (int type = 0; type <= (int)eStructs.STRUCT_WATERPOT; type++)
+                {
+                    Check(targetStates[type] == (processors.Contains((eStructs)type) ? 0 : 1),
+                        "processor-only sleep table at " + type);
+                    targetStates[type] = 1;
+                }
 
                 Check(AIResourceShortageSleepPolicy.TryClearSleepRequests(
                         playerManager, targetPlayerId),

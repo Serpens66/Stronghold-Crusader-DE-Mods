@@ -541,6 +541,14 @@ shared:ModSettingsSearch.FilterText="{Binding System_ModSettingsSearchText}"
                 </StackPanel>
               </CheckBox></DockPanel>
             </Grid>
+            <Grid Style="{StaticResource ModSettingsSearchTargetGrid}" shared:ModSettingsSearch.Key="extra.ai-civil-repair" shared:ModSettingsSearch.Title="{Binding EnableAiCivilRepairText}" shared:ModSettingsSearch.ToolTipText="{Binding EnableAiCivilRepairHelpText}">
+              <DockPanel><ComboBox apiui:TrailRule.Key="ExtraFeatures_Serp|EnableAiCivilRepair" shared:ModSettingsSearch.Exclude="True" Visibility="Collapsed" Width="132" Margin="0,1,8,1" VerticalAlignment="Center" ToolTipService.ShowDuration="60000"><ComboBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding System_PresetSaveBulkModeHelpText}"/></ComboBox.ToolTip></ComboBox><CheckBox apiui:TrailRule.Input="ExtraFeatures_Serp|EnableAiCivilRepair" IsChecked="{Binding EnableAiCivilRepair, Mode=TwoWay}" Foreground="White" ToolTipService.ShowDuration="60000" Margin="0" MinHeight="28" VerticalAlignment="Center"><CheckBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding EnableAiCivilRepairHelpText}"/></CheckBox.ToolTip>
+                <StackPanel Orientation="Horizontal">
+                  <TextBlock Text="{Binding EnableAiCivilRepairText}" Foreground="White" TextWrapping="Wrap" VerticalAlignment="Center" />
+                  <Image Source="{Binding BuildingRepairIcon}" Width="20" Height="20" Stretch="Uniform" Margin="6,0,0,0" />
+                </StackPanel>
+              </CheckBox></DockPanel>
+            </Grid>
             <DockPanel><ComboBox apiui:TrailRule.Key="ExtraFeatures_Serp|KeepBuildRange" shared:ModSettingsSearch.Exclude="True" Visibility="Collapsed" Width="132" Margin="0,1,8,1" VerticalAlignment="Center" ToolTipService.ShowDuration="60000"><ComboBox.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding System_PresetSaveBulkModeHelpText}"/></ComboBox.ToolTip></ComboBox><Grid apiui:TrailRule.Input="ExtraFeatures_Serp|KeepBuildRange" Style="{StaticResource ModSettingsSearchTargetGrid}" shared:ModSettingsSearch.Key="extra.keep-build-range" shared:ModSettingsSearch.Title="{Binding KeepBuildRangeText}" shared:ModSettingsSearch.ToolTipText="{Binding KeepBuildRangeHelpText}" ToolTipService.ShowDuration="60000"><Grid.ToolTip><ToolTip Style="{StaticResource ModSettingsToolTipStyle}" apiui:SharedToolTipSizing.Enabled="True" Content="{Binding KeepBuildRangeHelpText}"/></Grid.ToolTip>
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" SharedSizeGroup="SettingLabel" MaxWidth="220" />

@@ -64,7 +64,7 @@ namespace Pathfinding.Movement.Tests
             map = new Map().DiagonalWall(100, 100, 5);
             map.flags[(101, 101)] = 0x10; map.inactive.Add((101, 101));
             ok = DiagonalSiegeDockPolicy.TryChoose(map, 100, 100, 110, 110, out x, out y);
-            check(ok && x == 102 && y == 102, "diagonal dock: inactive tiles are not tested, as in Vanilla");
+            check(ok && x == 98 && y == 98, "diagonal extension must never write an inactive cell");
 
             map = new Map().DiagonalWall(100, 100, 5);
             map.unreachable.Add((102, 102));
@@ -140,6 +140,39 @@ namespace Pathfinding.Movement.Tests
             map.buildings[(100, 101)] = 9; map.types[9] = 0x20;
             ok = DiagonalSiegeDockPolicy.TryChoose(map, 100, 100, 110, 110, out x, out y);
             check(ok && x == 98 && y == 98, "a blocked deck tile rejects the candidate");
+
+            for (int direction = 0; direction < 4; direction++)
+            {
+                int sx = Math.Sign(DiagonalSiegeDockPolicy.DockDx[direction]);
+                int sy = Math.Sign(DiagonalSiegeDockPolicy.DockDy[direction]);
+                int cx = 100 + 2 * sx, cy = 100 + 2 * sy;
+                map = new Map();
+                for (int mask = 0; mask < 8; mask++)
+                {
+                    for (int j = -1; j <= 1; j++)
+                        map.flags[(100 + j * sx, 100 - j * sy)] = DiagonalSiegeDockPolicy.WallFlag |
+                            ((mask & (1 << (j + 1))) == 0 ? 0u : DiagonalSiegeDockPolicy.HighCrenel);
+                    bool planned = DiagonalSiegeDockPolicy.CanPlanSide(map, 100, 100, sx, sy);
+                    bool live = DiagonalSiegeDockPolicy.TryChoose(map, 100, 100, cx, cy, out x, out y);
+                    check(planned == (mask != 7) && planned == live && (!live || (x == cx && y == cy)),
+                        $"dock {direction}, exit pattern {mask}: plan and deployment agree");
+                }
+                map.flags[(100, 100)] = DiagonalSiegeDockPolicy.WallFlag;
+                map.unreachable.Add((cx, cy));
+                check(!DiagonalSiegeDockPolicy.CanPlanSide(map, 100, 100, sx, sy) &&
+                    DiagonalSiegeDockPolicy.CanPlanSide(map, 100, 100, -sx, -sy), "opposite dock cannot admit this approach");
+                map.unreachable.Clear();
+                map.inactive.Add((100 + sx, 100));
+                check(!DiagonalSiegeDockPolicy.CanPlanSide(map, 100, 100, sx, sy), "inactive bridge panel");
+                map.inactive.Clear();
+                map.buildings[(100, 100 + sy)] = 9;
+                map.types[9] = 0x20;
+                check(!DiagonalSiegeDockPolicy.CanPlanSide(map, 100, 100, sx, sy), "blocked bridge panel");
+                map.buildings.Clear();
+                check(DiagonalSiegeDockPolicy.CanPlanSide(map, 100, 100, sx, sy), "free again without timeout");
+                map.flags.Remove((100, 100));
+                check(!DiagonalSiegeDockPolicy.CanPlanSide(map, 100, 100, sx, sy), "destroyed wall centre");
+            }
 
             string source = File.ReadAllText(Path.Combine(projectDirectory, "src", "UnitCommands", "Siege", "DiagonalSiegeTowerDock.cs"));
             check(source.Contains("int native = siegeTowerDockDetour.Original(unitManager, unitId, wallTile);") &&

@@ -185,6 +185,20 @@
     "PooledWorkshop.Issue",
     "PooledWorkshop.OpenArmory",
     "Raid.Admission",
+    "Campaign.Arm", "Campaign.View", "StairMatrix.Arm", "StairMatrix.View",
+    "AutoSiege.Arm", "AutoSiege.View", "AutoSiege.Verify",
+    "Siege55.Arm", "Siege55.View", "Siege55.Verify",
+    "Castle.Plan", "Castle.Arm", "Castle.AfterLoss", "Castle.Rebuilt",
+    "TentSupply.Arm", "TentSupply.View", "TentSupply.Verify",
+    "Rebuild.Arm", "Rebuild.View", "Rebuild.Verify",
+    "Civic.Arm", "Civic.View", "Civic.Verify",
+    "Civil.Arm", "Civil.View", "Civil.Verify", "Castle.View",
+    "Castle.Verify",
+    "Raid.ArmRetry",
+    "Raid.AllyClientWithAi",
+    "Raid.CheckRing",
+    "Raid.SecondFarm",
+    "Raid.ConfirmRetry",
     "Raid.BuildFarm",
     "Raid.BuildTarget",
     "Raid.Contribution",
@@ -669,6 +683,279 @@
       "client": "MP-pooled-workshop-save-client.json"
     },
     {
+      "id": "MP-castle-repeat-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-castle-repeat-host",
+      "role": "host",
+      "client": "MP-castle-repeat-client.json",
+      "testPlugins": ["MakeDesync"],
+      "mods": ["BugfixesAndQoL"]
+    },
+    {
+      "id": "MP-castle-roof-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-castle-roof-host",
+      "role": "host",
+      "client": "MP-castle-roof-client.json",
+      "mods": ["BugfixesAndQoL"]
+    },
+    {
+      "id": "MP-auto-tower-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-auto-tower-host",
+      "role": "host",
+      "client": "MP-auto-tower-client.json",
+      "mods": ["BugfixesAndQoL"]
+    },
+    {
+      "id": "MP-stairgrid-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-stairgrid-host",
+      "role": "host",
+      "client": "MP-stairgrid-client.json",
+      "mods": ["BugfixesAndQoL"]
+    },
+    {
+      "id": "MP-campcheck-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-campcheck-host",
+      "role": "host",
+      "client": "MP-campcheck-client.json",
+      "mods": ["BugfixesAndQoL"]
+    },
+    {
+      "id": "MP-campsave-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-campsave-host",
+      "role": "host",
+      "client": "MP-campsave-client.json",
+      "testPlugins": ["MakeDesync"], "mods": ["BugfixesAndQoL", "Pathfinding"]
+    },
+    {
+      "id": "MP-campheavy-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-campheavy-host",
+      "role": "host",
+      "client": "MP-campheavy-client.json",
+      "mods": ["BugfixesAndQoL", "Pathfinding"]
+    },
+    {
+      "id": "MP-campwave-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-campwave-host",
+      "role": "host",
+      "client": "MP-campwave-client.json",
+      "mods": ["BugfixesAndQoL", "Pathfinding"]
+    },
+    {
+      "id": "MP-campqueue-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-campqueue-host",
+      "role": "host",
+      "client": "MP-campqueue-client.json",
+      "mods": ["BugfixesAndQoL", "Pathfinding"]
+    },
+    {
+      "id": "MP-camploss-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-camploss-host",
+      "role": "host",
+      "client": "MP-camploss-client.json",
+      "mods": ["BugfixesAndQoL", "Pathfinding"]
+    },
+    {
+      "id": "MP-campduo-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-campduo-host",
+      "role": "host",
+      "client": "MP-campduo-client.json",
+      "mods": ["BugfixesAndQoL", "Pathfinding"]
+    },
+    {
+      "id": "MP-campswarm-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-campswarm-host",
+      "role": "host",
+      "client": "MP-campswarm-client.json",
+      "mods": ["BugfixesAndQoL", "Pathfinding"]
+    },
+    {
+      "id": "MP-campladder-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-campladder-host",
+      "role": "host",
+      "client": "MP-campladder-client.json",
+      "mods": ["BugfixesAndQoL", "Pathfinding"]
+    },
+    {
+      "id": "MP-campaign-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-campaign-host",
+      "role": "host",
+      "client": "MP-campaign-client.json",
+      "mods": ["BugfixesAndQoL"]
+    },
+    {
+      "id": "MP-stairs-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-stairs-host",
+      "role": "host",
+      "client": "MP-stairs-client.json",
+      "mods": ["BugfixesAndQoL"]
+    },
+    {
+      "id": "MP-siege-auto-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-siege-auto-host",
+      "role": "host",
+      "client": "MP-siege-auto-client.json",
+      "mods": ["BugfixesAndQoL"]
+    },
+    {
+      "id": "MP-siege55-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-siege55-host",
+      "role": "host",
+      "client": "MP-siege55-client.json",
+      "mods": ["BugfixesAndQoL"]
+    },
+    {
+      "id": "MP-engines-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-engines-host",
+      "role": "host",
+      "client": "MP-engines-client.json",
+      "mods": ["BugfixesAndQoL"]
+    },
+    {
+      "id": "MP-engine-save-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-engine-save-host",
+      "role": "host",
+      "client": "MP-engine-save-client.json",
+      "mods": ["BugfixesAndQoL"]
+    },
+    {
+      "id": "MP-tent-supply-client",
+      "role": "client"
+    },
+    {"id":"MP-tent-supply-host","role":"host","client":"MP-tent-supply-client.json","mods":["BugfixesAndQoL"]},
+    {"id":"SP-tent-supply","role":"sp","mods":["BugfixesAndQoL"]},
+    {
+      "id": "MP-rebuild-client",
+      "role": "client"
+    },
+    {"id":"MP-rebuild-host","role":"host","client":"MP-rebuild-client.json","mods":["BugfixesAndQoL"]},
+    {"id":"SP-rebuild","role":"sp","mods":["BugfixesAndQoL"]},
+    {
+      "id": "MP-civic-client",
+      "role": "client"
+    },
+    {"id":"MP-civic-host","role":"host","client":"MP-civic-client.json","mods":["BugfixesAndQoL"]},
+    {"id":"SP-civic","role":"sp","mods":["BugfixesAndQoL"]},
+    {"id":"SP-civic-camp","role":"sp","mods":["BugfixesAndQoL","ExtraFeatures"]},
+    {"id":"SP-civic-base","role":"sp","mods":["BugfixesAndQoL"]},
+    {
+      "id": "MP-civil-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-civil-host",
+      "role": "host",
+      "client": "MP-civil-client.json",
+      "mods": ["ExtraFeatures"]
+    },
+    {
+      "id": "MP-castle-pressure-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-castle-pressure-host",
+      "role": "host",
+      "client": "MP-castle-pressure-client.json",
+      "mods": ["BugfixesAndQoL"]
+    },
+    {
+      "id": "MP-castle-reserve-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-castle-reserve-host",
+      "role": "host",
+      "client": "MP-castle-reserve-client.json",
+      "mods": ["BugfixesAndQoL"]
+    },
+    {
+      "id": "MP-castle-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-castle-host",
+      "role": "host",
+      "client": "MP-castle-client.json",
+      "mods": ["BugfixesAndQoL"]
+    },
+    {
+      "id": "MP-raid-retry-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-raid-retry-host",
+      "role": "host",
+      "client": "MP-raid-retry-client.json",
+      "raidLordFixture": "RaidFarmControl",
+      "mods": ["BugfixesAndQoL"]
+    },
+    {
+      "id": "MP-raid-autonomous-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-raid-autonomous-host",
+      "role": "host",
+      "client": "MP-raid-autonomous-client.json",
+      "raidLordFixture": "RaidTunnelersGuild",
+      "mods": ["BugfixesAndQoL"]
+    },
+    {
       "id": "MP-raid-observe-client",
       "role": "client"
     },
@@ -770,6 +1057,8 @@
     },
     {
       "id": "paired-market-rest4-host",
+      "testPlugins": ["MakeDesync"],
+      "mods": ["BugfixesAndQoL"],
       "role": "host",
       "client": "paired-market-rest4-client.json"
     },

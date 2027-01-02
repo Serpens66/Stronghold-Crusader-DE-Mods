@@ -56,7 +56,7 @@ foreach ($path in $textFiles | Where-Object { $_ -like '*.xaml' }) {
 }
 $settingsXaml = Join-Path $project 'Override\ScriptExtenderUI\ExtraFeaturesSettings.xaml'
 [xml]$settingsDocument = [IO.File]::ReadAllText($settingsXaml)
-foreach ($binding in @('HealCivilianTargets','HealSiegeTargets','EnableBuildingRepair')) {
+foreach ($binding in @('HealCivilianTargets','HealSiegeTargets','EnableBuildingRepair','EnableAiCivilRepair')) {
     $control = @($settingsDocument.SelectNodes('//*[local-name()="CheckBox"]') | Where-Object {
         $_.GetAttribute('IsChecked') -match ('^\{Binding\s+' + $binding + '(?:\s*,|\s*\})')
     })

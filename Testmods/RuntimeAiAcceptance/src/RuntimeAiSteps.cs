@@ -14,7 +14,7 @@ using SHCDESE.Interop.Enums;
 
 namespace InGameTestFramework
 {
-    internal static class RuntimeAiSteps
+    internal static partial class RuntimeAiSteps
     {
         private static IAiMilitaryCapability api;
         private static object engine;
@@ -38,6 +38,17 @@ namespace InGameTestFramework
 
         internal static void Register()
         {
+            Runner.Register("Civil.Configure", ConfigureCivil);
+            Runner.Register("Civil.Save", SaveCivil);
+            Runner.Register("Civil.Resume", ResumeCivil);
+            Runner.Register("Castle.Configure", ConfigureCastle);
+            Runner.Register("Castle.Check", CheckCastle);
+            Runner.Register("Castle.SaveGuards", SaveGuards);
+            Runner.Register("Castle.ResumeGuards", ResumeGuards);
+            Runner.Register("Castle.Transport", Transport);
+            Runner.Register("Castle.Near", Near);
+            Runner.Register("AiTactics.Configure", ConfigureTactics);
+            Runner.Register("AiTactics.Check", CheckTactics);
             Runner.Register("AiMilitary.ResumeBriefing", ResumeBriefing);
             Runner.Register("AiMilitary.WaitOwner", WaitOwner);
             Runner.Register("AiMilitary.Arm", Arm);
@@ -288,10 +299,8 @@ namespace InGameTestFramework
                 " member=" + member + " state=" + state.Status + " additional=" + additional);
         }
 
-        private static IEnumerable<Wait> Save(Step step)
+        private static void SaveWorld()
         {
-            Runner.Require(!editor && session == FrameworkPlugin.StartedSession && !GamePlayerManagerAPI.Instance.IsLocalPaused(), "save fixture needs its own running SP world (generic LoadSave waits for simulation ticks)");
-            lock (engine) foreach (var probe in probes) CheckNative(probe, false);
             string directory = Path.GetFullPath(ConfigSettings.GetSavesPath());
             savePath = Path.Combine(directory, "AiMilitaryCheck_" + System.Guid.NewGuid().ToString("N") + ".sav");
             Runner.Require(Directory.Exists(directory) && !File.Exists(savePath), "save path missing or already exists");
@@ -301,6 +310,23 @@ namespace InGameTestFramework
             int cx = -1, cy = -1; GameMap.instance.getRotationCentre(ref cx, ref cy);
             Runner.Require(EngineInterface.SaveSaveGame(savePath, location.x, location.y, cx, cy, false, false, false), "native save failed");
             Runner.Require(File.Exists(savePath) && new FileInfo(savePath).Length > 0, "save file missing/empty");
+        }
+
+        private static IEnumerable<Wait> LoadWorld(Step step, string[] args)
+        {
+            Runner.Require(GameSteps.MenuReady() && savePath != null && File.Exists(savePath) &&
+                Path.GetFileName(savePath).StartsWith("AiMilitaryCheck_", StringComparison.Ordinal), "no owned fixture save");
+            var call = new Step { Id = step.Id + "-native", Args = args };
+            foreach (Wait wait in GameSteps.LoadSave(call)) yield return wait;
+            var context = FrameworkPlugin.LastContext;
+            Runner.Require(context != null && context.IsSave && context.SessionId != savedSession && !context.Mode.IsRealMultiplayer, "restore did not enter a distinct SP save world");
+        }
+
+        private static IEnumerable<Wait> Save(Step step)
+        {
+            Runner.Require(!editor && session == FrameworkPlugin.StartedSession && !GamePlayerManagerAPI.Instance.IsLocalPaused(), "save fixture needs its own running SP world (generic LoadSave waits for simulation ticks)");
+            lock (engine) foreach (var probe in probes) CheckNative(probe, false);
+            SaveWorld();
             savedSession = session;
             AcceptLog.Info("AI_SAVE path=" + savePath + " count=" + probes.Count);
             yield break;
@@ -308,15 +334,8 @@ namespace InGameTestFramework
 
         private static IEnumerable<Wait> Reload(Step step)
         {
-            Runner.Require(GameSteps.MenuReady() && savePath != null && File.Exists(savePath) &&
-                Path.GetFileName(savePath).StartsWith("AiMilitaryCheck_", StringComparison.Ordinal), "no owned fixture save");
-            // Existing generic native-load step; no AutoSendTest reflection or runtime dependency.
-            MethodInfo load = typeof(GameSteps).GetMethod("LoadSave", BindingFlags.Static | BindingFlags.NonPublic);
-            Runner.Require(load != null, "runner generic LoadSave missing");
-            var call = new Step { Id = step.Id + "-native", Args = new[] { savePath } };
-            foreach (Wait wait in (IEnumerable<Wait>)load.Invoke(null, new object[] { call })) yield return wait;
+            foreach (Wait wait in LoadWorld(step, new[]{savePath})) yield return wait;
             var context = FrameworkPlugin.LastContext;
-            Runner.Require(context != null && context.IsSave && context.SessionId != savedSession && !context.Mode.IsRealMultiplayer, "restore did not enter a distinct SP save world");
             session = context.SessionId;
             lock (engine)
             {

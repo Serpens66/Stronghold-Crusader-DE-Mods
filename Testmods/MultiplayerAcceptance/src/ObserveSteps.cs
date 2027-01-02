@@ -224,6 +224,7 @@ namespace InGameTestFramework
                 GameUnit* unit = units.GetValuePointer(index);
                 if (!UnitAccess.IsReallyAlive(unit) || unit->r_ControllableForPlayerId != owner ||
                     (unit->r_UnitChimp != eChimps.CHIMP_TYPE_TUNNELER &&
+                     unit->r_UnitChimp != eChimps.CHIMP_TYPE_KNIGHT &&
                      unit->r_UnitChimp != eChimps.CHIMP_TYPE_ARAB_SWORDSMAN)) continue;
 
                 int group = unit->r_TribeId;

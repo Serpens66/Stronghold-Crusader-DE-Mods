@@ -46,7 +46,9 @@ namespace InGameTestFramework
             yield break;
         }
 
-        internal static void AllyHumansAgainstAi()
+        internal static void AllyHumansAgainstAi() => AllyClient(false);
+
+        internal static void AllyClient(bool withAi)
         {
             var lobby = MainViewModel.Instance.FRONTMultiplayer;
             var session = lobby?.currentLobby;
@@ -62,17 +64,18 @@ namespace InGameTestFramework
                 var order = GameSteps.Read(lobby.GetType(), lobby, "orderTeamMembers", BindingFlags.Instance | BindingFlags.NonPublic)
                     as Platform_Multiplayer.MPLobbyMember[];
                 Runner.Require(order != null, "the lobby team picker did not populate");
-                int hostFace = Array.IndexOf(order, host), clientFace = Array.IndexOf(order, client);
-                Runner.Require(hostFace >= 0 && clientFace >= 0, "both humans must be in the team picker");
-                if (session.getTeam(host) != session.getTeam(client))
+                int hostFace = Array.IndexOf(order, withAi ? opponent : host), clientFace = Array.IndexOf(order, client);
+                Runner.Require(hostFace >= 0 && clientFace >= 0, "both allies must be in the team picker");
+                if (session.getTeam(withAi ? opponent : host) != session.getTeam(client))
                 {
                     lobby.ButtonClicked("TeamFace" + (clientFace + 1));
                     lobby.ButtonClicked("TeamFace" + (hostFace + 1));
                 }
             }
             finally { MainViewModel.Instance.Show_SkirmishTeamsPanel = false; }
-            Runner.Require(session.getTeam(host) > 0 && session.getTeam(host) == session.getTeam(client) &&
-                session.getTeam(opponent) != session.getTeam(host), "both humans must be on the same team against the AI");
+            int team = session.getTeam(client);
+            Runner.Require(team > 0 && session.getTeam(withAi ? opponent : host) == team &&
+                session.getTeam(withAi ? host : opponent) != team, "incorrect client alliance");
         }
 
         private static IEnumerable<Wait> Baseline(Step step)

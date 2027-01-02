@@ -131,3 +131,18 @@ skirmish without peace time, human P1 idle, speed 250; evidence `.work/t/aigroup
   the test killed the target lord (Extender `KillUnit`) 600 ticks after state 6. The next pass set 6 -> 7 and
   `+0x384C` to 0 (request consumed); after ~175 ticks (AIC `-0x3D4`) 7 -> 9, after ~925-1700 ticks 9 -> 0, then
   0 -> 2 against the next player (`+0x2BD8` moved to player 1). Matches the lord check in the preamble of `3C2E0`.
+
+## Siege tent dispatch and arrival
+
+Confirmed static on the hash above, with a controlled deployment and arrival observed on 2026-12-29.
+
+- The three direct calls to 0x1134D0 at 0x2B275, 0x2B452 and 0x10D35C share the builder but not its selection arguments. The ordinary siege call uses metric 60 and command 15. The other paths pass metric 50 with command 21, or zero with command 15. No direct branch enters the interior of the two initial five-byte stack stores.
+- 0x1134D0 asks 0xEA760 for a center at depth 100 and only on zero at 200. It converts the center to the footprint origin (-1,-1), calls 0x6D580, tests the construction result and on success forwards the building ID and global ID to 0x11E960. The requested metric uses the player selector at 0x2EA70DC plus player stride 0x177BC and the signed tile layer at 0x5759230 with 0x4E520 entries per selector.
+- 0x1137C0 and 0x113930 share 0xEB690. 0x112500 looks up the packed tile at record +8 in the table at 0x2EA946C (stride 0x20, slots 1..1999). X/Y are at +0/+4. 0xEB690 rejects the two prior indices and requires zero state and group. Allocation writes group, group global ID and state 3 at +0x10/+0x14/+0x18. This evidence does not establish an exclusive association with engineer tents.
+- 0xBCE20 returns two for structures 54 and 80, three for 81, four for 82/83, one for 84, zero for other nonzero building IDs. The engineer branch of 0x11E960 and case 8 of 0x14AED0 agree on unit manager offsets +0x98E (target slot), +0x6F8 (target global ID, record +0x9C) and +0x918 (state). The worker context at record +0xA4 is distinct. Upon arrival, life, global identity and capacity are checked before the builder increments building-manager +0x1F6 and transitions the engineer to packed 0x0007006D.
+
+### Automatic opponent stores and rally scoring (2026-12-30)
+
+[Confirmed static, FBCB9319, installed image disassembly and semantic decompilation] The ordinary result of 0x2F670 reaches 0x2F9F4 with RAX = image base, R13 = player index times 0x583C (saved at 0x2F690) and EDI = nonzero selected opponent. The two adjacent stores at 0x2F9F4 and 0x2F9FC write raid then siege opponent (+0x2BD4, +0x2BD8). The mode 2 clear at 0x2F722 and the explicit ally choice at 0x2F87E jump to 0x2FA04 instead. A zero result also skips the pair.
+
+[Confirmed static] 0x3BD50 initializes 8000 bytes at manager +0xEBA4 and calls 0x2D250 at 0x3BDD2. After scoring, 0x3BE4B restores R13 = player index times 0x583C. At 0x3BE53 RDI addresses the first {int tile, int score} pair and ECX is the positive count. Nonpositive counts branch directly to 0x3BE62. The signed minimum loop 0x3BE70..0x3BE8E keeps the first equal score. The chosen tile supplies both coordinates and the subsequent path calculation. The score is a selection input, not a component ID.

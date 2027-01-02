@@ -24,6 +24,25 @@ class SystemTests(unittest.TestCase):
     def submit(self):
         return self.queue.submit(["A", "B"], False, self.root)
 
+    def test_autonomous_raid_fixture(self):
+        catalog = cli.Catalog()
+        host = catalog.cases["mp-raid-autonomous-host"]
+        client = catalog.cases["mp-raid-autonomous-client"]
+        case = catalog.resolve(host)
+        self.assertEqual(case["raidLordFixture"], "RaidTunnelersGuild")
+        for bad in (dict(host, raidLordFixture="../RaidTunnelersGuild"),
+                    dict(client, raidLordFixture="RaidTunnelersGuild")):
+            with self.assertRaises(ValueError):
+                catalog.resolve(bad)
+        (self.root/"BugfixesAndQoL_Serp").mkdir()
+        lord = self.root/cli.CORE/"obj/RaidLordBundle/CustomLords"/case["raidLordFixture"]
+        with patch.object(cli, "TESTS", self.root), patch.object(cli, "check_api", return_value={"version": "1.0.0"}), \
+                patch.object(cli, "read", return_value={"Dependencies": []}), patch.object(cli, "check_framework_api"):
+            with self.assertRaisesRegex(ValueError, "Prepare the raid lord"):
+                cli.stage_files([case], self.root, self.root)
+            lord.mkdir(parents=True)
+            self.assertIn(lord, cli.stage_files([case], self.root, self.root))
+
     def test_paired_startup_profile(self):
         catalog = cli.Catalog()
         host = catalog.cases["mp-persisted-autosend-host"]

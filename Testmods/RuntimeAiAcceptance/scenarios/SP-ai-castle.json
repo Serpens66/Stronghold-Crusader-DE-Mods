@@ -1,0 +1,12 @@
+{
+  "enabled": true,
+  "series": "SP-ai-castle",
+  "role": "sp",
+  "quitWhenDone": true,
+  "steps": [
+    {"id":"menu","do":"WaitMainMenu","timeoutMs":90000,"stopOnFail":true},
+    {"id":"options","do":"Castle.Configure","args":["test_dustynoattack2.sav"],"stopOnFail":true},
+    {"id":"load","do":"LoadSave","args":["test_dustynoattack2.sav","paused"],"timeoutMs":120000,"stopOnFail":true},
+    {"id":"checks","do":"Castle.Check","timeoutMs":90000,"stopOnFail":true}
+  ]
+}

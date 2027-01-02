@@ -27,17 +27,20 @@ namespace BugfixesAndQoL.AI.Market
         private static MarketDemandMissionState worldState;
         internal static bool FeatureReady => Ready && consumersReady && saveHandle != null && CorrectionFailures == 0 && AiMarketEvents.IsAvailable &&
             VersionedSaveData.IsAtomicWriteAvailable && NativeWorldRestoreEvents.IsAvailable;
-        private static bool MultiplayerReady => Requested && FeatureReady && agreementRegistered && resyncRegistered &&
+        private static bool MultiplayerReady => Requested && (!(workshopTrade || reserves) || quote != null) && (!reserves || sales != null) && FeatureReady && agreementRegistered && resyncRegistered &&
             MultiplayerResyncEvents.CheckIntegrity() && MultiplayerResyncData.CheckIntegrity();
         private static bool Requested => System.Threading.Volatile.Read(ref requested) != 0;
         private static bool SelectedForCurrentWorld => Requested && FeatureReady && attempt != null && !attempt.IsEditor &&
             (!attempt.Mode.IsRealMultiplayer || worldState.Agreed);
         private static bool AdmittedForCurrentWorld => SelectedForCurrentWorld && !worldState.InRepair && !MultiplayerResyncEvents.IsInProgress;
 
-        internal static void SetRequested(bool enabled)
+        internal static void SetRequested(bool enabled, bool workshops = false, bool protect = false)
         {
             lock (gate)
             {
+                workshopTrade = enabled && workshops;
+                reserves = enabled && protect;
+                sales?.SetEnabled(reserves);
                 System.Threading.Volatile.Write(ref requested, enabled ? 1 : 0);
                 if (!enabled) ClearPrivateLedger();
                 PublishWorldGate();
@@ -54,6 +57,7 @@ namespace BugfixesAndQoL.AI.Market
         {
             if (consumersAttempted) return;
             consumersAttempted = true;
+            RegisterSales(log);
             // Publish the optional feature catalogue even when a local native hook
             // is unavailable. Every peer then agrees to leave this fix inactive.
             try
@@ -112,13 +116,15 @@ namespace BugfixesAndQoL.AI.Market
         {
             if (context.Operation != AiMarketOperation.PurchaseDecision || System.Threading.Volatile.Read(ref sessionActive) == 0) return 0;
             BeforeDecision(context.PlayerId, 0);
+            long token = (workshopTrade || reserves && sales != null) && quote != null ? BeginWorkshopTrade(context.PlayerId) : 1;
             EnterDecision(context.PlayerId);
-            return 1;
+            return token;
         }
         private static void MarketEnd(AiMarketContext context, long token, bool completed, int rawResult)
         {
             if (token == 0) return;
-            LeaveDecision(context.PlayerId); AfterDecision(context.PlayerId);
+            try { EndWorkshopTrade(context.PlayerId, token); }
+            finally { LeaveDecision(context.PlayerId); AfterDecision(context.PlayerId); }
         }
         private static void SetAgreement(bool enabled)
         { lock (gate) { worldState.Agreed = enabled; if (!enabled && attempt?.Mode.IsRealMultiplayer == true) ClearPrivateLedger(); PublishWorldGate(); } }

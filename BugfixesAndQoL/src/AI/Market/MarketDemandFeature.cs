@@ -26,7 +26,8 @@ namespace BugfixesAndQoL.AI.Market
         internal static void ApplySettings(BugfixesAndQoLViewModel settings)
         {
             APIShared.Costs.AiProcurement.Enabled = settings != null && settings.EnableMod && settings.EnableAiProcurement;
-            MarketPendingDemandFix.SetRequested(settings != null && settings.EnableMod && settings.EnableAiMarketOverbuyFix);
+            MarketPendingDemandFix.SetRequested(settings != null && settings.EnableMod && settings.EnableAiMarketOverbuyFix,
+                settings != null && settings.EnableWorkshopTrade, settings != null && settings.AiReserves);
         }
     }
 }

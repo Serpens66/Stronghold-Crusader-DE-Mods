@@ -19,8 +19,12 @@ $references += '/reference:' + (Join-Path $env:RAID_TEST_GAME_DIR 'Stronghold Cr
 $references += '/reference:' + (Join-Path $env:RAID_TEST_GAME_DIR 'Stronghold Crusader Definitive Edition_Data\Managed\Assembly-CSharp.dll')
 $references += '/reference:C:\Program Files (x86)\Reference Assemblies\Microsoft\Framework\.NETFramework\v4.8.1\Facades\netstandard.dll'
 $testSources = @((Join-Path $testDir 'Program.cs'),
+    (Join-Path $workspace 'Shared\Runtime\Persistence\DependencyFreeJson.cs'),
+    (Join-Path $workspace 'Shared\Runtime\Persistence\PersonalDataIO.cs'),
+    (Join-Path $workspace 'BugfixesAndQoL\src\AI\Raid\RaidFocusImport.cs'),
     (Join-Path $workspace 'Shared\Runtime\Diagnostics\DebugLogHelper.cs'),
     (Join-Path $workspace 'BugfixesAndQoL\src\AI\Raid\AiRaidRetargetFixRuntime.cs'),
+    (Join-Path $workspace 'BugfixesAndQoL\src\AI\Raid\RaidFocusProfiles.cs'),
     (Join-Path $workspace 'BugfixesAndQoL\src\AI\Raid\RaidActivationState.cs'),
     (Join-Path $testDir 'RuntimeTestStubs.cs'), (Join-Path $testDir 'ActivationTests.cs'), (Join-Path $testDir 'HardeningTests.cs'))
 try {

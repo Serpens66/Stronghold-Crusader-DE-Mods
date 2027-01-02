@@ -87,6 +87,34 @@ namespace Pathfinding.UnitCommands
             return found == 1;
         }
 
+        // Contact tiles are the only exits. Edges into a second wall row are removed by the deck hook.
+        // Occupants are transient and never count as a permanent ban on the wall section.
+        internal const uint HighCrenel = 0x00400000;
+        internal static bool HasLanding(ITiles tiles, int x, int y, int sx, int sy)
+        {
+            if (tiles == null || (sx != 1 && sx != -1) || (sy != 1 && sy != -1)) return false;
+            bool exit = false;
+            for (int j = -1; j <= 1; j++)
+            {
+                int tx = x + j * sx, ty = y - j * sy;
+                if (!IsWall(tiles, tx, ty) || !tiles.IsActive(tx, ty)) return false;
+                if ((tiles.Flags(tx, ty) & HighCrenel) == 0) exit = true;
+            }
+            return exit;
+        }
+
+        // A siege row belongs to one specific side. The opposite side must not validate its approach.
+        internal static bool CanPlanSide(ITiles tiles, int x, int y, int sx, int sy)
+        {
+            if (!HasLanding(tiles, x, y, sx, sy)) return false;
+            int cx = x + 2 * sx, cy = y + 2 * sy;
+            return tiles.IsInside(cx, cy) && tiles.IsReachable(cx, cy) &&
+                ClearBridge(tiles, x, y, cx, cy);
+        }
+
+        private static bool ClearBridge(ITiles tiles, int x, int y, int cx, int cy) =>
+            IsFootprintFree(tiles, cx, cy) && IsDeckFree(tiles, x, y, cx, cy);
+
         internal static bool TryChoose(ITiles tiles, int wallX, int wallY, int unitX, int unitY,
             out int dockX, out int dockY)
         {
@@ -95,10 +123,10 @@ namespace Pathfinding.UnitCommands
             // The wall pairs come first: AI towers ask 0x181E30 every 8 ticks while moving with wall tile 0
             // (+0xA00 unset on the AI path), and without a diagonal wall no reachability query is needed. Vanilla
             // already ran its own queries before this fallback; every peer skips the same ones.
-            bool wallNeSw = IsWall(tiles, wallX + 1, wallY + 1) && IsWall(tiles, wallX - 1, wallY - 1);
-            bool wallSeNw = IsWall(tiles, wallX + 1, wallY - 1) && IsWall(tiles, wallX - 1, wallY + 1);
+            bool wallNeSw = HasLanding(tiles, wallX, wallY, 1, -1);
+            bool wallSeNw = HasLanding(tiles, wallX, wallY, 1, 1);
             if (!wallNeSw && !wallSeNw) return false;
-            bool[] candidate = new bool[4];
+            Span<bool> candidate = stackalloc bool[4];
             for (int i = 0; i < 4; i++)
                 candidate[i] = ((i & 1) == 0 ? wallNeSw : wallSeNw) &&
                     tiles.IsInside(wallX + DockDx[i], wallY + DockDy[i]) && tiles.IsReachable(wallX + DockDx[i], wallY + DockDy[i]);
@@ -108,7 +136,7 @@ namespace Pathfinding.UnitCommands
             {
                 if (!candidate[i]) continue;
                 int cx = wallX + DockDx[i], cy = wallY + DockDy[i];
-                if (!IsFootprintFree(tiles, cx, cy) || !IsDeckFree(tiles, wallX, wallY, cx, cy)) continue;
+                if (!ClearBridge(tiles, wallX, wallY, cx, cy)) continue;
                 int distance = Math.Max(Math.Abs(cx - unitX), Math.Abs(cy - unitY));
                 if (distance >= best) continue;
                 best = distance;
@@ -133,17 +161,15 @@ namespace Pathfinding.UnitCommands
 
         internal static bool IsDeckFree(ITiles tiles, int wallX, int wallY, int dockX, int dockY)
         {
-            foreach (var (x, y) in DeckTiles(wallX, wallY, dockX, dockY))
-                if (!IsCellFree(tiles, x, y)) return false;
-            return true;
+            int sx = Math.Sign(dockX - wallX), sy = Math.Sign(dockY - wallY);
+            return IsCellFree(tiles, wallX, wallY + sy) && IsCellFree(tiles, wallX + sx, wallY);
         }
 
         // One cell of 0x181E30's footprint loop.
         private static bool IsCellFree(ITiles tiles, int x, int y)
         {
-            // Vanilla: unsigned x,y < 800 and the active byte; other tiles are not tested.
-            if (unchecked((uint)x) >= ActiveGridWidth || unchecked((uint)y) >= ActiveGridWidth ||
-                !tiles.IsActive(x, y)) return true;
+            // The added bridge writes tile layers. Every square and deck tile must exist on this map.
+            if (!tiles.IsInside(x, y) || !tiles.IsActive(x, y)) return false;
             uint flags = tiles.Flags(x, y);
             if ((flags & WallFlag) != 0 || (flags & BlockingFootprintMask) != 0) return false;
             int building = tiles.BuildingId(x, y);

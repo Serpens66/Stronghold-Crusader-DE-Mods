@@ -70,6 +70,12 @@ namespace BugfixesAndQoL.AI.Market
                         Marshal.OffsetOf(typeof(GamePlayerResources), nameof(GamePlayerResources.r_AIPendingMarketPurchaseAmountNull)).ToInt32() != 0x2A70)
                         throw new InvalidOperationException("Demand correction resource/AIC layout differs.");
                     module = context.ModuleHandle.ToInt64(); moduleLength = context.Memory.Length;
+                    try { PrepareWorkshopQuote(context.Memory); }
+                    catch (Exception failure)
+                    {
+                        quote = null;
+                        DebugLogHelper.LogError(log, "AI_WORKSHOP_TRADE_UNAVAILABLE: " + failure);
+                    }
                     NativePatchGuard.Bind(context, log);
                     var spans = new NativeSiteSpan[candidates.Length];
                     for (int i = 0; i < spans.Length; i++)

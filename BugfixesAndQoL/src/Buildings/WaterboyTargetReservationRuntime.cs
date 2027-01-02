@@ -183,6 +183,7 @@ namespace BugfixesAndQoL
             Exception selectionFailure = null;
             try
             {
+                int nearest = -1;
                 MaskRequesterSuppression(requester, requesterUnit, masked);
                 int attemptLimit = GameBuildingManagerAPI.Instance.GetBuildingsAsSpan().Length + 1;
                 for (int attempt = 0; attempt < attemptLimit; attempt++)
@@ -196,6 +197,18 @@ namespace BugfixesAndQoL
                     }
 
                     GameBuilding* target = ResolveBurningBuilding(selectedBuildingId);
+                    if (AiCivicRules.LimitFire)
+                    {
+                        int distance = Distance(requesterUnit, target);
+                        if (nearest < 0) nearest = distance;
+                        if (distance > nearest + 40)
+                        {
+                            ledger.Release(requester.GlobalId, clearSuppression: false);
+                            selectedBuildingId = 0;
+                            selectionAccepted = true;
+                            break;
+                        }
+                    }
                     NativeIdentity targetIdentity = new NativeIdentity(selectedBuildingId, target->r_GlobalId);
                     uint compoundKey = ReadCompoundKey(target);
                     if (!ledger.TryGetCoveringReservation(requesterPlayerId, targetIdentity,

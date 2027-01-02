@@ -61,7 +61,8 @@ namespace AIMarketAcceptance
             string path=Path.Combine(Paths.ConfigPath,"SerpAutomation",AcceptancePlugin.Guid+".run");
             if(!File.Exists(path))return;
             string[] request=File.ReadAllLines(path);
-            if(request.Length<2||(request[1]!="market-save-roundtrip"&&request[1]!="market-gift-recruit"))return;
+            if(request.Length<2||(request[1]!="workshop-trade"&&request[1]!="market-save-roundtrip"&&request[1]!="market-gift-recruit"))return;
+            workshopRun=request[1]=="workshop-trade";
             giftRecruitRun=request[1]=="market-gift-recruit";
             if(!System.Guid.TryParseExact(request[0],"N",out var id)||id==System.Guid.Empty)
                 throw new InvalidDataException("Invalid owned acceptance run ID; request retained.");
@@ -86,7 +87,8 @@ namespace AIMarketAcceptance
                         owner=FindType("BugfixesAndQoL.AI.Market.MarketPendingDemandFix");
                         aic=typeof(AIMarketAcceptance.MarketBacklogAic);
                         AIMarketAcceptance.MarketBacklogAic.Reporter=Info;
-                        if(giftRecruitRun) RegisterGiftRecruit();
+                        if(workshopRun) fixture="test_dustynoattack2.sav";
+                        else if(giftRecruitRun) RegisterGiftRecruit();
                         else
                         {
                             Require(NativeWorldRestoreEvents.TryRegister(AcceptancePlugin.Guid,"pre-fold-ledger",AfterRestore,out string reason,100),reason);
@@ -104,6 +106,13 @@ namespace AIMarketAcceptance
         private static IEnumerable<AutomationStep> Steps()
         {
             yield return new AutomationStep("load-owned-fixture",TimeSpan.FromSeconds(150),LoadInitialFixture);
+            if(workshopRun)
+            {
+                yield return new AutomationStep("workshop-trade",TimeSpan.FromSeconds(90),RunWorkshops,true);
+                yield return new AutomationStep("workshop-reload",TimeSpan.FromSeconds(150),ReloadWorkshop);
+                yield return new AutomationStep("workshop-after-load",TimeSpan.FromSeconds(60),VerifyWorkshopReload,true);
+                yield break;
+            }
             if(giftRecruitRun)
             {
                 yield return new AutomationStep("vanilla-single-gift-and-recruit",TimeSpan.FromSeconds(230),RunGiftRecruit,true);
@@ -145,6 +154,11 @@ namespace AIMarketAcceptance
                 RequireState(Read(player,good),"after-contract-regressions");
                 return true;
             });
+            foreach(var wait in WriteOwnedSave()) yield return wait;
+            Info("SAVE_WRITTEN path="+save+" player="+player+" good="+good+" pending=4 credited=1 source=native-recruitment fixturePendingWrites=0");
+        }
+        private static IEnumerable<AutomationWait> WriteOwnedSave()
+        {
             save=Path.Combine(ConfigSettings.GetSavesPath(),"SerpAcceptance-"+runId+".sav");
             Require(!File.Exists(save),"run-owned save already exists; refusing overwrite");
             yield return AutomationWait.Until("native safe save",()=>Director.instance.SafeToSave());
@@ -153,7 +167,6 @@ namespace AIMarketAcceptance
             GameMap.instance.getRotationCentre(ref x,ref y);
             Require(EngineInterface.SaveSaveGame(save,screen.x,screen.y,x,y,false,false,false),"native save writer rejected fixture");
             Require(File.Exists(save)&&new FileInfo(save).Length>0,"run-owned save missing or empty");
-            Info("SAVE_WRITTEN path="+save+" player="+player+" good="+good+" pending=4 credited=1 source=native-recruitment fixturePendingWrites=0");
         }
         private static unsafe bool PrepareWarmup()
         {

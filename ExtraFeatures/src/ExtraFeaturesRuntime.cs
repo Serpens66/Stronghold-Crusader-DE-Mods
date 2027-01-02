@@ -142,6 +142,7 @@ namespace ExtraFeatures
             TryRunFeature("AI defense repair lifecycle", aiDefenseRepairRuntime.Initialize);
             TryRunFeature("health lifecycle", healthModifierRuntime.Initialize);
             TryRunFeature("building repair HUD lifecycle", InitializeBuildingRepairHud);
+            TryRunFeature("AI civil repair", InitializeCivilRepair);
             InitializeMissionLifecycle();
             TryRunFeature("worker production bonus lifecycle", () =>
             {
@@ -646,6 +647,7 @@ namespace ExtraFeatures
             settings.SetMatureTreeHarvestMissionLocked(false);
             settings.SetKillRewardMissionLocked(false);
             mapActive = false;
+            civilActive = false;
             sessionStarted = false;
             aiMarketVanillaPriceHook?.SetSessionOverride(false);
             healthModifierRuntime.ResetMapState();
@@ -732,6 +734,7 @@ namespace ExtraFeatures
 
         private void OnSessionStarted(Shared.GameplaySessionStartedContext context)
         {
+            civilActive = !context.Mode.IsRealMultiplayer || civilAgreed;
             sessionStarted = true;
             settings.SetMatureTreeHarvestMissionLocked(true);
             matureTreeHarvestForSession = settings.MatureTreesOnly;

@@ -9,11 +9,11 @@ namespace BugfixesAndQoL
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         internal delegate void DemolitionDelegate(IntPtr manager, int playerId, int category, byte specialFlag);
 
-        private readonly Func<bool> shouldSuppress;
+        private readonly Func<int, bool> shouldSuppress;
         private readonly DemolitionDelegate original;
         private readonly Action<Exception> onError;
 
-        internal AIEmergencyDemolitionDispatch(Func<bool> shouldSuppress, DemolitionDelegate original, Action<Exception> onError)
+        internal AIEmergencyDemolitionDispatch(Func<int, bool> shouldSuppress, DemolitionDelegate original, Action<Exception> onError)
         {
             this.shouldSuppress = shouldSuppress ?? throw new ArgumentNullException(nameof(shouldSuppress));
             this.original = original ?? throw new ArgumentNullException(nameof(original));
@@ -23,7 +23,7 @@ namespace BugfixesAndQoL
         internal void Invoke(IntPtr manager, int playerId, int category, byte specialFlag)
         {
             bool suppress = false;
-            try { suppress = shouldSuppress(); }
+            try { suppress = shouldSuppress(category); }
             catch (Exception error)
             {
                 try { onError?.Invoke(error); } catch { }

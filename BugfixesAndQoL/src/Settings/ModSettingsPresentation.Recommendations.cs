@@ -8,6 +8,24 @@ namespace BugfixesAndQoL
         {
             options["EnableAiMarketOverbuyFix"].SetApprovedRecommendation(SettingsRecommendationKind.Recommended, "BugfixesAndQoL.SettingsRework.Reason.EnableAiMarketOverbuyFix");
             options["EnableAiProcurement"].SetApprovedRecommendation(SettingsRecommendationKind.Preference, "BugfixesAndQoL.SettingsRework.Reason.EnableAiProcurement");
+            options["EnableWorkshopTrade"].SetApprovedRecommendation(SettingsRecommendationKind.Preference, "BugfixesAndQoL.SettingsRework.Reason.EnableWorkshopTrade");
+            options["EnableAiDynamicOxen"].SetApprovedRecommendation(SettingsRecommendationKind.Preference, "BugfixesAndQoL.SettingsRework.Reason.EnableAiDynamicOxen");
+            options["LimitFireDiversion"].SetApprovedRecommendation(SettingsRecommendationKind.Preference, "BugfixesAndQoL.SettingsRework.Reason.LimitFireDiversion");
+            options["AiDefenseOnly"].SetApprovedRecommendation(SettingsRecommendationKind.Preference, "BugfixesAndQoL.SettingsRework.Reason.AiDefenseOnly");
+            options["AiProcessorsOnly"].SetApprovedRecommendation(SettingsRecommendationKind.Preference, "BugfixesAndQoL.SettingsRework.Reason.AiProcessorsOnly");
+            options["AiHousingReserve"].SetApprovedRecommendation(SettingsRecommendationKind.Preference, "BugfixesAndQoL.SettingsRework.Reason.AiHousingReserve");
+            options["AiCampReserve"].SetApprovedRecommendation(SettingsRecommendationKind.Preference, "BugfixesAndQoL.SettingsRework.Reason.AiCampReserve");
+            options["AiDoorRecovery"].SetApprovedRecommendation(SettingsRecommendationKind.Preference, "BugfixesAndQoL.SettingsRework.Reason.AiDoorRecovery");
+            options["AiReserves"].SetApprovedRecommendation(SettingsRecommendationKind.Preference, "BugfixesAndQoL.SettingsRework.Reason.AiReserves");
+            options["AiTowerEngines"].SetApprovedRecommendation(SettingsRecommendationKind.Preference, "BugfixesAndQoL.SettingsRework.Reason.AiTowerEngines");
+            options["AiSiegeCoordination"].SetApprovedRecommendation(SettingsRecommendationKind.Preference, "BugfixesAndQoL.SettingsRework.Reason.AiSiegeCoordination");
+            options["AiRebuild"].SetApprovedRecommendation(SettingsRecommendationKind.Preference, "BugfixesAndQoL.SettingsRework.Reason.AiRebuild");
+            options["AiVacantPosts"].SetApprovedRecommendation(SettingsRecommendationKind.Preference, "BugfixesAndQoL.SettingsRework.Reason.AiVacantPosts");
+            options["AiTentSites"].SetApprovedRecommendation(SettingsRecommendationKind.Preference, "BugfixesAndQoL.SettingsRework.Reason.AiTentSites");
+            options["AiTentCrew"].SetApprovedRecommendation(SettingsRecommendationKind.Preference, "BugfixesAndQoL.SettingsRework.Reason.AiTentCrew");
+            options["AiTentRecruit"].SetApprovedRecommendation(SettingsRecommendationKind.Preference, "BugfixesAndQoL.SettingsRework.Reason.AiTentRecruit");
+            options["AiKeepStores"].SetApprovedRecommendation(SettingsRecommendationKind.Preference, "BugfixesAndQoL.SettingsRework.Reason.AiKeepStores");
+            options["EnableAiPostBalance"].SetApprovedRecommendation(SettingsRecommendationKind.Preference, "BugfixesAndQoL.SettingsRework.Reason.EnableAiPostBalance");
             options["EnableFixesModCorrections"].SetApprovedRecommendation(SettingsRecommendationKind.Recommended, "BugfixesAndQoL.SettingsRework.Reason.EnableFixesModCorrections");
             options["EnableAiRaidTunnelers"].SetApprovedRecommendation(SettingsRecommendationKind.Recommended, "BugfixesAndQoL.SettingsRework.Reason.EnableAiRaidTunnelers");
             options["EnableMoatTerrainRestoration"].SetApprovedRecommendation(SettingsRecommendationKind.Preference, "BugfixesAndQoL.SettingsRework.Reason.EnableMoatTerrainRestoration");
@@ -149,6 +167,7 @@ namespace BugfixesAndQoL
             options["EnableFairSiegeAmmoRestock"].SetApprovedRecommendation(SettingsRecommendationKind.Preference, "BugfixesAndQoL.SettingsRework.Reason.EnableFairSiegeAmmoRestock");
             options["EnableAssassinCapturedGateProtectionFix"].SetApprovedRecommendation(SettingsRecommendationKind.Preference, "BugfixesAndQoL.SettingsRework.Reason.EnableAssassinCapturedGateProtectionFix");
             options["EnableAiRaidRetargetFix"].SetApprovedRecommendation(SettingsRecommendationKind.Preference, "BugfixesAndQoL.SettingsRework.Reason.EnableAiRaidRetargetFix");
+            options["AiRaidFocusProfiles"].SetApprovedRecommendation(SettingsRecommendationKind.Preference, "BugfixesAndQoL.SettingsRework.Reason.AiRaidFocusProfiles");
         }
     }
 }

@@ -148,8 +148,15 @@ internal static class EmergencyDemolitionTests
                 Marshal.ReadByte(f.Manager, 16) == flag && f.Errors == 1, "policy exception fails open exactly once through native trampoline");
             f.ThrowPolicy = false;
         }
+        for (int category = 1; category <= 7; category++)
+        {
+            f.Clear(); f.DefenseOnly = true;
+            f.Demolish(f.Manager, Player, category, 0);
+            int expected = category == 3 ? 0 : 1;
+            Check(f.Read(0) == expected && f.Read(4) == expected, "defense-only dispatch category " + category);
+        }
         int originals = 0;
-        var dispatch = new AIEmergencyDemolitionDispatch(() => false,
+        var dispatch = new AIEmergencyDemolitionDispatch(_ => false,
             (manager, player, category, flag) => { originals++; throw new InvalidOperationException("original sentinel"); }, _ => { });
         bool threw = false;
         try { dispatch.Invoke(f.Manager, Player, 1, 1); } catch (InvalidOperationException) { threw = true; }
@@ -222,7 +229,7 @@ internal static class EmergencyDemolitionTests
         internal readonly IntPtr Manager;
         internal readonly Demolition Demolish;
         internal readonly StrategyTail Tail;
-        internal bool Suppress, ThrowPolicy;
+        internal bool Suppress, ThrowPolicy, DefenseOnly;
         internal int Errors;
         internal Fixture(byte[] native)
         {
@@ -253,7 +260,7 @@ internal static class EmergencyDemolitionTests
                 hook = AIEmergencyDemolitionNativeContract.Backend().CreateDetour(in request) as NativeDetour<Demolition>;
                 Check(hook != null, "production backend creates real detour");
                 AIEmergencyDemolitionNativeContract.Validate(hook, Address(0x2D810), false);
-                dispatch = new AIEmergencyDemolitionDispatch(() => ThrowPolicy ? throw new InvalidOperationException("policy sentinel") : Suppress,
+                dispatch = new AIEmergencyDemolitionDispatch(category => ThrowPolicy ? throw new InvalidOperationException("policy sentinel") : Suppress || (DefenseOnly && category == 3),
                     hook.Original, _ => Errors++);
                 hook.Enable();
                 AIEmergencyDemolitionNativeContract.Validate(hook, Address(0x2D810), true);
@@ -281,7 +288,7 @@ internal static class EmergencyDemolitionTests
         {
             for (int i = 0; i < 64; i += 4) Write(i, 0);
             foreach (int field in new[] { Panic, Nervous, Gold, Stance, Stance + 4, Urgency }) Set(field, 0);
-            Set16(DonationTick, 0); Set16(DonationCount, 0); Suppress = false; ThrowPolicy = false; Errors = 0;
+            Set16(DonationTick, 0); Set16(DonationCount, 0); Suppress = false; DefenseOnly = false; ThrowPolicy = false; Errors = 0;
         }
         public void Dispose()
         {

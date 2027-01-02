@@ -1,0 +1,28 @@
+{
+  "enabled": true,
+  "quitWhenDone": true,
+  "series": "SP-tent-supply",
+  "role": "sp",
+  "steps": [
+    {"id":"menu","do":"WaitMainMenu","args":[],"timeoutMs":180000,"stopOnFail":true,"allowErrors":true},
+    {"id":"api","do":"ExpectPlugin","args":["APIShared_Serp","present"],"timeoutMs":30000,"stopOnFail":true,"allowErrors":false},
+    {"id":"extra","do":"ExpectPlugin","args":["BugfixesAndQoL_Serp","present"],"timeoutMs":30000,"stopOnFail":true,"allowErrors":false},
+    {"id":"arm","do":"TentSupply.Arm","args":["sp"],"timeoutMs":30000,"stopOnFail":true},
+    {"id":"set-EnableMod","do":"SetModSetting","args":["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings","EnableMod","true"],"timeoutMs":30000,"stopOnFail":true},
+    {"id":"set-AiTentSites","do":"SetModSetting","args":["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings","AiTentSites","true"],"timeoutMs":30000,"stopOnFail":true},
+    {"id":"set-AiTentCrew","do":"SetModSetting","args":["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings","AiTentCrew","true"],"timeoutMs":30000,"stopOnFail":true},
+    {"id":"set-AiTentRecruit","do":"SetModSetting","args":["BugfixesAndQoL.BugfixesAndQoLPlugin::skirmishGameOptionsAccess.settings","AiTentRecruit","true"],"timeoutMs":30000,"stopOnFail":true},
+    {"id":"skirmish","do":"Skirmish.Open","args":[],"timeoutMs":30000,"stopOnFail":true},
+    {"id":"map","do":"Lobby.SelectMap","args":["4spielerkarte.map"],"timeoutMs":30000,"stopOnFail":true},
+    {"id":"ai","do":"Lobby.AddAI","args":["1","1"],"timeoutMs":30000,"stopOnFail":true},
+    {"id":"pos","do":"Lobby.StartPositions","args":["0","1"],"timeoutMs":30000,"stopOnFail":true},
+    {"id":"play","do":"Lobby.Play","args":[],"timeoutMs":90000,"stopOnFail":true},
+    {"id":"briefing","do":"AiMilitary.ResumeBriefing","args":[],"timeoutMs":30000,"stopOnFail":true},
+    {"id":"go","do":"Pause","args":["off"],"timeoutMs":30000,"stopOnFail":true},
+    {"id":"warm","do":"WaitTicks","args":["100"],"timeoutMs":30000,"stopOnFail":true},
+    {"id":"speed","do":"Speed","args":["200"],"timeoutMs":30000,"stopOnFail":true},
+    {"id":"view","do":"TentSupply.View","args":[],"timeoutMs":90000,"stopOnFail":true},
+    {"id":"shot","do":"Screenshot","args":["tent-supply-sp"],"timeoutMs":30000,"stopOnFail":true},
+    {"id":"verify","do":"TentSupply.Verify","args":[],"timeoutMs":240000,"stopOnFail":true}
+  ]
+}

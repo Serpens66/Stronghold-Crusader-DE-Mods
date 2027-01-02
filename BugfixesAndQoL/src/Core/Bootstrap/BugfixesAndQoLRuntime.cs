@@ -490,6 +490,7 @@ namespace BugfixesAndQoL
                     return;
                 }
                 processAiRaidRetargetFixRuntime = new AiRaidRetargetFixRuntime(log);
+                processAiRaidRetargetFixRuntime.ConfigureProfiles(settings.AiRaidFocusProfiles);
                 processAiRaidRetargetFixRuntime.Initialize(settings.EnableMod && settings.EnableAiRaidRetargetFix);
             });
             TryInitializePersistentFeature("AI engage target fix", () =>
@@ -539,6 +540,11 @@ namespace BugfixesAndQoL
             TryInitializeFeature("disbanded-unit control-group cleanup", EnsureControlGroupDisbandCleanup);
             TryInitializeFeature("Lord control groups", ApplyLordControlGroupPatchSetting);
             TryInitializeFeature("AI stone-reserve fix", EnsureAiStoneReserveFix);
+            TryInitializeFeature("AI siege tents", () => AiTents.Initialize(log, settings, nativeRegion, LibraryBase, fixedLayoutHashValidated));
+            TryInitializeFeature("AI civic rules", () =>
+                AiCivicRules.Initialize(log, settings, nativeRegion, LibraryBase, fixedLayoutHashValidated));
+            TryInitializeFeature("AI castle logistics", () =>
+                AiCastleLogistics.Initialize(log, settings, nativeRegion, LibraryBase, fixedLayoutHashValidated));
             TryInitializePersistentFeature("AI keep build range", () =>
             {
                 if (aiKeepRangeInitializationAttempted) return;
@@ -595,6 +601,7 @@ namespace BugfixesAndQoL
             TryApplyFeature("moat terrain restoration", () => processMoatTerrainRuntime?.Refresh());
             processAIKeepRangeRuntime?.Refresh();
             processAiOutpostRetargetFix?.SetEnabled(settings.EnableMod && settings.EnableAiOutpostRetargetFix);
+            TryApplyFeature("AI raid focus", () => processAiRaidRetargetFixRuntime?.ConfigureProfiles(settings.AiRaidFocusProfiles));
             TryApplyFeature("AI melee raid retarget fix", () => processAiRaidRetargetFixRuntime?.SetEnabled(
                 settings.EnableMod && settings.EnableAiRaidRetargetFix));
             TryApplyFeature("AI engage target fix", () => processAiEngageFixRuntime?.SetEnabled(

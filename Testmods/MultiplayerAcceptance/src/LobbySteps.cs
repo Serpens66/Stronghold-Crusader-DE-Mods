@@ -35,6 +35,7 @@ namespace InGameTestFramework
             Runner.Register("Lobby.AddCustomAi", AddCustomAi);
             Runner.Register("Lobby.StartPositions", StartPositions);
             Runner.Register("Lobby.Prebuild", Prebuild);
+            Runner.Register("Castle.Plan", PlanTowers);
             Runner.Register("Lobby.AllyHumans", _ => GameSteps.Do(AutoSendDeliverySteps.AllyHumansAgainstAi));
             Runner.Register("Editor.Start", EditorStart);
             Runner.Register("Mp.Host", Host);

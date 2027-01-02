@@ -113,3 +113,19 @@ cover all seven categories, active/inactive dispatch, original argument forwardi
 refund/deletion parity when inactive, absence of both when active, the real
 Indirect backend span and preservation of surrounding strategy/message behavior.
 Live media decoding and a real host/client run remain separate acceptance evidence.
+
+## Category scope and repeated removal, 2026-12-29 [Vanilla facts + integration]
+
+On the above DLL, category 3 at `0x2D8F9` subtracts 24 from the structure ID,
+bounds the unsigned result to 54 and tests mask `0x7C000002600013` (loaded at
+`0x2D868`). The accepted IDs are 24, 25, 28, 45, 46, 49 and 74 through 78.
+This includes the two guilds, oil smelter, main and inner gate, drawbridge
+and five tower types. It is not a general wall filter. Category 5 at
+`0x2D945` accepts wells (27) and water pots (70). After refund and deletion
+the back edge `0x2D9C6 -> 0x2D880` continues the scan. One native invocation
+can therefore remove multiple structures.
+
+In the controlled MP-civic run `paired-665427084305` the optional category-3
+veto preserved the AI tower. A subsequent unblocked category-5 call removed
+three of three water sources in that same tick on both PCs. The test invoked
+the helper directly, without waiting for a spontaneous emergency.

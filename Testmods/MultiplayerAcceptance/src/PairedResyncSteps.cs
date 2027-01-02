@@ -46,7 +46,7 @@ namespace InGameTestFramework
             var settings = mod.Instance.GetType().GetProperty("Settings")?.GetValue(mod.Instance);
             Runner.Require(settings != null, "BugfixesAndQoL settings are unavailable");
             var enabled = new List<string> { "EnableMod", "EnableMoatTerrainRestoration", "EnableSingleBuildingPause" };
-            if (step.Arg(0, "") == "market") enabled.Add("EnableAiMarketOverbuyFix");
+            if (step.Arg(0, "") == "market") enabled.AddRange(new[] { "EnableAiMarketOverbuyFix", "EnableWorkshopTrade" });
             foreach (string name in enabled)
             {
                 var property = settings.GetType().GetProperty(name);

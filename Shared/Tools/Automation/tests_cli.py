@@ -20,7 +20,12 @@ CORE = "InGameTestFramework"
 GUID = CORE + "_Serp"
 GAME = Path(r"E:\ProgrammeE\Steam\steamapps\common\Stronghold Crusader Definitive Edition")
 API = ROOT / "APIShared/BepInEx"
-QUEUE = ROOT / ".work/ingame-queue.json"
+queue_root = ROOT
+if (ROOT / ".git").is_file():
+    common = subprocess.check_output(["git", "-C", str(ROOT), "rev-parse", "--path-format=absolute",
+                                      "--git-common-dir"], encoding="utf-8").strip()
+    queue_root = Path(common).parent
+QUEUE = queue_root / ".work/ingame-queue.json"
 SAFE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,95}")
 
 
@@ -116,6 +121,10 @@ class Catalog:
         name = case["id"]
         require(case["suite"] not in self.errors, self.errors.get(case["suite"]))
         result = dict(case, kind=suite["kind"], directory=str(suite["directory"]))
+        if "raidLordFixture" in case:
+            require(suite["kind"] == "framework" and case["role"] == "host" and
+                    case["raidLordFixture"] in ("RaidTunnelersGuild", "RaidTunnelersNoGuild", "RaidFarmControl"),
+                    "Expected a supported raid fixture on a paired host")
         if "hostStartupProfile" in case:
             require(suite["kind"] == "framework" and case["role"] == "host", "Startup profile requires a paired host")
             guid = identifier(case["hostStartupProfile"])
@@ -291,6 +300,10 @@ def stage_files(cases, layout, api):
             paths.add(Path(case["path"]))
             if "hostStartupProfile" in case:
                 paths.add(Path(case["hostStartupProfile"]))
+            if "raidLordFixture" in case:
+                lord = TESTS/CORE/"obj/RaidLordBundle/CustomLords"/case["raidLordFixture"]
+                require(lord.is_dir(), "Prepare the raid lord with New-RaidPairedScenarios.ps1 first")
+                paths.add(lord)
             if "peer" in case:
                 paths.add(Path(case["peer"]))
             for module in case["modules"]:
@@ -372,6 +385,8 @@ def run_series(queue, key, job):
                 if paired:
                     held = True
                     profile = ["-HostStartupProfile", case["hostStartupProfile"]] if "hostStartupProfile" in case else []
+                    if "raidLordFixture" in case:
+                        profile.extend(["-RaidLordFixture", case["raidLordFixture"]])
                     powershell(pair, *profile, "-HostScenario",case["path"],"-ClientScenario",case["peer"],
                                "-PluginLayout",staged,*common,"-KeepLayout",log=log)
                 else:

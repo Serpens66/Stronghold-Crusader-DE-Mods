@@ -36,7 +36,13 @@ namespace BugfixesAndQoL
             eStructs.STRUCT_WATERPOT,
         };
 
-        internal static bool TryClearSleepRequests(byte* playerManager, int playerId)
+        private static bool IsProcessor(eStructs type) =>
+            type == eStructs.STRUCT_MILL || type == eStructs.STRUCT_BAKERS_WORKSHOP ||
+            type == eStructs.STRUCT_BREWERS_WORKSHOP || type == eStructs.STRUCT_FLETCHERS_WORKSHOP ||
+            type == eStructs.STRUCT_BLACKSMITHS_WORKSHOP || type == eStructs.STRUCT_POLETURNERS_WORKSHOP ||
+            type == eStructs.STRUCT_ARMOURERS_WORKSHOP || type == eStructs.STRUCT_TANNERS_WORKSHOP;
+
+        internal static bool TryClearSleepRequests(byte* playerManager, int playerId, bool processorsOnly = false)
         {
             if (playerManager == null || playerId < MinimumPlayerId || playerId > MaximumPlayerId)
                 return false;
@@ -49,7 +55,11 @@ namespace BugfixesAndQoL
 
             byte* sleepStates = playerRecord + SleepStateTableOffset;
             for (int index = 0; index < AffectedBuildingTypes.Length; index++)
-                sleepStates[(int)AffectedBuildingTypes[index]] = 0;
+            {
+                var type = AffectedBuildingTypes[index];
+                if (!processorsOnly || IsProcessor(type))
+                    sleepStates[(int)type] = 0;
+            }
 
             return true;
         }

@@ -3009,9 +3009,15 @@ try {
             $errors = @(Get-UnexpectedReadyErrors $side.Tail.Lines.ToArray() $label)
             if ($errors.Count) { $failures.Add("$($side.Name): unexpected Ready error: $($errors[0])") }
         }
+        $raidReplacement = $null
         $raidFarmHit = $null
         if ($hostRaidDamage.Count) {
-            try { $raidFarmHit = Assert-RaidFarmPairEvidence $hostSide.Tail.Lines.ToArray() $clientSide.Tail.Lines.ToArray() $hostRaidDamage[0].args }
+            try {
+                $raidFarmHit = Assert-RaidFarmPairEvidence $hostSide.Tail.Lines.ToArray() $clientSide.Tail.Lines.ToArray() $hostRaidDamage[0].args
+                if ('Raid.ConfirmRetry' -cin $hostSide.Scenario.Does -or 'Raid.ConfirmRetry' -cin $clientSide.Scenario.Does) {
+                    $raidReplacement = Assert-RaidReplacement $hostSide.Tail.Lines.ToArray() $clientSide.Tail.Lines.ToArray() $raidFarmHit
+                }
+            }
             catch { $failures.Add($_.Exception.Message) }
         }
         $observeCompare = Compare-PairedObserve $findings.host.Observed $findings.client.Observed
@@ -3097,7 +3103,7 @@ try {
             Deferred = [ordered]@{ Host = $hostSide.Deferred; Client = $clientSide.Deferred }
             RestoreErrors = @($hostSide.RestoreErrors) + @($clientSide.RestoreErrors)
             SaveEvidenceMode = $saveEvidenceMode; SaveCheck = $saveCheck
-            Observe = $observeCompare; RaidFarmHit = $raidFarmHit
+            Observe = $observeCompare; RaidFarmHit = $raidFarmHit; RaidReplacement = $raidReplacement
             ModFailures = [ordered]@{ Host = $findings.host.ModFailures; Client = $findings.client.ModFailures }
             DesyncLines = [ordered]@{ Host = $findings.host.Desync; Client = $findings.client.Desync }
             LogLines = [ordered]@{ Host = $findings.host.Lines; Client = $findings.client.Lines; HostRewrites = $hostSide.Tail.Rewrites; ClientRewrites = $(if ($clientSide.Tail) { $clientSide.Tail.Rewrites } else { 0 }) }

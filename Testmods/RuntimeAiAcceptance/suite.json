@@ -5,6 +5,10 @@
     "SpectatorAcceptance"
   ],
   "actions": [
+    "Civil.Configure", "Civil.Save", "Civil.Resume", "Castle.Configure",
+    "Castle.Check", "Castle.SaveGuards", "Castle.ResumeGuards", "Castle.Transport", "Castle.Near",
+    "AiTactics.Configure",
+    "AiTactics.Check",
     "AiMilitary.Arm",
     "AiMilitary.Cleared",
     "AiMilitary.Complete",
@@ -25,6 +29,15 @@
     "AiUi.SelectionTransitions"
   ],
   "tests": [
+    {"id":"SP-ox-near-base","role":"sp","mods":["BugfixesAndQoL"]},
+    {"id":"SP-ox-near-dynamic","role":"sp","mods":["BugfixesAndQoL"]},
+    {"id":"SP-ox-base","role":"sp","mods":["BugfixesAndQoL"]},
+    {"id":"SP-ox-dynamic","role":"sp","mods":["BugfixesAndQoL"]},
+    {"id":"SP-guard-pike","role":"sp","mods":["BugfixesAndQoL"]},
+    {"id":"SP-guard-slinger","role":"sp","mods":["BugfixesAndQoL"]},
+    {"id":"SP-civil","role":"sp","mods":["ExtraFeatures"]},
+    {"id":"SP-ai-castle","role":"sp","mods":["BugfixesAndQoL"]},
+    {"id":"SP-ai-tactics","role":"sp","mods":["BugfixesAndQoL","Pathfinding"]},
     {
       "id": "SP-ai-box",
       "role": "sp",

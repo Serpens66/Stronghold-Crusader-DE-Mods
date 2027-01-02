@@ -84,7 +84,7 @@ namespace Pathfinding.UnitCommands
             byte* table = m + SiegeRowCounterRva + (long)attacker * SiegeAttackerStride;
             int count = *(int*)table;
             if (count < 0 || count >= SiegeRowCapacity) return;
-            var tiles = new NativeSiegeDockTiles(m, siegeDockReachability, attacker);
+            var tiles = DockTilesFor(attacker);
             int camp = *(int*)(m + SiegeCampRegionRva);
             if (camp == 0) return;
             tiles.SetSourceRegion(camp);
@@ -116,7 +116,7 @@ namespace Pathfinding.UnitCommands
                     int approach = tiles.Encode(ax, ay);
                     if ((flags[approach] & SiegeApproachBlockingFlags) != 0 || buildings[approach] != 0 ||
                         Math.Abs(ground[tile] - heights[approach]) > SiegeApproachHeightTolerance) continue;
-                    if (!DiagonalSiegeDockPolicy.TryChoose(tiles, x, y, ax, ay, out _, out _)) continue;
+                    if (!DiagonalSiegeDockPolicy.CanPlanSide(tiles, x, y, RingDx[side], RingDy[side])) continue;
                     int* row = (int*)(m + SiegeRowsRva + (long)attacker * SiegeAttackerStride + (long)count * SiegeRowSize);
                     row[0] = tile; row[1] = approach; row[2] = 0; row[3] = 0;
                     *(int*)table = ++count;
