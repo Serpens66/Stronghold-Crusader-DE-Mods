@@ -47,7 +47,7 @@
       "id": "hold",
       "do": "Continuation.Track",
       "args": [
-        "clean"
+        "clean-host"
       ],
       "timeoutMs": 170000,
       "stopOnFail": true

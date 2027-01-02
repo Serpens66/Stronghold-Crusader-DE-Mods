@@ -373,6 +373,16 @@ namespace RaidJoinProbe
                     Require(group > 0, "missing raid slot");
                 }
                 int age = tick - tickBase;
+                // The UI can observe play several ticks later, after graduation.
+                if (verifyPaid)
+                {
+                    var current = Training();
+                    int gold = GamePlayerManagerAPI.Instance.GetPlayerGold(owner);
+                    Note($"paid load {savedTraining} -> {current} gold={savedGold}->{gold}");
+                    Require(age == ageNow + 1 && savedTraining == current && savedGold == gold,
+                        "paid order changed before first loaded update");
+                    verifyPaid = false;
+                }
                 ageNow = age;
                 if (age == 0 || age == 25 || age == 40) CheckReservations(age);
                 if (age == 40 && scenario == "raid-reservations")
@@ -402,7 +412,14 @@ namespace RaidJoinProbe
                 if (age == 70)
                 {
                     Require(g->r_UnitsInGroup == 3 && group == *(short*)(row + 0x379F7D8), "seed raid");
+                    int gold = GamePlayerManagerAPI.Instance.GetPlayerGold(owner);
                     joiner = Create(2);
+                    if (scenario == "raid-load")
+                    {
+                        int remaining = GamePlayerManagerAPI.Instance.GetPlayerGold(owner);
+                        Note($"purchase gold={gold}->{remaining}");
+                        Require(remaining < gold, "no payment for test recruit");
+                    }
                     Require(UnitAccess.TryGetById(units, joiner, out var recruit, out _), "missing recruit");
                     uid = recruit->r_GlobalId;
                     Require(BuildingAccess.TryGetById(target, out var hut, out _) && hut->r_PlayerIdOwner == 1, "hut");
@@ -748,6 +765,23 @@ namespace RaidJoinProbe
         private volatile int ageNow;
         private volatile bool changing;
 
+        private volatile bool verifyPaid;
+        private string savedTraining;
+        private int savedGold;
+        private unsafe string Training()
+        {
+            Require(UnitAccess.TryGetById(GameUnitManagerAPI.Instance, joiner, out var u, out _) &&
+                u->r_GlobalId == uid && u->r_ControllableForPlayerId == owner && u->r_AITribeRole == 2 &&
+                u->r_UnitChimp == eChimps.CHIMP_TYPE_PEASANT && u->r_TribeId != group &&
+                u->r_TransformIntoUnitOfType == eChimps.CHIMP_TYPE_BEDOUIN_CAMEL_LANCER, "lost paid order");
+            if (u->r_AliveState == AliveState.IsAlive)
+                Require(u->r_AIState == 109 && u->r_TimeSinceDeathTicker > 0 && u->N0000026E == 1 &&
+                    u->UnknownRelevant2_2 == 1 && u->r_IsKilledByProjectile == 0 && u->r_SelectionAllowed == 0,
+                    "invalid training flags");
+            return $"{uid}/{u->r_AliveState}/{u->r_AIState}/{u->r_TimeSinceDeathTicker}/" +
+                $"{u->N0000026E}/{u->UnknownRelevant2_2}/{u->r_IsKilledByProjectile}/{u->r_SelectionAllowed}";
+        }
+
         private unsafe bool CheckPhase(int expected)
         {
             if (expected == 115)
@@ -780,6 +814,11 @@ namespace RaidJoinProbe
             Require(UnitAccess.TryGetById(GameUnitManagerAPI.Instance, joiner, out var u, out _) &&
                 u->r_GlobalId == uid && u->r_AITribeRole == 2, "lost recruit identity");
             Require(GameTribeManagerAPI.Instance.TryGetTribeById(group, out var g), "lost raid");
+            if (scenario == "raid-load")
+            {
+                savedTraining = Training();
+                savedGold = GamePlayerManagerAPI.Instance.GetPlayerGold(owner);
+            }
             Note($"archive age={ageNow} id={uid} life={u->r_AliveState} type={u->r_UnitChimp} state={u->r_AIState} group={u->r_TribeId} count={g->r_UnitsInGroup}");
             return u->r_UnitChimp == eChimps.CHIMP_TYPE_PEASANT &&
                 (expected == 102 ? u->r_AliveState == AliveState.Unknown : u->r_AIState == 109);
@@ -803,11 +842,17 @@ namespace RaidJoinProbe
             Note("saved " + path);
             changing = true;
             foreach (var wait in ReturnToMenu(run)) yield return wait;
+            verifyPaid = scenario == "raid-load";
             changing = false;
             foreach (var wait in run.LoadSave(path)) yield return wait;
             var loaded = run.CurrentMission;
             Require(loaded.IsSave && loaded.SessionId != mission.SessionId, "missing new session");
             yield return run.WaitForPlayState(loaded);
+            if (scenario == "raid-load")
+            {
+                yield return AutomationWait.Until("first loaded training tick", () => !verifyPaid || error != null);
+                Require(error == null, error);
+            }
             Note($"loaded age={ageNow} session={loaded.SessionId}");
             File.Delete(path);
             Director.instance.SetEngineFrameRate(at == 115 || at == 102 || scenario == "raid-legacy" || scenario == "raid-reservations" ? 250 : 8);

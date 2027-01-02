@@ -67,6 +67,8 @@ namespace InGameTestFramework
             Runner.Require(FrameworkPlugin.Missions.TryRegisterObserver("continuation-load", null, null,
                 Loaded, out var diagnostic), "Cannot monitor native load: " + diagnostic);
             multiplayer = role.Length != 0;
+            if (role == "clean-host") testColour = GM.GM_BODY_CHICKEN;
+            if (role == "clean-client") testColour = GM.GM_BODY_CHICKEN_BROWN;
             expectRepair = role == "host" || role == "client";
             if (multiplayer)
                 Runner.Require(APIShared.Multiplayer.MultiplayerResyncEvents.TryRegister(FrameworkPlugin.Guid,
@@ -178,9 +180,16 @@ namespace InGameTestFramework
         {
             public uint Serial, Owner;
             public ushort Transform;
+            public ushort Life, Role, Progress, Selectable, Forward, Projectile;
+            public byte Marker;
+            public bool Job => Kind == (ushort)eChimps.CHIMP_TYPE_PEASANT && Transform != 0;
+            public bool SameJob(UnitSnapshot other) =>
+                Transform == other.Transform && Life == other.Life && Role == other.Role &&
+                State == other.State && Progress == other.Progress && Selectable == other.Selectable &&
+                Forward == other.Forward && Marker == other.Marker && Projectile == other.Projectile;
             public ushort Slot, Kind, Tribe, X, Y, TargetX, TargetY, State, Speed;
             public override string ToString() =>
-                $"{Slot}/{Serial} kind={Kind}->{Transform} owner={Owner} herd={Tribe} at={X},{Y} target={TargetX},{TargetY} state={State} speed={Speed}";
+                $"{Slot}/{Serial} kind={Kind}->{Transform} owner={Owner} herd={Tribe} at={X},{Y} target={TargetX},{TargetY} state={State} speed={Speed} job={Life}/{Role}/{Progress}/{Selectable}/{Forward}/{Marker}/{Projectile}";
         }
 
         private sealed class Frame
@@ -202,6 +211,26 @@ namespace InGameTestFramework
         private static bool seeded;
 
         private static UnitSnapshot[] repairUnits;
+        private static GM? testColour;
+
+        // The clean pair must load with different cosmetic bytes and without repair.
+        // Set only established chicken materials during the first save window.
+        private static void ColourFixture(bool verify)
+        {
+            int count = 0;
+            foreach (ref var u in GameUnitManagerAPI.Instance.GetUnitsAsSpan())
+            {
+                if (u.r_AliveState != AliveState.IsAlive || u.r_GlobalId == 0 ||
+                    u.r_UnitChimp != eChimps.CHIMP_TYPE_CHICKEN ||
+                    (u.r_GameMaterialIndex != GM.GM_BODY_CHICKEN &&
+                     u.r_GameMaterialIndex != GM.GM_BODY_CHICKEN_BROWN)) continue;
+                if (!verify) u.r_GameMaterialIndex = testColour.Value;
+                if (u.r_GameMaterialIndex == testColour.Value) count++;
+            }
+            if (!verify) return;
+            AcceptLog.Info($"COLOUR_LOAD expected={testColour} count={count}");
+            Runner.Require(count > 0, "missing local chicken colour after load");
+        }
         private static int[] repairEconomy;
         private static int loadChecks;
 
@@ -233,6 +262,7 @@ namespace InGameTestFramework
                 {
                     int tick = *(int*)((byte*)module + 0x3665F58);
                     Frame reference = frames[0][tick + 1];
+                    if (testColour.HasValue) ColourFixture(true);
                     CheckOwnership(reference.Units, ReadUnits(out _), reference.Economy, ReadEconomy(), "load");
                     loadChecks++;
                     AcceptLog.Info($"LOAD_CHECK tick={tick} reference={tick + 1} checks={loadChecks}");
@@ -261,9 +291,9 @@ namespace InGameTestFramework
                     failure = failure ?? $"{phase} lost or replaced unit {u}";
                     continue;
                 }
-                if (u.Kind != (ushort)eChimps.CHIMP_TYPE_PEASANT || u.Transform == 0) continue;
+                if (!u.Job) continue;
                 jobs++;
-                if (after[j].Transform != u.Transform)
+                if (!u.SameJob(after[j]))
                     failure = failure ?? $"{phase} lost job {u} vs {after[j]}";
             }
             if (before.Length != after.Length) failure = failure ?? $"{phase} roster {before.Length} vs {after.Length}";
@@ -282,6 +312,11 @@ namespace InGameTestFramework
             foreach (var u in frame.Units)
             {
                 Add(u.Slot); Add(u.Serial); Add(u.Owner); Add(u.Kind); Add(u.Transform);
+                if (u.Job)
+                {
+                    Add(u.Life); Add(u.Role); Add(u.Progress); Add(u.Selectable);
+                    Add(u.Forward); Add(u.Marker); Add(u.Projectile);
+                }
                 Add(u.Tribe); Add(u.State); Add(u.X); Add(u.Y); Add(u.TargetX); Add(u.TargetY); Add(u.Speed);
             }
             foreach (ulong value in frame.SectorSamples)
@@ -303,7 +338,9 @@ namespace InGameTestFramework
             for (int i = 0; i < units.Length; i++)
             {
                 ref var u = ref units[i];
-                if (u.r_AliveState != AliveState.IsAlive || u.r_GlobalId == 0) continue;
+                bool converting = u.r_AliveState == AliveState.Unknown &&
+                    u.r_UnitChimp == eChimps.CHIMP_TYPE_PEASANT && u.r_TransformIntoUnitOfType != 0;
+                if (u.r_GlobalId == 0 || (u.r_AliveState != AliveState.IsAlive && !converting)) continue;
                 bool animal = true;
                 switch (u.r_UnitChimp)
                 {
@@ -329,6 +366,9 @@ namespace InGameTestFramework
                 if (animal) animalCount++;
                 snapshots.Add(new UnitSnapshot {
                     Owner = (uint)u.r_ControllableForPlayerId, Transform = (ushort)u.r_TransformIntoUnitOfType,
+                    Life = (ushort)u.r_AliveState, Role = u.r_AITribeRole, Progress = u.r_TimeSinceDeathTicker,
+                    Selectable = u.r_SelectionAllowed, Forward = u.N0000026E, Marker = u.UnknownRelevant2_2,
+                    Projectile = u.r_IsKilledByProjectile,
                     Serial = u.r_GlobalId, Slot = (ushort)(i + 1), Kind = (ushort)u.r_UnitChimp, Tribe = u.r_TribeId,
                     X = u.r_CurrentTilePositionX, Y = u.r_CurrentTilePositionY,
                     TargetX = u.r_TargetTilePositionX, TargetY = u.r_TargetTilePositionY,
@@ -379,6 +419,7 @@ namespace InGameTestFramework
                 if (tick < 320 || tick > (multiplayer ? 900 : 520)) return;
                 Runner.Require(last[session] == 0 || last[session] + 1 == tick, "tick gap");
                 last[session] = tick;
+                if (testColour.HasValue && session == 1 && tick <= 500) ColourFixture(false);
                 var snapshots = ReadUnits(out int animalCount);
                 var f = new Frame {
                     Cursor = *(int*)(rng + 0x9C48), Word = *(ushort*)(rng + 2),

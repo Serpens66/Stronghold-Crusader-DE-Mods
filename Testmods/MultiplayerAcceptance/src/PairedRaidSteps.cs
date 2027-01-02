@@ -215,6 +215,28 @@ namespace InGameTestFramework
         private static eChimps heldType;
         private static volatile bool repaired, startedRepair, seenLoad;
         private static volatile string holdError;
+        private static readonly Dictionary<int, ushort> trainingHistory = new Dictionary<int, ushort>();
+        private static ushort repairProgress;
+        private static bool nativeLoadChecked;
+
+        private static unsafe void CheckNativeTraining(MissionLifecycleNotification note)
+        {
+            if (note.Phase != MissionInitializationPhase.NativeLoaded || !note.Context.IsSave) return;
+            lock (Gate())
+            {
+                int tick = Marshal.ReadInt32(recruitmentModule, 0x3665F58);
+                if (!trainingHistory.TryGetValue(tick + 1, out var expected) || expected == 0 ||
+                    !UnitAccess.TryGetById(heldId, out var u, out _) || !Held(u) ||
+                    u->r_GlobalId != heldGlobal || u->r_TransformIntoUnitOfType != heldType ||
+                    u->r_TimeSinceDeathTicker != expected)
+                {
+                    holdError = $"native load lost paid training tick={tick} expected={expected}";
+                    return;
+                }
+                nativeLoadChecked = true;
+                AcceptLog.Info($"RAID_NATIVE_LOAD tick={tick} unit={heldGlobal} progress={expected}");
+            }
+        }
 
         [UnmanagedFunctionPointer(CallingConvention.Winapi)]
         private delegate int HireForRecovery(IntPtr manager, int type, int building, int player, int test);
@@ -238,6 +260,8 @@ namespace InGameTestFramework
             Runner.Require(recruitmentModule != IntPtr.Zero, "recruitment module");
             Runner.Require(Marshal.OffsetOf(typeof(GameUnit),
                 nameof(GameUnit.r_TimeSinceDeathTicker)).ToInt32() == 0x2C4, "training counter layout");
+            Runner.Require(FrameworkPlugin.Missions.TryRegisterObserver("raid-paid", null, null,
+                CheckNativeTraining, out var diagnostic), "raid observer " + diagnostic);
             Runner.Require(APIShared.Multiplayer.MultiplayerResyncEvents.TryRegister(FrameworkPlugin.Guid,
                 "raid-hold", () => CheckBoundary(false), () => CheckBoundary(true), out string reason), reason);
             Runner.Require(APIShared.Simulation.SimulationTickEvents.TryRegister(FrameworkPlugin.Guid,
@@ -248,7 +272,8 @@ namespace InGameTestFramework
         private static unsafe bool Held(GameUnit* u) =>
             u != null && u->r_ControllableForPlayerId == 3 && u->r_AITribeRole == 2 &&
             u->r_AliveState == AliveState.IsAlive && u->r_UnitChimp == eChimps.CHIMP_TYPE_PEASANT &&
-            u->r_AIState == 109 && u->r_SelectionAllowed == 0 && u->r_GlobalId != 0;
+            u->r_AIState == 109 && u->r_SelectionAllowed == 0 && u->r_GlobalId != 0 &&
+            u->N0000026E == 1 && u->UnknownRelevant2_2 == 1 && u->r_IsKilledByProjectile == 0;
 
         private static unsafe void CheckBoundary(bool after)
         {
@@ -258,7 +283,10 @@ namespace InGameTestFramework
                 holdError = "missing trainee at repair boundary";
                 return;
             }
-            AcceptLog.Info($"RAID_BOUNDARY completed={after} global={heldGlobal} group={u->r_TribeId}");
+            if (!after) repairProgress = u->r_TimeSinceDeathTicker;
+            if (repairProgress == 0 || repairProgress != u->r_TimeSinceDeathTicker)
+                holdError = $"repair changed training progress {repairProgress}->{u->r_TimeSinceDeathTicker}";
+            AcceptLog.Info($"RAID_BOUNDARY completed={after} progress={u->r_TimeSinceDeathTicker} global={heldGlobal} group={u->r_TribeId}");
             if (!after) startedRepair = true;
             else repaired = startedRepair;
         }
@@ -281,9 +309,13 @@ namespace InGameTestFramework
                     post->r_BuildingType != eStructs.STRUCT_BARRACKS_WOOD) return;
                 heldType = eChimps.CHIMP_TYPE_BEDOUIN_CAMEL_LANCER;
                 var m = recruitmentModule;
+                int gold = players.GetPlayerGold(ai);
                 int id = Marshal.GetDelegateForFunctionPointer<HireForRecovery>(m + 0x1819D0)(
                     m + 0x67E8400, (int)heldType, (int)r->r_ArabMercPostId, ai, 0);
                 if (id <= 0) return;
+                int remaining = players.GetPlayerGold(ai);
+                AcceptLog.Info($"RAID_PAYMENT gold={gold}->{remaining}");
+                if (remaining >= gold) { holdError = "missing payment"; return; }
                 Marshal.GetDelegateForFunctionPointer<ClassifyRaid>(m + 0x292F0)(m + 0x404C950, id);
                 if (!UnitAccess.TryGetById(id, out var candidate, out _) || !Held(candidate))
                 {
@@ -321,8 +353,10 @@ namespace InGameTestFramework
                 holdError = "held recruit changed before release at " + tick;
                 return;
             }
+            if (!mission.IsSave) trainingHistory[tick] = u->r_TimeSinceDeathTicker;
             if (mission.IsSave && !seenLoad)
             {
+                if (!nativeLoadChecked) { holdError = "missing native training check"; return; }
                 AcceptLog.Info($"RAID_LOADED tick={tick} unit={heldId}/{heldGlobal} group={u->r_TribeId}");
                 seenLoad = true;
             }

@@ -26,7 +26,7 @@
       "id": "hold",
       "do": "Continuation.Track",
       "args": [
-        "clean"
+        "clean-client"
       ],
       "timeoutMs": 170000,
       "stopOnFail": true

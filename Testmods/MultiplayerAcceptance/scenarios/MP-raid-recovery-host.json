@@ -207,6 +207,15 @@
       "stopOnFail": true
     },
     {
+      "id": "capture-training-reference",
+      "do": "WaitTicks",
+      "args": [
+        "10"
+      ],
+      "timeoutMs": 30000,
+      "stopOnFail": true
+    },
+    {
       "id": "leave-first",
       "do": "QuitToMenu",
       "timeoutMs": 50000,
