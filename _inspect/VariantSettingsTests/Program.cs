@@ -90,15 +90,31 @@ internal static class Program
             foreach (object row in rows)
                 row.GetType().GetField("canEdit", Instance).SetValue(row, new Func<bool>(() => true));
         var apply = type.GetMethod("ApplySerialized" + table + "ToEntries", Instance);
-        var write = type.GetMethod("BuildSerialized" + table, Instance);
-        string Saved() => ((string)write.Invoke(vm, null)).Split('\n').Single(line => line.StartsWith(key + "=")).Trim();
-        apply.Invoke(vm, new object[] { key + "=" + first });
-        Check(Saved() == key + "=" + first, type.Name + " initial " + Saved());
         string other = (string)Read(rows.Cast<object>().First(row => (string)Read(row, "Key") != key), "Key");
-        apply.Invoke(vm, new object[] { other + "=" + first });
-        string actual = Saved();
-        Console.WriteLine(type.Name + " " + table + " after replacement: " + actual);
-        Check(actual == key + "=" + expected, type.Name + " retained an omitted value");
+        if (extra)
+        {
+            string ConvertRow(string raw) => type.GetMethod("ConvertChanges", Static).Invoke(null, new object[] { raw }).ToString();
+            string legacy = key + "=" + first;
+            string migrated = ConvertRow(legacy);
+            Check(migrated == "v2|H," + key + ",STORED_GOLD,3" && ConvertRow(migrated) == migrated, "unit migration");
+            Check(ConvertRow(key + "=-4" + first.Substring(1)).EndsWith("STORED_GOLD,-4"), "signed discount");
+            Check(ConvertRow(key + "=" + expected) == "v2|", "zero adjustment");
+            apply.Invoke(vm, new object[] { migrated });
+            apply.Invoke(vm, new object[] { ConvertRow(other + "=" + first) });
+            var prior = rows.Cast<object>().Single(row => (string)Read(row, "Key") == key);
+            Check(Value(prior) == 0, "replaced profile retained an omitted value");
+        }
+        else
+        {
+            var write = type.GetMethod("BuildSerialized" + table, Instance);
+            string Saved() => ((string)write.Invoke(vm, null)).Split('\n').Single(line => line.StartsWith(key + "=")).Trim();
+            apply.Invoke(vm, new object[] { key + "=" + first });
+            Check(Saved() == key + "=" + first, type.Name + " initial " + Saved());
+            apply.Invoke(vm, new object[] { other + "=" + first });
+            string actual = Saved();
+            Console.WriteLine(type.Name + " " + table + " after replacement: " + actual);
+            Check(actual == key + "=" + expected, type.Name + " retained an omitted value");
+        }
 
         // Check the bound values independently of the writer, including explicit zero.
         int Value(object row) => extra ? (int)Read(((IList)Read(row, "CostCells"))[0], "Amount")

@@ -76,3 +76,16 @@ watch, including already queued timer callbacks. This diagnostic change adds no
 native hook and does not narrow zero-herd correction eligibility. The isolated
 runtime tests exercise player/revision separation and stale callbacks; actual
 gameplay acceptance remains a separate test.
+
+## Lifetime and source corroboration (FBCB9319)
+
+The 9B2B0 entry saves R8D at entry RSP+18. After seven pushes and 50h
+bytes of local storage the read at 9B75B addresses the same argument.
+9B762 writes AX to +40 (word, despite the wider Extender field).
+9D5B5 supplies the impact projectile's +40 for the 9D5EC Disease spawn.
+D194B clears R8D for the D196D herd spawn. This excludes the herd from
+a source-player duration rule even when its building owner is known.
+Dispatch 2DA9C0 selects 9A080 for type 22. APIShared 0.124 owns
+9A16C..9A17E, replaying the frame store and signed age compare. ExtraFeatures
+1.0.148 supplies the host lifetime and tracked global-ID exemptions.
+See PLAGUE_HEIGHT.md for phase 1016, the age limit and damage while fading.

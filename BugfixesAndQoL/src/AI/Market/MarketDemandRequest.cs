@@ -18,7 +18,7 @@ namespace BugfixesAndQoL.AI.Market
                 if (family == MarketDemandSourceFamily.Ammo)
                 {
                     bool same = AmmoOrigin.SameIdentity(ammoOrigin);
-                    if (!Target.ObserveAutoAmmoStore(stock, before, amount, MarketAmmoDemandSource.RequiredStone,
+                    if (!Target.ObserveAutoAmmoStore(stock, before, amount, amount,
                         aicId, policy, same, out keepOrigin))
                         return false;
                 }

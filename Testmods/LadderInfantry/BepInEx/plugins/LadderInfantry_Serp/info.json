@@ -1,0 +1,14 @@
+{
+  "GUID": "LadderInfantry_Serp",
+  "Author": "Serpens66",
+  "Name": "Ladder Infantry Test",
+  "Description": "Lets military units on foot use siege ladders like Archers, Spearmen and Macemen. The AI uses this too. Assassins and mounted units are unchanged.",
+  "Version": "0.1.0",
+  "MinimumScriptExtenderVersion": "2.15.0",
+  "Dependencies": [
+    { "GUID": "APIShared_Serp", "MinimumVersion": "0.104.0" },
+    { "GUID": "Pathfinding_Serp", "MinimumVersion": "0.1.43" }
+  ],
+  "Manifest": 1,
+  "NetworkMode": 1
+}

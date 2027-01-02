@@ -169,3 +169,64 @@ all projectile trajectories, successful firing/damage, general building combat,
 dynamic owner registration behavior, multiplayer acceptance, native scheduler
 cadence or safety of skipping this helper. It introduces no hook, cache policy,
 mod change or gameplay-test claim.
+
+## Firing animation clock after acquisition (FBCB9319)
+
+Static cross-check against the installed PE and semantic-decompiled-functions.c.
+RVA 182B00 dispatches by carrier from +6E6 via 321CB0 at 18410C.
+1840DA..1840E2 copies state +918 to +91C immediately before dispatch.
+At 183CCF the raw +698 counter advances. At 183CE7 the slot remains in
+RAX, R8 is manager + slot * 490h. The threshold is DWORD +69C plus
+the last step at +694, followed by signed CMP/JLE at 183CF5..183CFC.
+Equality holds the frame. Exceeding the threshold updates +694,
+increments +908 and sets +6A8. A held step clears +6A8 at 183D5B.
+Thus a stored delay of two spans three updates. The previous action
+still supplies the delay on entry. 183E63..183EAC can replace the
+state and reset the clock. Do not write a persistent delay there.
+
+For these carriers case 6 writes delay two. Release depends on +6A8
+and either the selected sprite at +6A0 or the timer index itself.
+The handlers continue to own target checks, direction and termination.
+
+| Handler | Carrier | Animation table | Release | Calls to 1883B0 |
+|---|---|---|---|---|
+| 13F540 | Archer | 32D860 | sprite 6 at index 15 | 140E9A, 14105D |
+| 141DA0 | Crossbowman | 32E718, 32E748, 32E778 | index 2 | 142CCD |
+| 167D40 | Arab bow | 32F9E0 | sprite 11 | 168E65, 168FEF |
+| 170570 | Arab grenadier | 330820 | sprite 19 | 1714FE |
+| 1768A0 | Bedouin ambusher | 320F50 | sprite 19 | 177A41, 177AF8 |
+
+Archer and Arab bow can also release via +A66 independently of the
+normal frame gate. Slingers at 16B220 have a different setup. Case 5
+writes delay zero and case 6 uses delay one with table 32FFA8 containing
+12,12,0 and release sprite 12. Do not infer the same wind-up.
+Acquisition 18E9A0 and reach 19B630 are distinct from these transitions.
+1883B0 forwards to 9B2B0. The projectile clock and trajectory are
+separate. No inference here about melee, mounted salvos, siege, total
+time between shots or the other animation states.
+
+### Stationary ranged attack clocks (FBCB9319)
+
+Follow dispatch 18410C through table 321CB0. In the six handlers below,
+ordinary acquisition (18E9A0 / 182550) can enter 4 (preparation / reload),
+then 5 (aim and facing), then 6 (release and recovery). Invalid targets,
+turning and reacquisition can interrupt this sequence. The animation timer
+is reset at phase boundaries. Counts below describe the animation tables,
+not guaranteed simulation time or shot spacing.
+
+| Handler | 4 RVA (steps) | 5 RVA (steps) | 6 RVA (steps) | ticks per step 4/5/6 |
+| --- | --- | --- | --- | --- |
+| 13F540 archer | 32D298 (19) | 32D478 (1), 32D748/32D840 (8) | 32D860 (23) | 3/3/3 |
+| 141DA0 crossbow | 32E670 (46) | 32E6B8/32E6D8/32E6F8 (6) | 32E718 (24), 32E748/32E778 (20) | 3/3/3 |
+| 167D40 Arabian bow | 32F9A8 (10) | 32F9C8 (2) | 32F9E0 (12) | 3/3/3 |
+| 16B220 slinger | 32FF50 (7) | 32FF70 (32) | 32FFA8 (2) | 3/1/2 |
+| 170570 grenadier | 3307E0 (2) | 3307F8 (15) | 330820 (43) | 7/2/3 |
+| 1768A0 ambusher | 320F10 (2) | 320F28 (12) | 320F50 (21) | 7/2/3 |
+
+At 183CE7 the signed strict comparison against last advance +694 plus
+delay +69C gives delay + 1 ticks. Before using a phase interval check
++918 against the previous dispatch +91C (1840DA..1840E2) and the raw
+delay. In particular ambusher +9D8 values 101 and 106 can use emergence
+table 320FD8 with delay zero during 4. Crossbow reload sound at timer 6
+and normal releases depend on +6A8. Retain the single-step gate and the
+separate +A66 path. These observations exclude melee, mounted and siege AI.

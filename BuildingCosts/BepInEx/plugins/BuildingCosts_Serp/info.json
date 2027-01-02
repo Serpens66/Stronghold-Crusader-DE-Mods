@@ -3,13 +3,21 @@
   "Author": "Serpens66",
   "Name": "Building Costs",
   "Description": "Lets you change construction costs for buildings in Stronghold Crusader Definitive Edition.",
-  "Version": "1.0.127",
+  "Version": "1.0.130",
   "Website": "https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/tree/main",
   "MinimumScriptExtenderVersion": "2.3.0",
   "MaximumScriptExtenderVersion": "",
   "Manifest": 1,
   "NetworkMode": 1,
   "SerpChangelog": [
+    {
+      "Version": "1.0.130",
+      "Changes": [
+        "Set fixed prices and signed adjustments for humans and AI in one table. Previous extra costs migrate automatically.",
+        "Use APIShared 0.114.0 or newer to pay with physically stored goods in multiplayer.",
+        "Preview human and AI prices before bonuses and warn about goods the AI may not obtain."
+      ]
+    },
     {
       "Version": "1.0.127",
       "Changes": [
@@ -280,7 +288,7 @@
   "Dependencies": [
     {
       "GUID": "APIShared_Serp",
-      "MinimumVersion": "0.100.0"
+      "MinimumVersion": "0.107.0"
     }
   ]
 }

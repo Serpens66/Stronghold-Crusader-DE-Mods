@@ -306,11 +306,17 @@ namespace Pathfinding.Engine
 
         private void RequestAnchorMasksForPlayers(int playerMask)
         {
-            // The map's first scan (map start or save load) completes its masks in this tick.
-            if (!anchorPlayersRequested) anchorBuildAll = true;
+            // On a fresh map the first scan can precede lord creation. An empty scan must
+            // not consume startup prebuilding. Complete newly observed owners together,
+            // including owners already queued by a command, just as on a loaded map.
+            if ((playerMask & 0x1FE) == 0) return;
             anchorPlayersRequested = true;
             for (int player = 1; player <= 8; player++)
-                if ((playerMask & (1 << player)) != 0) RequestAnchorMask(player);
+            {
+                if ((playerMask & (1 << player)) == 0) continue;
+                RequestAnchorMask(player);
+                if (anchorMaskNext[player] >= 0 && !AnchorReady(player)) anchorBuildAll = true;
+            }
         }
 
         // Creates and computes one group's task synchronously (fork-join inside the move call).
@@ -798,9 +804,11 @@ namespace Pathfinding.Engine
         // Vanilla's direction bytes (0x51890D0, FBCB9319) also change without a tile report: next
         // to a castle gate a cached word stayed closed while the live edge was open (pf-iter-10;
         // dozens of native functions reference the table). A fixed chunk per tick is compared
-        // with a copy and every changed tile is marked like a tile report. The first pass only
-        // records (tile ids and bytes), so no tick pays the whole map. Same chunk order on every
-        // peer, so the marks are deterministic.
+        // with a copy and every changed tile is marked like a tile report. Prime the whole
+        // grid before publishing the first masks, then compare once in full on the next tick.
+        // During load Vanilla can reopen keep entrances between these ticks. Priming in
+        // chunks would silently accept the new byte for a node already cached as closed.
+        private bool anchorWatchConfirm;
         private const int AnchorWatchNodesPerTick = 40000;
         private int[] anchorWatchTiles; private byte[] anchorWatchBytes;
         private int anchorWatchCursor, anchorWatchPrimed; private long anchorWatchChanges;
@@ -863,6 +871,19 @@ namespace Pathfinding.Engine
         // Tile id of every node once the watch's first pass completed, else null (ids are fixed per map).
         private int[] AnchorNodeTiles() =>
             anchorWatchTiles != null && anchorWatchPrimed >= MapWidth * MapWidth ? anchorWatchTiles : null;
+
+        private void SyncDirectionBaseline()
+        {
+            if (runtime.nativeMovementMasks == null) return;
+            bool prime = anchorWatchTiles == null || anchorWatchPrimed == 0;
+            if (prime || anchorWatchConfirm)
+            {
+                // Use the ordinary ordered chunk reader, including its alias handling.
+                do WatchNativeDirections(); while (anchorWatchCursor != 0);
+            }
+            else WatchNativeDirections();
+            anchorWatchConfirm = prime;
+        }
 
         private void WatchNativeDirections()
         {
@@ -999,7 +1020,7 @@ namespace Pathfinding.Engine
             }
             anchorAccess = access; anchorAccessKnown = true;
             MarkChangedGatePolicy();
-            WatchNativeDirections();
+            SyncDirectionBaseline();
             replanTick = tick;
             ReadRouteTileRuleChanges();
             // Marked nodes (tile reports, gate footprints, failed live audits, native byte changes).

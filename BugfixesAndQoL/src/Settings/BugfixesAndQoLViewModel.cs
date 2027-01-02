@@ -99,10 +99,12 @@ namespace BugfixesAndQoL
         private bool rememberAiAivSettings = true;
         private bool enableCustomLordListEnhancements = true;
         private bool enableAiMarketOverbuyFix = true;
+        private bool enableAiProcurement = true;
         private bool enableAiStoneReserveFix = true;
         private bool enableAiSellThresholdFix = false;
         private bool enableAiDefensePatrolFix = true;
         private bool enableAiOutpostRetargetFix = true;
+        private bool enableAiOutpostDefenseTargetFix = true;
         private bool enableAiRaidRetargetFix = true;
         private bool enableAiEngageTargetFix = true;
         private bool enableAiRaidTunnelers = true;
@@ -570,7 +572,9 @@ namespace BugfixesAndQoL
             }
         }
         public string EnableAiMarketOverbuyFixText => SerpLocalization.Get("BugfixesAndQoL.EnableAiMarketOverbuyFix");
+        public string EnableAiProcurementText => SerpLocalization.Get("BugfixesAndQoL.EnableAiProcurement");
         public string EnableAiMarketOverbuyFixHelpText => SerpLocalization.Get("BugfixesAndQoL.EnableAiMarketOverbuyFixHelp");
+        public string EnableAiProcurementHelpText => SerpLocalization.Get("BugfixesAndQoL.EnableAiProcurementHelp");
         public string EnableAiStoneReserveFixText => SerpLocalization.Get(SerpLocalization.EnableAiStoneReserveFix);
         public string EnableAiSellThresholdFixText => SerpLocalization.Get("BugfixesAndQoL.EnableAiSellThresholdFix");
         public string EnableAiSellThresholdFixHelpText => SerpLocalization.Get("BugfixesAndQoL.EnableAiSellThresholdFixHelp");
@@ -583,8 +587,10 @@ namespace BugfixesAndQoL
         public string EnableAiEngageTargetFixHelpText => SerpLocalization.Get("BugfixesAndQoL.EnableAiEngageTargetFixHelp");
         public string EnableAiDefensePatrolFixText => SerpLocalization.Get("BugfixesAndQoL.EnableAiDefensePatrolFix");
         public string EnableAiOutpostRetargetFixText => SerpLocalization.Get("BugfixesAndQoL.EnableAiOutpostRetargetFix");
+        public string EnableAiOutpostDefenseTargetFixText => SerpLocalization.Get("BugfixesAndQoL.EnableAiOutpostDefenseTargetFix");
         public string EnableAiDefensePatrolFixHelpText => SerpLocalization.Get("BugfixesAndQoL.EnableAiDefensePatrolFixHelp");
         public string EnableAiOutpostRetargetFixHelpText => SerpLocalization.Get("BugfixesAndQoL.EnableAiOutpostRetargetFixHelp");
+        public string EnableAiOutpostDefenseTargetFixHelpText => SerpLocalization.Get("BugfixesAndQoL.EnableAiOutpostDefenseTargetFixHelp");
         public string EnableAiWallTargetingFixText => SerpLocalization.Get("BugfixesAndQoL.EnableAiWallTargetingFix");
         public string EnableAiWallTargetingFixHelpText => SerpLocalization.Get("BugfixesAndQoL.EnableAiWallTargetingFixHelp");
         public string EnableAivDefenderPositionFixText => SerpLocalization.Get("BugfixesAndQoL.EnableAivDefenderPositionFix");
@@ -1377,6 +1383,13 @@ namespace BugfixesAndQoL
         }
 
         [SyncHostOnly]
+        public bool EnableAiProcurement
+        {
+            get => enableAiProcurement;
+            set => SetSetting(ref enableAiProcurement, value, nameof(EnableAiProcurement));
+        }
+
+        [SyncHostOnly]
         public bool EnableAiStoneReserveFix
         {
             get => enableAiStoneReserveFix;
@@ -1559,6 +1572,13 @@ namespace BugfixesAndQoL
         {
             get => enableAiOutpostRetargetFix;
             set => SetSetting(ref enableAiOutpostRetargetFix, value, nameof(EnableAiOutpostRetargetFix));
+        }
+
+        [SyncHostOnly]
+        public bool EnableAiOutpostDefenseTargetFix
+        {
+            get => enableAiOutpostDefenseTargetFix;
+            set => SetSetting(ref enableAiOutpostDefenseTargetFix, value, nameof(EnableAiOutpostDefenseTargetFix));
         }
 
         [SyncHostOnly]
@@ -1983,10 +2003,12 @@ namespace BugfixesAndQoL
                 AllowFullAiMultiplayerLobby = true;
                 ShowMpAdvancedSettingsInSingleplayer = true;
                 EnableAiMarketOverbuyFix = true;
+                EnableAiProcurement = true;
                 EnableAiStoneReserveFix = true;
                 EnableAiSellThresholdFix = false;
                 EnableAiDefensePatrolFix = true;
                 EnableAiOutpostRetargetFix = true;
+                EnableAiOutpostDefenseTargetFix = true;
                 EnableAiRaidRetargetFix = true;
                 EnableAiEngageTargetFix = true;
                 EnableAiRaidTunnelers = true;

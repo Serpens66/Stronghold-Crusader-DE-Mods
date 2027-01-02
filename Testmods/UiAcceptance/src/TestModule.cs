@@ -12,6 +12,7 @@ namespace InGameTestFramework
             ModKeybindSteps.Register();
             EditorBrushSteps.Register();
             BuildPreviewSteps.Register();
+            Runner.Register("Hud.FilterForeign", ForeignHudSteps.Check);
         }
     }
 }

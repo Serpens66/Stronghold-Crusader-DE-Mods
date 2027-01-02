@@ -233,7 +233,7 @@ namespace Pathfinding.UnitCommands
                 if (!APIShared.UnitAccess.TryGetById(unitId, out GameUnit* unit, out _) ||
                     unit == null || !IsManualBuildingMelee(unit)) return 0;
 
-                int nativeApproach = nativePair[-1];
+                int nativeApproach = command.BuildingPairsConsumed ? 0 : nativePair[-1];
                 int nativeFootprint = nativeApproach == 0 ? 0 : *nativePair;
                 if (!useManualApproach || (!outpost && !ManualCommandsEnabled && !CanDigMoat(unit)))
                 {
@@ -256,6 +256,7 @@ namespace Pathfinding.UnitCommands
                     {
                         if (!CanClimbSlotlessLadders(unit) || CanUseAssassinClimb(unit)) return -1;
                         assassinMode = false;
+                        command.Placement.OrderByLoad(command.ManualBuildingAttackApproaches.AsSpan(), pair => pair.ApproachTileId);
                         resolved = TryResolveSlotlessBuildingAttack(command, unit, unitId, out approach, out footprint, out slotlessRoute);
                     }
                     else
@@ -269,6 +270,8 @@ namespace Pathfinding.UnitCommands
                     return -1;
                 }
 
+                AssignBuildingPlace(command, unitId, unit, nativeApproach, nativeFootprint,
+                    ref approach, ref footprint, ref slotlessRoute);
                 if (slotlessRoute != null)
                 {
                     command.SlotlessBuildingAttackMember = unitId;
@@ -277,7 +280,7 @@ namespace Pathfinding.UnitCommands
                 frame[0] = approach;
                 frame[1] = footprint;
                 frame[3] = assassinMode ? 1 : 0;
-                *(IntPtr*)(frame + 4) = (IntPtr)(nativeApproach == 0 ? nativePair : nativePair + 3);
+                *(IntPtr*)(frame + 4) = (IntPtr)AdvanceBuildingPair(command, nativePair, nativeApproach);
                 RecordQueueBuildingAssignment(command, unitId, unit->r_GlobalId, footprint);
                 return 1;
             }

@@ -8,10 +8,13 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 
+[assembly: System.Reflection.AssemblyVersion(CastlePlanner.CastlePlannerPlugin.PluginVersion + ".0")]
+[assembly: System.Reflection.AssemblyFileVersion(CastlePlanner.CastlePlannerPlugin.PluginVersion + ".0")]
+
 namespace CastlePlanner
 {
     [BepInDependency(ScriptExtenderGuid, "2.10.4")]
-    [BepInDependency("APIShared_Serp", "0.100.0")]
+    [BepInDependency("APIShared_Serp", "0.127.0")]
     [BepInDependency("SerpsMods_Serp", BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("ExtraFeatures_Serp", BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("BugfixesAndQoL_Serp", BepInDependency.DependencyFlags.SoftDependency)]
@@ -24,7 +27,7 @@ namespace CastlePlanner
 
         public const string PluginGuid = "CastlePlanner_Serp";
         public const string PluginName = "CastlePlanner";
-        public const string PluginVersion = "0.8.62";
+        public const string PluginVersion = "0.8.63";
 
         // The BepInEx component is destroyed during startup, so runtime state remains static.
         private static CastlePlannerRuntime runtime;

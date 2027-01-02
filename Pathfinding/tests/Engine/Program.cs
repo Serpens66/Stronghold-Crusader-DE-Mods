@@ -131,7 +131,7 @@ var methods = new HashSet<string>(new[] {
     "IsForbiddenMoveDestination", "IsForbiddenGroundCursorDestination", "IsManualBuildingMelee",
     "IsAllowedBuildingAttackApproach", "CaptureManualBuildingAttackApproaches", "TryProbeBuildingApproachCursorRoute",
     "TryAllowDigWorkRegionPair", "TryAllowDigWorkRegionSearch",
-    "EmitSelectionCallAdapter", "EmitFortificationChoice", "EmitWallMoveChoice", "PassesWallTypeGateAlone", "EmitSaveCommandChoiceRegisters", "EmitRestoreCommandChoiceRegisters",
+    "EmitSelectionCallAdapter", "EmitFortificationChoice", "EmitWallMoveChoice", "EmitLaddermanWallChoice", "PassesWallTypeGateAlone", "EmitSaveCommandChoiceRegisters", "EmitRestoreCommandChoiceRegisters",
     "EmitManualUnitAttackFilter", "EmitManualUnitAttackChoice", "EmitManualUnitAttackMode", "EmitManualUnitAttackNextMember", "EmitCallBoundManualUnitAttackMember",
     "EmitManualWallAttackCandidates", "EmitManualWallAttackChoice", "EmitWetWallAttackNextMember", "KeepExactWallAttackCandidates",
     "EmitLeaveCommandChoiceFrame", "EmitManualBuildingAttackChoice", "EmitManualBuildingAttackMode", "EmitManualBuildingAttackNextMember",
@@ -141,13 +141,13 @@ var methods = new HashSet<string>(new[] {
     "FindRouteStagePlan", "GetLadderPortalExclusions", "SlotlessLadderEdgeCost", "IsCurrentSlotlessBuildingAttack",
     "EnsureMoveCommandGroupSummary", "TryGetLivingControlledCursorUnit",
     
-    "TryApplyBuildingConsumerFallback", "IsLegalBuildingCandidate", "BuildingCandidateEdge", "TryCaptureOrderedActiveGroupUnits", "CaptureBuildingApproachCandidates", "CaptureBuildingApproachBuffer", "RestoreBuildingApproachBuffer", "WriteBuildingApproachCandidates", "WriteBuildingApproachCandidate", "PublishBuildingApproachPairs", "TryGetPublishedBuildingFootprint", "MatchesSynchronousAttackMovementContext", "TryGetUnitAttackMoveTile", "IsValidBuildingApproachPair", "IsWalkableBuildingApproachEndpoint", "IsExactBuildingContextTile", "TryValidateHostileBuildingTarget",
+    "TryApplyBuildingConsumerFallback", "IsLegalBuildingCandidate", "BuildingCandidateEdge", "TryCaptureOrderedActiveGroupUnits", "CaptureBuildingApproachCandidates", "CaptureBuildingApproachBuffer", "RestoreBuildingApproachBuffer", "WriteBuildingApproachCandidates", "WriteBuildingApproachCandidate", "PublishBuildingApproachPairs", "TryGetPublishedBuildingFootprint", "MatchesSynchronousAttackMovementContext", "TryGetUnitAttackMoveTile", "IsValidBuildingApproachPair", "IsWalkableBuildingApproachEndpoint", "IsOrdinaryGroundCandidate", "IsExactBuildingContextTile", "TryValidateHostileBuildingTarget",
     "GetReusableQualifiedRoute", "TryCaptureAnchorMoveSpecs", "CaptureFastMembers", "TryGetFastMember", "ResolveMovementSurface", "ReadMovementSurfaceTile", "IsMovementSurfaceAllowed", "GetMovementSurfaceBuildingPolicyFingerprint", "FilterPublishedMovementSurface", "RejectPublishedMovementSurface", "PathBuilderBarrier", "PathReconstructionBarrier",
     "InvalidateMovementSearchData",
     "TryCaptureBuilderWeightedScope", "ObserveWeightedMoatShadowResult", "FindMoatWorkTargetWithOwnerRoute",
     "TryCreateMoatWorkSelectionScope", "TryCreatePendingDigMoatTarget", "ResolveMoatWorkTileWithOwnerRoute",
     "ValidatePendingDigTarget", "TryReadMoatRecordTile",
-    "TryAllowDirectCursorMoveRegionPair", "SelectOwnerSafeGroupMoatMode", "ObserveCursorTilePairFallbackSelection", "TryProbeUnitApproachCursorRoute", "TryResolveHostileLivingUnitFromRawCursor", "TryGetHostileLivingUnitAtTile", "TryGetSelectedVanillaDigger", "AllowAttackCursorTilePairThroughCompletedMoat", "TryQualifySelectedGroupCursorRoute", "TryQualifyCapturedGroupCursorRoute", "CreateCursorScopeForSnapshot", "TryQualifyCursorScope", "TryProbeDirectCursorRoute", "TryCaptureSelectedGroup", "CursorStartMatchesBoundSelection", "CursorScopeMatchesTargetTile", "CanWitnessGroundMove", "TryGetFriendlyCursorUnit","IsFriendlyMoatGroundCursorTarget","IsAlliedGroundOccupant", "TryBindFriendlyGroundCursor", "EmitRecoveryAdapter", "SelectMoatWorkTarget", "AllowFillMoatApproachThroughFriendlyMoat", "TryGetMoatRecord", "TryReadMoatRecord", "TryFindBestFillMoatApproach", "IsOccupiedByOtherLivingUnit", "RestoreFailedRecovery", "ObserveNativeModeEntry", "TryRecoverBeforeBuilder", "RejectPreBuilder", "ValidateRecoveryEdges", "IsValidMoatRecordId", "PrepareMovementSearch", "TryDeferToNativeGroundPlan", "TryBuildTerminalFillRoute", "IsTerminalFillEdgeValid", "TryAllowUnitMoveRegion", "AllowBuilderAfterFailedRegionSearch", "CallVanillaBuilder", "TryReplaceUnsafeFallbackPath", "BuildReconstructedUnitPath", "TryPublishSafelyFasterWeightedRoute",
+    "TryAllowDirectCursorMoveRegionPair", "SelectOwnerSafeGroupMoatMode", "ObserveCursorTilePairFallbackSelection", "TryProbeUnitApproachCursorRoute", "TryResolveHostileLivingUnitFromRawCursor", "TryGetHostileLivingUnitAtTile", "TryGetSelectedVanillaDigger", "AllowAttackCursorTilePairThroughCompletedMoat", "TryQualifySelectedGroupCursorRoute", "TryQualifyCapturedGroupCursorRoute", "CreateCursorScopeForSnapshot", "TryQualifyCursorScope", "TryProbeDirectCursorRoute", "TryCaptureSelectedGroup", "CursorStartMatchesBoundSelection", "CursorScopeMatchesTargetTile", "CanWitnessGroundMove", "TryGetFriendlyCursorUnit","IsFriendlyMoatGroundCursorTarget","IsAlliedGroundOccupant", "TryBindFriendlyGroundCursor", "EmitRecoveryAdapter", "SelectMoatWorkTarget", "AllowFillMoatApproachThroughFriendlyMoat", "TryGetMoatRecord", "TryReadMoatRecord", "TryFindBestFillMoatApproach", "IsMovingAttackGroundTile", "TryFindFriendlyCompletedMoatRouteToAttackApproach", "IsOccupiedByOtherLivingUnit", "RestoreFailedRecovery", "ObserveNativeModeEntry", "TryRecoverBeforeBuilder", "RejectPreBuilder", "ValidateRecoveryEdges", "IsValidMoatRecordId", "PrepareMovementSearch", "TryDeferToNativeGroundPlan", "TryBuildTerminalFillRoute", "IsTerminalFillEdgeValid", "TryAllowUnitMoveRegion", "AllowBuilderAfterFailedRegionSearch", "CallVanillaBuilder", "TryReplaceUnsafeFallbackPath", "BuildReconstructedUnitPath", "TryPublishSafelyFasterWeightedRoute",
     "RentBuildingFallbackWorkBuffers", "ReturnBuildingFallbackWorkBuffers", "BuildPathWithCompletedMoatRouteVariantWithMoat", "ObserveUnitMoveOrder", "GetCurrentUnitMoveFrame", "AbandonUnitMoveFrame", "ClearUnitMoveFrames",
     "GetUnitMovePlan", "CopyMovementPlan", "GetNativeMovementStart", "TryAuditFallbackPath", "TryAuditFallbackPathCore", "IsCompletedEnemyMoatForPlayer",
     "DescribeFallbackContractFailure",
@@ -175,7 +175,7 @@ var properties = new HashSet<string>(new[] { "CurrentOptions", "ExtensionsEnable
 var constants = new HashSet<string>(new[] {
     "SlotlessLadderCapacity", "SlotlessLadderParticipantCost", "ladderPortalClassLock", "ladderPortalExclusions", "pendingStagePlan",
     "ForbiddenGroundCursorResult", "UnitTargetCursorSelectionRva", "WallTypeGateMask", "WallTypeGateHighestMaskType", "preferredKeepCursorWitness", "priorityFortificationWitness", "BuildingAttackRingTableRvas",
-    "NativeBuildingAttackPairFrameOffset", "CommandChoiceFrameSize", "MovingAttackReplacement", "MovingAttackIteratorOffset", "MovingAttackIteratorMarkerOffset", "WallOrderExactFrameOffset", "WetWallPairFrameOffset",
+    "NativeBuildingAttackPairFrameOffset", "CommandChoiceFrameSize", "MovingAttackReplacement", "RallyReplacement", "MovingAttackIteratorOffset", "MovingAttackIteratorMarkerOffset", "WallOrderExactFrameOffset", "WetWallPairFrameOffset",
     "AttackDeferredMoveRowOffset",
     "buildingFallbackWorkBuffers", "DetailedDiagnosticsEnabled", "assassinExactPublicationLogged",
     "movementSurfaceBuildingWhitelist", "movementSurfaceBuildingTypes", "movementSurfaceBuildingTypeCount",
@@ -185,7 +185,7 @@ var constants = new HashSet<string>(new[] {
     "RouteStateShift", "RouteCellMask", "GroundRouteState", "FriendlyMoatRouteState", "EnemyMoatRouteState",
     "MovementBlockedLowTileFlagMask", "CompletedMoatTileFlag", "CursorSpecialStructureTileFlagMask", "PathManagerOutputBufferOffset",
     "PathManagerOutputLengthOffset", "NativeUnitPathBufferOffset", "NativeUnitPathBufferStride",
-    "PathManagerRouteVariantOffset", "OrdinaryWalkableTileFlag", "MoatWorkNeighbourX", "MoatWorkNeighbourY"
+    "PathManagerRouteVariantOffset", "TerrainLandMarker", "MoatWorkNeighbourX", "MoatWorkNeighbourY"
     , "FastSearchNodeBudget", "WeightedPublicationSafetyMarginTicks", "weightedPhaseTimingActive", "attackQualificationTimingDepth", "requiredPublicationTimingDepth", "AssassinGroupRouteStager", "assassinBuilderSkipped"
 });
 var selected = new List<MemberDeclarationSyntax>();

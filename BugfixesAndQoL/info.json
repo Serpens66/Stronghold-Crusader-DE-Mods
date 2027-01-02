@@ -3,19 +3,28 @@
   "Author": "Serpens66",
   "Name": "Bugfixes and QoL",
   "Description": "Bug fixes and quality-of-life improvements for Stronghold Crusader Definitive Edition.",
-  "Version": "1.0.283",
+  "Version": "1.0.289",
   "Website": "https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/tree/main",
   "MinimumScriptExtenderVersion": "2.14.4",
   "MaximumScriptExtenderVersion": "",
   "Dependencies": [
     {
       "GUID": "APIShared_Serp",
-      "MinimumVersion": "0.102.12"
+      "MinimumVersion": "0.127.5"
     }
   ],
   "Manifest": 1,
   "NetworkMode": 1,
   "SerpChangelog": [
+    {
+      "Version": "1.0.289",
+      "Changes": [
+        "Prevent a black flash or leftover map border when middle-clicking a troop icon to jump across the map.",
+        "Synchronize AI castle plans again when a player rejoins the same lobby after a rejected start.",
+        "Hold Shift during area demolition to select walls of the same type regardless of damage. High walls, low walls and crenellations stay separate.",
+        "Compact selection storage is optional and disabled by default."
+      ]
+    },
     {
       "Version": "1.0.283",
       "Changes": [

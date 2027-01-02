@@ -77,7 +77,6 @@ namespace BugfixesAndQoL
         // wall-clock deadline expire before the quarry had game time to become ready.
         private const int AIQuarryReadinessTimeoutTicks = 400;
 
-        private delegate void SetUpInbuildingDelegate(MainViewModel self, int overridePanel, int overrideType);
 
         private readonly ManualLogSource log;
         private readonly BugfixesAndQoLViewModel settings;
@@ -92,8 +91,6 @@ namespace BugfixesAndQoL
         private readonly Dictionary<int, PendingAIQuarry> pendingAIQuarriesByGlobalId = new Dictionary<int, PendingAIQuarry>();
         private readonly Stack<int[]> pendingAIQuarryKeyBuffers = new Stack<int[]>();
 
-        private Hook setUpInbuildingHook;
-        private SetUpInbuildingDelegate setUpInbuildingTrampoline;
         private Button hookedRelocationButton;
         private TextBlock hookedRelocationTooltip;
         private PrefabSpawnCapture activePrefabSpawnCapture;
@@ -137,7 +134,6 @@ namespace BugfixesAndQoL
             if (initialized)
                 return;
 
-            Hook installedHook = null;
             try
             {
                 subscriptions.Add(Shared.GameplaySessionLifecycle.SubscribeStarted(
@@ -159,17 +155,22 @@ namespace BugfixesAndQoL
                 }
                 tickSubscribed = true;
 
-                installedHook = new Hook(FindSetUpInbuildingMethod(), (SetUpInbuildingDelegate)SetUpInbuildingHook);
-                setUpInbuildingTrampoline = installedHook.GenerateTrampoline<SetUpInbuildingDelegate>();
-                setUpInbuildingHook = installedHook;
+                if (!APIShared.Presentation.PresentationEvents.TryRegister(
+                    APIShared.Presentation.PresentationOperation.BuildingPanelSetup, BugfixesAndQoLPlugin.PluginGuid,
+                    "quarry-pile", null, args =>
+                    {
+                        if (!args.OriginalCompleted || !initialized) return;
+                        HookRelocationButton(args.ViewModel);
+                        RefreshButtonVisibility();
+                    }, out string reason))
+                    throw new InvalidOperationException(reason);
                 initialized = true;
                 buttonViewModel.Hide();
                 if (Shared.DebugLogHelper.DiagnosticsEnabled)
-                    LogInfo($"runtime initialized: mode=Vanilla-clockwise-prefab-spawn-and-structure-group, nativeCandidateHelperAvailable={targetSearch.NativeHelperAvailable}, subscriptions={subscriptions.Count}, setUpInbuildingHookInstalled={setUpInbuildingHook != null}.");
+                    LogInfo($"runtime initialized: mode=Vanilla-clockwise-prefab-spawn-and-structure-group, nativeCandidateHelperAvailable={targetSearch.NativeHelperAvailable}, subscriptions={subscriptions.Count}, buildingPanelObserver=true.");
             }
             catch
             {
-                installedHook?.Dispose();
                 UnsubscribeTick();
                 DisposeSubscriptions();
                 throw;
@@ -248,28 +249,6 @@ namespace BugfixesAndQoL
                 HideRelocationTooltip();
                 Shared.DebugLogHelper.LogErrorLimited(log, "BugfixesAndQoL/QuarryPileRelocationRuntime/RefreshButtonVisibility", $"Bugfixes and QoL quarry-pile button visibility refresh failed: {ex}");
             }
-        }
-
-        private static MethodInfo FindSetUpInbuildingMethod()
-        {
-            MethodInfo method = typeof(MainViewModel).GetMethod(
-                "setUpInbuilding",
-                BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
-                null,
-                new[] { typeof(int), typeof(int) },
-                null);
-
-            if (method == null)
-                throw new MissingMethodException(typeof(MainViewModel).FullName, "setUpInbuilding");
-
-            return method;
-        }
-
-        private void SetUpInbuildingHook(MainViewModel self, int overridePanel, int overrideType)
-        {
-            setUpInbuildingTrampoline(self, overridePanel, overrideType);
-            HookRelocationButton(self);
-            RefreshButtonVisibility();
         }
 
         private void HookRelocationButton(MainViewModel mainViewModel)

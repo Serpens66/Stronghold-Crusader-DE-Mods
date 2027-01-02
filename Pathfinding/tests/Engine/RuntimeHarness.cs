@@ -202,6 +202,7 @@ namespace EngineHarness
         private bool ProbeNativeManualPath(int id,int x,int y,bool fromMovementStart = false)=>nativeManualPathProbe?.Invoke(id,x,y)==true;
         private bool ProbeNativeManualPath(int id,int x,int y,out bool usedLadder,bool fromMovementStart = false)
         { usedLadder=false; return ProbeNativeManualPath(id,x,y,fromMovementStart); }
+        private bool ProbeManualAdmissionPath(int id,int x,int y,out bool ladder) => ProbeNativeManualPath(id,x,y,out ladder,true);
         private bool ProbeNativeCursorPath(int id,int x,int y,bool fromMovementStart = false) =>
             ProbeNativeManualPath(id,x,y,fromMovementStart);
         private bool ProbeNativeCursorConnectivity(int p,int a,int b,out RouteProbeSummary s) { s=default;return false; }
@@ -755,7 +756,7 @@ namespace EngineHarness
                 Check(fastSimulationRouting.Pool.Builds == 1 && fastSimulationRouting.Pool.Hits >= 28,
                     "nested exact attack moves share the same new Fast field");
                 activeAttackCommand = null;
-                tileFlags[1010] = OrdinaryWalkableTileFlag;
+                tileFlags[1010] = TerrainLandMarker;
                 MarkFastTopologyAll();
 
                 var trackerSample = new RequiredRouteMetrics();
@@ -765,7 +766,7 @@ namespace EngineHarness
                 Check(trackerSample.TrackersStarted == 8 && trackerSample.TrackersSuppressed == 672,
                     "680-unit command starts exactly eight follow-tick trackers");
 
-                tileFlags[1013] = OrdinaryWalkableTileFlag;
+                tileFlags[1013] = TerrainLandMarker;
                 MarkFastTopologyAll();
                 placementRevision++; MarkFastTopologyAll();
                 activeMoveCommand = new MoveCommandScope { TargetX = 17, TargetY = 10 };
@@ -943,7 +944,7 @@ namespace EngineHarness
             rows[11 * 3] = 1800;
             for (int x = 10; x <= 17; x++)
             {
-                tileFlags[1000 + x] = OrdinaryWalkableTileFlag;
+                tileFlags[1000 + x] = TerrainLandMarker;
                 nativeHeightLayer[1000 + x] = 0;
                 nativeBuildingLayer[1000 + x] = 0;
                 masks[1000 + x] = 0x44;
@@ -952,7 +953,7 @@ namespace EngineHarness
             masks[1017] |= 1 << 4;
             for (int x = 15; x <= 17; x++)
             {
-                tileFlags[1800 + x] = OrdinaryWalkableTileFlag;
+                tileFlags[1800 + x] = TerrainLandMarker;
                 nativeHeightLayer[1800 + x] = 0;
                 nativeBuildingLayer[1800 + x] = 0;
                 masks[1800 + x] = 1 << 6;
@@ -1022,7 +1023,7 @@ namespace EngineHarness
             rows[9 * 3] = 2600;
             for (int x = 0; x <= 40; x++)
             {
-                tileFlags[2600 + x] = OrdinaryWalkableTileFlag;
+                tileFlags[2600 + x] = TerrainLandMarker;
                 nativeHeightLayer[2600 + x] = 0;
                 nativeBuildingLayer[2600 + x] = 0;
                 masks[2600 + x] = (byte)(x == 0 ? 0x04 : x == 40 ? 0x40 : 0x44);
@@ -1626,7 +1627,7 @@ namespace APIShared.GameModes { internal static class GameModeHelper { internal 
 namespace EngineHarness {
  internal enum TribeStance : ushort { Hold = 0, Defensive = 1, Aggressive = 2 }
  internal enum TribeMoveType { NoChange = 0, DefaultInSync = 1, Fast = -255 }
- internal enum TilePropertyFlag { PitchTrap = 1 << 3, IsWall = 1 << 8 }
+ internal enum TilePropertyFlag { IsLand = 1 << 15, PitchTrap = 1 << 3, IsWall = 1 << 8 }
  internal unsafe struct GameTribe {
   public int r_LeaderUnitId, r_PlayerIdOwner, r_UnitsInGroup;
   public uint r_GlobalId;

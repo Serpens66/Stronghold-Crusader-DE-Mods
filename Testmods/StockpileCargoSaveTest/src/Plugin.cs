@@ -9,6 +9,8 @@ using APIShared;
 using APIShared.Automation;
 using APIShared.Economy;
 using APIShared.Goods;
+using APIShared.Buildings;
+using APIShared.Costs;
 using BepInEx;
 using BepInEx.Logging;
 using CrusaderDE;
@@ -76,6 +78,15 @@ namespace StockpileCargoSaveTest
                     eGoods.STORED_METAL_ARMOUR, eGoods.STORED_METAL_ARMOUR, "Test armour", baseAmount: 2, workTicks: 30)
                     .WithIngredientAmount(1).WithStoredOutput(armour);
                 Require(WeaponProduction.TryRegister(Plugin.PluginGuid, "test-recipe", definition, out recipe, out reason), reason);
+                var well = ConstructionCostTarget.FromMapper(eMappers.MAPPER_WELL);
+                var armourKey = PurchaseCosts.KeyOf(new CustomGoodId(Plugin.PluginGuid, armour.GoodId));
+                var waxKey = PurchaseCosts.KeyOf(new CustomGoodId(Plugin.PluginGuid, wax.GoodId));
+                Require(PurchaseCosts.TryRegister(Plugin.PluginGuid, true, price =>
+                {
+                    if (!price.Building.Equals(well)) return;
+                    price.Set(armourKey, 1);
+                    price.Set(waxKey, 3);
+                }, out reason), reason);
                 Note("registered");
             }
             catch (Exception error) { setupError = error.ToString(); }
@@ -293,6 +304,7 @@ namespace StockpileCargoSaveTest
             Director.instance.SetPausedState(false);
             yield return AutomationWait.Until("one delivery reached armory", () => run.InSimulation(run.CurrentMission, () => ArmourStock() >= cargo));
             yield return run.WaitForTicks(run.CurrentMission, 100);
+            int wellX = 0, wellY = 0;
             run.InSimulation(run.CurrentMission, () =>
             {
                 VerifyStockpile();
@@ -300,6 +312,36 @@ namespace StockpileCargoSaveTest
                 Require(!WeaponProduction.TryGetWorkerBatch(carrier, carrierGlobal, out var batch) ||
                     batch.Phase != WeaponProductionBatchPhase.Cargo, "Delivered carrier still has an issued batch.");
                 Note($"delivered exactly once armoury={cargo}, stockpile={StockQuantity}");
+                var home = ReadOrigin();
+                var players = GamePlayerManagerAPI.Instance;
+                players.AddPlayerGold(owner, 1000);
+                long built = 0;
+                for (int dy = 8; dy <= 32 && built <= 0; dy += 4)
+                for (int dx = -24; dx <= 24 && built <= 0; dx += 4)
+                {
+                    int x = home.Item1 + dx, y = home.Item2 + dy;
+                    if (!GameTileManagerAPI.Instance.IsTileInsideMapBounds(x, y)) continue;
+                    wellX = x;
+                    wellY = y;
+                    built = GameBuildingManagerAPI.Instance.CreatePrefab(owner, x, y, eMappers.MAPPER_WELL,
+                        BuildingScales.GetScale(eMappers.MAPPER_WELL), 0x0F, false);
+                }
+                Require(built > 0 && ArmourStock() == cargo - 1, "Paid well did not consume one delivered custom armour.");
+                Require(wax.TryGetStock(owner, out var remaining, out string why) && remaining.Quantity == StockQuantity - 3,
+                    "Paid well did not consume three wax: " + why);
+                Note($"paid well={built} armoury={ArmourStock()} wax={remaining.Quantity}");
+                return true;
+            });
+            yield return run.WaitForTicks(run.CurrentMission, 12);
+            EngineInterface.DeleteBuilding(wellX + 1, wellY + 1, owner, true, 1);
+            yield return AutomationWait.Until("well demolition processed", () => run.InSimulation(run.CurrentMission, () =>
+                wax.TryGetStock(owner, out var current, out _) && current.Quantity > StockQuantity - 3));
+            yield return run.WaitForTicks(run.CurrentMission, 12);
+            run.InSimulation(run.CurrentMission, () =>
+            {
+                Require(wax.TryGetStock(owner, out var refunded, out string why) && refunded.Quantity == StockQuantity - 2 &&
+                    ArmourStock() == cargo - 1, "Expected half refund rounded down per physical good: " + refunded.Quantity + " " + why);
+                Note($"demolished well armoury={ArmourStock()} wax={refunded.Quantity}");
                 return true;
             });
         }

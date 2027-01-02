@@ -33,9 +33,16 @@ namespace ConstructionCostsTest
         private ConstructionCostTarget tower = ConstructionCostTarget.FromMapper(eMappers.MAPPER_TOWER4);
         private static readonly eGoods[] NativeGoods = { eGoods.STORED_WOOD_PLANKS, eGoods.STORED_STONE_BLOCKS, eGoods.STORED_IRON_INGOTS, eGoods.STORED_PITCH_RAW, eGoods.STORED_GOLD };
         internal Fixture(string map, string scenario, Guid runId, Action<string> log) { this.map = map; this.scenario = scenario; this.runId = runId; this.log = log; }
-        internal static bool Owns(string value) => value == "costs" || value == "costs-extra-refund" || value == "costs-tooltip" || value == "costs-freebuild-undo" || value == "costs-refund70" || value == "costs-callbacks" || value == "costs-stock-boundary" || value == "costs-registered-base";
+        internal static bool Owns(string value) => value == "costs" || value == "costs-extra-refund" || value == "costs-tooltip" || value == "costs-freebuild-undo" || value == "costs-refund70" || value == "costs-callbacks" || value == "costs-stock-boundary" || value == "costs-registered-base" || value == "costs-autonomous" || value == "costs-autonomous-control" || value == "costs-ai-unknown" || value == "costs-ai-no-offer";
         internal IEnumerable<AutomationStep> Steps()
         {
+            if (scenario == "costs-autonomous" || Control || Notices)
+            {
+                yield return new AutomationStep("configure-rat", TimeSpan.FromSeconds(150), ConfigureRat);
+                if (Notices) yield return new AutomationStep("check-ai-notices", TimeSpan.FromSeconds(120), CheckNotices, true);
+                else yield return new AutomationStep("observe-rat", TimeSpan.FromSeconds(240), Autonomous, true);
+                yield break;
+            }
             if (scenario == "costs-registered-base")
             {
                 foreach (var step in RegisteredBaseSteps()) yield return step;
@@ -120,6 +127,7 @@ namespace ConstructionCostsTest
             object buildingSettings = buildingPlugin.GetType().GetProperty("Settings").GetValue(buildingPlugin);
             buildingSettings.GetType().GetProperty("EnableMod").SetValue(buildingSettings, true);
             var humanSettings = buildingSettings.GetType().GetProperty("HumanExtraBuildingCosts");
+            buildingSettings.GetType().GetProperty("PlayerCosts").SetValue(buildingSettings, string.Empty);
             humanSettings.SetValue(buildingSettings, string.Empty);
             var normalized = (Dictionary<eMappers, IReadOnlyDictionary<eGoods, int>>)buildingSettings.GetType().GetMethod("ParseHumanExtraBuildingCosts").Invoke(buildingSettings, null);
             foreach (var row in normalized.Values) foreach (int amount in row.Values)
@@ -176,7 +184,7 @@ namespace ConstructionCostsTest
                 Require(gold - players.GetGoodAmount(owner, eGoods.STORED_GOLD) == 32, "Paid well must charge 20 base + 12 Human gold exactly once");
                 Require(ReceiptCount() == 1, "Paid well needs one persistent receipt");
                 gold = players.GetGoodAmount(owner, eGoods.STORED_GOLD);
-                GameBuildingManagerAPI.Instance.CreatePrefab(owner, wellX, wellY, eMappers.MAPPER_WELL, BuildingScales.GetScale(eMappers.MAPPER_WELL), 0, false);
+                GameBuildingManagerAPI.Instance.CreatePrefab(owner, wellX, wellY, eMappers.MAPPER_WELL, BuildingScales.GetScale(eMappers.MAPPER_WELL), 0x0F, false);
                 Require(players.GetGoodAmount(owner, eGoods.STORED_GOLD) == gold && ReceiptCount() == 1, "Failed occupied placement must refund its reservation and create no receipt");
                 Require(PlaceNear(owner, eMappers.MAPPER_WELL, true, keepX, keepY, out _, out _, out _, out _), "No legal free well placement");
                 Require(players.GetGoodAmount(owner, eGoods.STORED_GOLD) == gold && ReceiptCount() == 1, "Free placement must not charge or create a receipt");
@@ -253,10 +261,12 @@ namespace ConstructionCostsTest
             int before = run.InSimulation(run.CurrentMission, () => GamePlayerManagerAPI.Instance.GetGoodAmount(owner, eGoods.STORED_GOLD));
             int percent = run.InSimulation(run.CurrentMission, () => RefundPercent(well));
             float multiplier = run.InSimulation(run.CurrentMission, () => (float)GameBuildingManagerAPI.Instance.GoldRefundMultiplier);
-            int expected = ReferenceMaterialRefund(20, multiplier, percent) + ReferenceMaterialRefund(paidWellExtra, multiplier, percent);
+            bool profile = scenario == "costs-registered-base";
+            int paidBase = profile ? 12 : 20;
+            int expected = ReferenceMaterialRefund(paidBase, multiplier, percent) + ReferenceMaterialRefund(paidWellExtra, multiplier, percent);
             if (scenario == "costs-extra-refund" && paidWellExtra == 12) Require(expected == 24, "ExtraFeatures 75% must apply once to base and extras");
             if (scenario == "costs-refund70") Require(paidWellExtra == 10, "70% precision fixture requires an actually paid Human10 receipt");
-            int seNativeReference = ReferenceMaterialRefund(20, multiplier, percent);
+            int seNativeReference = ReferenceMaterialRefund(paidBase, multiplier, percent);
             int seHumanReference = ReferenceMaterialRefund(paidWellExtra, multiplier, percent);
             log("Refund reference before command: percent=" + percent + " materialMultiplierR=" + multiplier.ToString("R", System.Globalization.CultureInfo.InvariantCulture) +
                 " materialMultiplierBits=0x" + BitConverter.ToInt32(BitConverter.GetBytes(multiplier), 0).ToString("X8") +
@@ -297,9 +307,9 @@ namespace ConstructionCostsTest
                 int outerDelta = GamePlayerManagerAPI.Instance.GetGoodAmount(owner, eGoods.STORED_GOLD) - before;
                 log("Refund observed before assertion: total=" + actual + " nativeActual=" + (eventNativeAfter - eventBefore) + " humanActual=" + (eventAfter - eventNativeAfter) +
                     " effectivePercent=" + percent + " refundEventPercent=" + eventPercent + " nominalExpression=" + expected + " seStyleNative=" + seNativeReference +
-                    " seStyleHuman=" + seHumanReference + " outerDelta=" + outerDelta + " receipts=" + ReceiptCount());
+                    " seStyleHuman=" + seHumanReference + " outerDelta=" + outerDelta + " receipts=" + (profile ? "profile" : ReceiptCount().ToString()));
                 Require(actual == expected, "Refund differs: expected=" + expected + " actual=" + actual);
-                Require(ReceiptCount() == 0, "Refunded receipt must be consumed");
+                if (!profile) Require(ReceiptCount() == 0, "Refunded receipt must be consumed");
                 log("PASS refund gold=" + actual + " outerDelta=" + outerDelta + " outsideRefundDelta=" + (outerDelta - actual) + " paidExtra=" + paidWellExtra + " percent=" + percent + " materialMultiplier=" + multiplier + " receipts=0");
                 if (paidWellExtra < 0)
                 {
@@ -509,7 +519,7 @@ namespace ConstructionCostsTest
                     if (args.Phase == EventHookPhase.Post && args.PlayerId == player && args.TileX == x + dx && args.TileY == y + dy && args.ReturnValue > 0 && args.ReturnValue <= int.MaxValue)
                     { captured = (int)args.ReturnValue; generation = Generation(captured); }
                 }))
-                    GameBuildingManagerAPI.Instance.CreatePrefab(player, x + dx, y + dy, mapper, BuildingScales.GetScale(mapper), 0, free);
+                    GameBuildingManagerAPI.Instance.CreatePrefab(player, x + dx, y + dy, mapper, BuildingScales.GetScale(mapper), 0x0F, free);
                 if (captured <= 0) continue;
                 id = captured; global = generation; bx = x + dx; by = y + dy; return true;
             }

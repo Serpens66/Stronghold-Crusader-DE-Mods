@@ -6,7 +6,6 @@ using UnityEngine;
 using VanillaQoL;
 using HarmonyLib;
 
-namespace APIShared.Patching {}
 namespace BugfixesAndQoL.MapPings
 {
     internal static class BugfixesAndQoLPlugin { internal const string PluginGuid=Plugin.PluginGuid; }

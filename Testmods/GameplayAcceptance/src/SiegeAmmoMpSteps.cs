@@ -5,6 +5,7 @@ using System.Linq;
 using System.Reflection;
 using System.Threading;
 using APIShared;
+using APIShared.Modifiers;
 using APIShared.Simulation;
 using CrusaderDE;
 using R3;
@@ -35,6 +36,16 @@ namespace InGameTestFramework
         private static string witnessFailure;
         private static bool built;
 
+        private static readonly EffectKey AmmoTraining = new EffectKey(FrameworkPlugin.Guid, "ammo-training");
+        private static string registrationFailure;
+
+        internal static void EnableEffects()
+        {
+            if (!GameplayEffects.TryEnable(EffectCatalog.SiegeAmmoCost, out registrationFailure) ||
+                !GameplayEffects.TryEnable(EffectCatalog.SiegeAmmoAmount, out registrationFailure)) return;
+            if (!GameEffects.Catalog.TryRegisterEffect(AmmoTraining)) registrationFailure = "Ammo registration failed.";
+        }
+
         internal static void Register()
         {
             Runner.Register("SiegeAmmo.Arm", Arm);
@@ -46,6 +57,7 @@ namespace InGameTestFramework
         {
             Runner.Require(FrameworkPlugin.Missions.Current == null && (Runner.Active.Role == "host" || Runner.Active.Role == "client"),
                 "the paired siege fixture must arm before the mission");
+            Runner.Require(string.IsNullOrEmpty(registrationFailure), registrationFailure);
             fixtureTick = step.Int(0);
             Runner.Require(fixtureTick > 0, "the siege fixture needs a positive simulation tick");
             object feature = Feature();
@@ -77,6 +89,11 @@ namespace InGameTestFramework
                 packageCost = globals.CatapultRestockStoneCost?.GetValue() ?? 0;
                 packageAmmo = globals.CatapultRestockStoneAmount?.GetValue() ?? 0;
                 Runner.Require(packageCost > 0 && packageAmmo > StartingAmmo[1], "unexpected configured siege package");
+                Runner.Require(packageCost == 10 && packageAmmo == 20, "expected the default stone package");
+                var target = new EffectTarget(domain: EffectDomain.Unit, owner: HostPlayer, type: GameEffects.Unit(eChimps.CHIMP_TYPE_CATAPULT));
+                Runner.Require(GameEffects.Current.For(AmmoTraining).TryBatch(batch =>
+                    batch.TryApply("discount", EffectCatalog.SiegeAmmoCost, target, .8m) &&
+                    batch.TryApply("yield", EffectCatalog.SiegeAmmoAmount, target, 2m)), "host ammunition effects rejected");
                 int missingAtCap = 2 * short.MaxValue - StartingAmmo[2] - StartingAmmo[3];
                 capacityCost = (missingAtCap * packageCost + packageAmmo - 1) / packageAmmo;
 
@@ -259,7 +276,7 @@ namespace InGameTestFramework
             for (int index = 0; index < debits.Count; index++)
             {
                 var debit = debits[index];
-                int cost = index == 0 ? packageCost : capacityCost;
+                int cost = player == HostPlayer ? (index == 0 ? 8 : 1) : (index == 0 ? packageCost : capacityCost);
                 matches &= debit.Operation == index + 1 && !debit.DontSubtract && debit.Requested == cost && debit.Delta == cost;
             }
             var observations = new string[StartingAmmo.Length];
@@ -296,7 +313,7 @@ namespace InGameTestFramework
         {
             if (index >= 2) return phase >= 2 ? short.MaxValue : StartingAmmo[index];
             if (phase == 0) return StartingAmmo[index];
-            int total = StartingAmmo[1] + packageAmmo;
+            int total = StartingAmmo[1] + (row == 0 ? 40 : packageAmmo);
             int lowerId = GlobalIds[row, 0] < GlobalIds[row, 1] ? 0 : 1;
             return total / 2 + (index == lowerId ? total % 2 : 0);
         }

@@ -3,14 +3,14 @@
   "Author": "Serpens66",
   "Name": "Pathfinding",
   "Description": "Faster and smarter unit movement: shared group routes, better commands, gate routing, Assassin climbing, formations, command queue and synchronized troop movement.",
-  "Version": "0.1.47",
+  "Version": "0.1.53",
   "Website": "https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/tree/main",
   "MinimumScriptExtenderVersion": "2.14.3",
   "MaximumScriptExtenderVersion": "",
   "Dependencies": [
     {
       "GUID": "APIShared_Serp",
-      "MinimumVersion": "0.102.8"
+      "MinimumVersion": "0.127.0"
     }
   ],
   "Manifest": 1,
@@ -19,6 +19,20 @@
     "2.8.0.2"
   ],
   "SerpChangelog": [
+    {
+      "Version": "0.1.53",
+      "Changes": [
+        "Recognize successful formation moves when a soldier receives a different slot from the clicked tile, including approaches to wall ladders."
+      ]
+    },
+    {
+      "Version": "0.1.52",
+      "Changes": [
+        "Keep a new click on the other mouse button when releasing a formation.",
+        "Ladders on diagonal walls are now placed at the wall section you clicked, not one tile beside it.",
+        "Melee troops can now attack buildings and pursue enemies on walkable hills. Attacks across friendly moats and moat filling also recognize reachable hillside positions."
+      ]
+    },
     {
       "Version": "0.1.47",
       "Changes": [

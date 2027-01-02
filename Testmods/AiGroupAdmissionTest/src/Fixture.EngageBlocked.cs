@@ -212,6 +212,7 @@ namespace AiGroupAdmissionTest
                     args.ReturnValue <= int.MaxValue)
                 { observed++; persistentGateId = (int)args.ReturnValue; }
             }))
+                // variation: this type may read the value as its direction, so the tested 0 stays.
                 buildings.CreatePrefab(victim, PersistentGateX, PersistentGateY, eMappers.MAPPER_GATE_INNER,
                     BuildingScales.GetScale(eMappers.MAPPER_GATE_INNER), 0, bIsFree: true);
             Require(observed == 1, "Expected exactly one native gate spawn.");

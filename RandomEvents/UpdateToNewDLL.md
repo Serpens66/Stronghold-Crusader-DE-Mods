@@ -11,6 +11,28 @@ DLLs use unique executable-section signatures and the signpost lookup may use
 its additional structural fallback. A failed component remains inactive without
 disabling unrelated events.
 
+## Direct spawn capacity
+
+Only the SHA-256 above enables these read-only module-relative data accesses.
+On a mismatch or short image, skip direct unit events. No signature fallback
+can establish the counter semantics and manager layouts on another build.
+Recheck these contracts against the new DLL and the referenced Extender:
+
+- Setup 0x26370 and allocator 0x17FEF0 use DWORD 0x3668E34 as the exclusive
+  bound (3000 or 10000). The unit span skips ID zero. Only state zero is free.
+- 0xCBD90 writes 0x37EF950 and 0x37EF954 (AI and human quotas). Verify both
+  branches against outpost recruitment and 0xD69A0. The comparison sums
+  0x379B30C and 0x379E6D4 plus player ID times 0x583C (resource offsets
+  0x53C and 0x3904). Reserve initializing arrivals until soldier updates.
+  Case 148 sets both groups to state 2 immediately. The allocator copies
+  the current map tick (0x3665F58) into GameUnit +0x98. Count those new
+  archers and monks before accepting a second event in the same tick.
+- 0x119C00 uses tribe IDs 1 through 4499, state at manager + ID * 0x688
+  + 0x40. The tribe span includes slot zero and begins at manager + 0x2A.
+- 0x81870 forwards strength to 0x1045F0. Case 148 calls 0x1264D0 twice
+  (archers and one monk), case 133 creates five visitors. Recheck 0x11E150
+  actions 221/222 for 3–4 lions and 14–21 rabbits per tribe.
+
 ## Native address map
 
 | Source pattern / target | Reference RVA | Use |

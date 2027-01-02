@@ -79,6 +79,7 @@ namespace CastlePlannerRotationTest
                     if (free) { foundX = x; foundY = y; }
                 }
             Require(foundX > 0, "no clear editor region for Keep compound");
+            // variation: the direction of the Keep, which this test checks.
             GameBuildingManagerAPI.Instance.CreatePrefab(player, foundX, foundY, eMappers.MAPPER_KEEP2, 7, 2, bIsFree: true);
             bool found = false;
             foreach (GameBuilding building in GameBuildingManagerAPI.Instance.GetBuildingsAsSpan())

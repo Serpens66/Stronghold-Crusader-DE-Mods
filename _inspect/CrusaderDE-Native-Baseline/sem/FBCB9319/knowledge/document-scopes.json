@@ -1392,6 +1392,12 @@
       "scope": "vanilla+integration",
       "components": ["GameMemReader", "GameStateProbe", "Script Extender", "CrusaderArena"],
       "integrationSections": ["Tools and usage [mod integration]", "CrusaderArena comparison and collector recovery [mod integration]"]
+    },
+    {
+      "file": "TOWER_DEVICE_PLACEMENT.md",
+      "scope": "vanilla",
+      "components": [],
+      "integrationSections": []
     }
   ]
 }

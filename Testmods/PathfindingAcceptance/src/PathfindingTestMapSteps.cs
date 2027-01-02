@@ -173,7 +173,7 @@ namespace InGameTestFramework
         private static IEnumerable<Wait> TestMapFixture(Step step)
         {
             RequireCursorLayout();
-            ReadEffectiveSettings(moats: true);
+            ReadEffectiveSettings(moats: !step.Args.Contains("moats=off"), core: !step.Args.Contains("core=off"));
             PrepareRegressionWallReference();
             int[] corridor = TestMapArg(step, "corridor", 4), moat = TestMapArg(step, "moat", 4), scan = TestMapArg(step, "scan", 4);
             var island = TestMapTile(step, "island");

@@ -131,9 +131,9 @@ namespace BugfixesAndQoL.ProjectileTrails
                     throw new InvalidOperationException(reason);
                 meshes = new TrailMeshes(Path.Combine(
                     Path.GetDirectoryName(typeof(BugfixesAndQoLPlugin).Assembly.Location), TrailMeshes.BundleName));
-                // APIShared's popularity-popup IL edit stays in the original body.
-                new Harmony(Owner + ".ProjectileTrails").Patch(add,
-                    postfix: new HarmonyMethod(typeof(ProjectileTrailRuntime), nameof(AfterAdd)));
+                flyTable = flies;
+                if (!PaintEvents.TryRegisterLayer(PaintLayer.Fly, Owner, "projectile-style", AfterAdd, out reason))
+                    throw new InvalidOperationException(reason);
                 presentationReady = true;
                 SynchronizeMission();
             }
@@ -224,15 +224,18 @@ namespace BugfixesAndQoL.ProjectileTrails
             catch (Exception ex) { FailPresentation(ex.ToString()); }
         }
 
-        private static void AfterAdd(int __0, int __11, Dictionary<int, Fly> ___flies)
+        private static FieldInfo flyTable;
+        private static void AfterAdd(ref LayerPaint paint)
         {
+            int objectId = paint.ObjectId, kind = paint.GameObjectType;
             if (!presentationReady || presentationFailed || styleKnown || !UsesModTrails || !CanDrawTrails ||
-                __0 <= 0 || __0 >= WideProjectileLimit ||
-                (__11 != (int)ProjectileType.ArcherArrow && __11 != (int)ProjectileType.CrossbowBolt &&
-                 __11 != (int)ProjectileType.UnkMissile24)) return;
+                objectId <= 0 || objectId >= WideProjectileLimit ||
+                (kind != (int)ProjectileType.ArcherArrow && kind != (int)ProjectileType.CrossbowBolt &&
+                 kind != (int)ProjectileType.UnkMissile24)) return;
             try
             {
-                if (!___flies.TryGetValue(__0, out var fly) || fly.sprRenderer == null) return;
+                var table = (Dictionary<int, Fly>)flyTable.GetValue(paint.Map);
+                if (!table.TryGetValue(objectId, out var fly) || fly.sprRenderer == null) return;
                 var sprite = fly.sprRenderer;
                 Matrix4x4 transform = sprite.transform.localToWorldMatrix;
                 float flipX = sprite.flipX ? -1f : 1f;

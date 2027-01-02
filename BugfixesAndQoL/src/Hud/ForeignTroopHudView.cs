@@ -50,6 +50,7 @@ namespace BugfixesAndQoL
             NativeControlNames[index].StartsWith("ButtonTroopPanelPage", StringComparison.Ordinal);
 
         internal bool LordIconMissing { get; private set; }
+        internal Action<int, int, bool> FilterGroup { get; set; }
         internal Action<int, int> CenterOnGroup { get; set; }
 
         internal void ResetForMap()
@@ -244,8 +245,7 @@ namespace BugfixesAndQoL
             page = 0;
             for (int i = 0; i < portraits.Length; i++)
             {
-                portraits[i].PreviewMouseDown += OnPortraitMouseDown;
-                typeLabels[i].PreviewMouseDown += OnPortraitMouseDown;
+                slots[i].PreviewMouseDown += OnPortraitMouseDown;
             }
             previous.Click += OnPrevious;
             next.Click += OnNext;
@@ -267,8 +267,7 @@ namespace BugfixesAndQoL
         {
             for (int i = 0; i < portraits.Length; i++)
             {
-                if (portraits[i] != null) portraits[i].PreviewMouseDown -= OnPortraitMouseDown;
-                if (typeLabels[i] != null) typeLabels[i].PreviewMouseDown -= OnPortraitMouseDown;
+                if (slots[i] != null) slots[i].PreviewMouseDown -= OnPortraitMouseDown;
             }
             if (previous != null) previous.Click -= OnPrevious;
             if (next != null) next.Click -= OnNext;
@@ -304,19 +303,16 @@ namespace BugfixesAndQoL
         {
             if (args == null || panel == null || panel.Visibility != Visibility.Visible)
                 return;
-            if (args.ChangedButton != MouseButton.Middle)
-            {
-                args.Handled = true;
-                return;
-            }
+            args.Handled = true;
             if (args.ClickCount != 1) return;
-            int slot = Array.IndexOf(portraits, sender);
-            if (slot < 0) slot = Array.IndexOf(typeLabels, sender);
+            int slot = Array.IndexOf(slots, sender);
             int index = page * 8 + slot;
             if (slot < 0 || index >= visibleEntries.Count) return;
             ForeignTroopEntry entry = visibleEntries[index];
-            CenterOnGroup?.Invoke(entry.Owner, entry.Type);
-            args.Handled = true;
+            if (args.ChangedButton == MouseButton.Middle)
+                CenterOnGroup?.Invoke(entry.Owner, entry.Type);
+            else if (args.ChangedButton == MouseButton.Left || args.ChangedButton == MouseButton.Right)
+                FilterGroup?.Invoke(entry.Owner, entry.Type, args.ChangedButton == MouseButton.Left);
         }
 
         private void Draw(bool healthChanged = false)

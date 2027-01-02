@@ -19,16 +19,12 @@ namespace BugfixesAndQoL
     {
         private delegate void FrontendOpenCustomTrailDelegate(FrontendMenus self, string trailName, int level);
         private delegate void FrontendButtonDelegate(FrontendMenus self, string command);
-        private delegate void MultiplayerButtonDelegate(FRONT_Multiplayer self, string command);
         private delegate void MultiplayerOpenDelegate(
             FRONT_Multiplayer self, bool skirmishSetup, bool fromNew,
             HUD_IngameMenu.RestartSkirmishMapInfo restartInfo, bool coopSetup, bool trailMaker,
             int customiseTrailType, int customiseTrailId);
         private delegate void DirectCustomTrailDelegate(
             FRONT_Multiplayer self, HUD_IngameMenu.RestartSkirmishMapInfo restartInfo, FileHeader header);
-        private delegate void StartSkirmishGameDelegate(
-            FRONT_Multiplayer self,
-            HUD_IngameMenu.RestartSkirmishMapInfo customTrailRestartInfo);
 
         private static readonly FieldInfo MpLocalReadyField = typeof(FRONT_Multiplayer).GetField(
             "MPLocalReady", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
@@ -53,16 +49,12 @@ namespace BugfixesAndQoL
         private readonly HashSet<UserControl> injectedPages = new HashSet<UserControl>();
         private Hook frontendOpenCustomTrailHook;
         private Hook frontendButtonHook;
-        private Hook multiplayerButtonHook;
         private Hook multiplayerOpenHook;
         private Hook directCustomTrailHook;
-        private Hook startSkirmishGameHook;
         private FrontendOpenCustomTrailDelegate frontendOpenCustomTrailOriginal;
         private FrontendButtonDelegate frontendButtonOriginal;
-        private MultiplayerButtonDelegate multiplayerButtonOriginal;
         private MultiplayerOpenDelegate multiplayerOpenOriginal;
         private DirectCustomTrailDelegate directCustomTrailOriginal;
-        private StartSkirmishGameDelegate startSkirmishGameOriginal;
         private HUD_IngameMenu.RestartSkirmishMapInfo customTrailSetupRestartInfo;
         private FileHeader customTrailSetupHeader;
         private StableMessageChannel<TrailCustomizationPacket> channel;
@@ -114,10 +106,6 @@ namespace BugfixesAndQoL
                 typeof(FrontendMenus).GetMethod("ButtonClicked", new[] { typeof(string) }),
                 (FrontendButtonDelegate)FrontendButtonHook,
                 out frontendButtonOriginal);
-            multiplayerButtonHook = InstallHook(
-                typeof(FRONT_Multiplayer).GetMethod("ButtonClicked", new[] { typeof(string) }),
-                (MultiplayerButtonDelegate)MultiplayerButtonHook,
-                out multiplayerButtonOriginal);
             multiplayerOpenHook = InstallHook(
                 typeof(FRONT_Multiplayer).GetMethod(nameof(FRONT_Multiplayer.doOpen),
                     new[] { typeof(bool), typeof(bool), typeof(HUD_IngameMenu.RestartSkirmishMapInfo),
@@ -129,15 +117,18 @@ namespace BugfixesAndQoL
                     new[] { typeof(HUD_IngameMenu.RestartSkirmishMapInfo), typeof(FileHeader) }),
                 (DirectCustomTrailDelegate)DirectCustomTrailHook,
                 out directCustomTrailOriginal);
-            startSkirmishGameHook = InstallHook(
-                typeof(FRONT_Multiplayer).GetMethod(
-                    "StartSkirmishGame",
-                    BindingFlags.Instance | BindingFlags.NonPublic,
-                    null,
-                    new[] { typeof(HUD_IngameMenu.RestartSkirmishMapInfo) },
-                    null),
-                (StartSkirmishGameDelegate)StartSkirmishGameHook,
-                out startSkirmishGameOriginal);
+            var button = APIShared.Events.LobbyHooks.RegisterButton(BugfixesAndQoLPlugin.PluginGuid,
+                "trail-customization", MultiplayerButtonHook, 100);
+            try
+            {
+                APIShared.Events.LobbyHooks.RegisterSkirmish(BugfixesAndQoLPlugin.PluginGuid,
+                    "trail-customization", StartSkirmishGameHook, 100);
+            }
+            catch
+            {
+                button.Dispose();
+                throw;
+            }
 
             TrailCustomizationProviderHostApi.Attach(RefreshVisibility);
             EnsureCoopButtons();
@@ -234,9 +225,9 @@ namespace BugfixesAndQoL
                 EnsureCoopButtons();
         }
 
-        private void MultiplayerButtonHook(FRONT_Multiplayer self, string command)
+        private void MultiplayerButtonHook(Action<FRONT_Multiplayer, string> multiplayerButtonOriginal, FRONT_Multiplayer self, string command)
         {
-            if (TryEditOnlineCoopDraft(self, command))
+            if (TryEditOnlineCoopDraft(multiplayerButtonOriginal, self, command))
                 return;
 
             if (!resumingLaunch && IsStartCommand(command) && IsEffectiveEnabled() &&
@@ -274,7 +265,7 @@ namespace BugfixesAndQoL
             multiplayerButtonOriginal(self, command);
         }
 
-        private bool TryEditOnlineCoopDraft(FRONT_Multiplayer self, string command)
+        private bool TryEditOnlineCoopDraft(Action<FRONT_Multiplayer, string> multiplayerButtonOriginal, FRONT_Multiplayer self, string command)
         {
             if (!FRONT_Multiplayer.coopGame || FRONT_Multiplayer.skirmishGame ||
                 self?.currentLobby?.isHost != true || self.singlePlayerCoop ||
@@ -358,6 +349,7 @@ namespace BugfixesAndQoL
         }
 
         private void StartSkirmishGameHook(
+            Action<FRONT_Multiplayer, HUD_IngameMenu.RestartSkirmishMapInfo> startSkirmishGameOriginal,
             FRONT_Multiplayer self,
             HUD_IngameMenu.RestartSkirmishMapInfo customTrailRestartInfo)
         {

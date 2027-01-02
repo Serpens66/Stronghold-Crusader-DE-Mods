@@ -284,6 +284,7 @@ namespace Pathfinding.UnitCommands
             internal bool PreviewAdmissionCaptured;
             internal bool PreviewDirty;
             internal bool UseVanillaFallback;
+            internal int? InputReleaseFrame;
             internal bool ReleaseDeferred;
             internal volatile bool ReleasePassThrough;
             internal readonly SelectionIdentity[] OriginalSelection;

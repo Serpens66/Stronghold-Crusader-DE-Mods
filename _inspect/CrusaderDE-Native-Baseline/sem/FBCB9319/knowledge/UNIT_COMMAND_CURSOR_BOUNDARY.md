@@ -19,3 +19,9 @@ Evidence/tool: workspace _inspect/APISharedOwnership/Inspect-CursorDispatch.ps1,
 cursor-dispatch-targets.log and native-commands/0x8C5F0.cfg-disassembly.txt.
 Original database candidate and provenance are retained. Revalidate PE boundaries,
 tables and instruction coverage when the native binary changes.
+
+Selection guard, confirmed in play on 2026-12-30: in troop state (`0x60AD56C` == 1, mode `0x67E8410` == 1) the dispatcher
+first writes the plain cursor (image 0, file 0x6B) and leaves the target decision at 8EFCD while `0x34A9D00`
+(selection_on, an argument of DLL_TroopSelection) is nonzero. An open managed selection box therefore gives a permanent
+plain cursor and no ground order. The last argument of 8C5F0 is altPressed. The cursor kind `0x34A9E4C` is reset to -1
+after rendering, so -1 read outside the pass says nothing about the decision.

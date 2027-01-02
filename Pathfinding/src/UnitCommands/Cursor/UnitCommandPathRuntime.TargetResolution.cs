@@ -564,8 +564,22 @@ namespace Pathfinding.UnitCommands
             ushort reservedByBuilding = GameTileManagerAPI.Instance.GetTileBuildingId(tileId);
             if (reservedByBuilding != 0)
                 return nativeMovementMasks[tileId] != 0;
-            return (tileFlags[tileId] & OrdinaryWalkableTileFlag) != 0 &&
-                (tileFlags[tileId] & CursorSpecialStructureTileFlagMask) == 0;
+            return IsOrdinaryGroundCandidate(tileId);
+        }
+
+        // Candidate filter only. Callers still check occupancy, reachability,
+        // owner permissions and any contact-specific height constraints.
+        internal bool IsOrdinaryGroundCandidate(int tileId)
+        {
+            uint flags = tileFlags[tileId];
+            if ((flags & CursorSpecialStructureTileFlagMask) != 0) return false;
+            if ((flags & TerrainLandMarker) != 0) return true;
+
+            // Hill ground can lack IsLand. D86F0 still builds directions for it,
+            // and DA590 follows those edges. Require a live ground component and
+            // directions before the caller checks the route for this member.
+            return (flags & (CompletedMoatTileFlag | MovementBlockedLowTileFlagMask)) == 0 &&
+                pathRegionGrid[tileId] > 0 && nativeMovementMasks[tileId] != 0;
         }
 
     }

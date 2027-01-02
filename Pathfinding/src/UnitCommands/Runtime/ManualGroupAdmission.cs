@@ -351,7 +351,7 @@ namespace Pathfinding.UnitCommands
             int tile = GameTileManagerAPI.Instance.GetTileId(batch.X, batch.Y);
             if (!MovementSurfacePolicy.Allows(ResolveMovementSurface(unit), ReadMovementSurfaceTile(tile)))
                 return ManualRegionAdmission.Excluded;
-            if (ProbeNativeManualPath(id, batch.X, batch.Y, out bool usedLadder, fromMovementStart: true))
+            if (ProbeManualAdmissionPath(id, batch.X, batch.Y, out bool usedLadder))
             {
                 if (!usedLadder && CanUseAssassinClimb(unit)) (batch.AssassinClimbers ??= new HashSet<int>()).Add(id);
                 return ManualRegionAdmission.Reachable;

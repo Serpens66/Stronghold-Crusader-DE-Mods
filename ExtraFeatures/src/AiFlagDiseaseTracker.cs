@@ -113,11 +113,9 @@ namespace ExtraFeatures
             }
         }
 
-        public bool IsTracked(GameProjectile* projectile) =>
+        public bool IsTracked(uint globalId) =>
             Shared.GameplayModActivationGate.IsAllowed && CanTrackInWorld &&
-            projectile != null &&
-            projectile->r_ProjectileType == ProjectileType.Disease &&
-            registry.ContainsGlobalId(projectile->r_GlobalId);
+            registry.ContainsGlobalId(globalId);
 
         public bool TryTrackExternalDiseaseFlag(int slotId)
         {

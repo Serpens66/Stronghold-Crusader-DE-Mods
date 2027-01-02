@@ -3,19 +3,27 @@
   "Author": "Serpens66",
   "Name": "Extra Features",
   "Description": "Optional gameplay additions and economy customization for Stronghold Crusader Definitive Edition.",
-  "Version": "1.0.148",
+  "Version": "1.0.151",
   "Website": "https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/tree/main",
   "MinimumScriptExtenderVersion": "2.14.0",
   "MaximumScriptExtenderVersion": "",
   "Dependencies": [
     {
       "GUID": "APIShared_Serp",
-      "MinimumVersion": "0.100.0"
+      "MinimumVersion": "0.127.0"
     }
   ],
   "Manifest": 1,
   "NetworkMode": 1,
   "SerpChangelog": [
+    {
+      "Version": "1.0.151",
+      "Changes": [
+        "Share building panel and editor player updates with other mods.",
+        "Fix Knight transformations that could differ between players after a multiplayer repair: running transformations are now cancelled and refunded for everyone when the repair starts.",
+        "Fix a possible multiplayer desync when one player's game failed to read a unit limit."
+      ]
+    },
     {
       "Version": "1.0.148",
       "Changes": [

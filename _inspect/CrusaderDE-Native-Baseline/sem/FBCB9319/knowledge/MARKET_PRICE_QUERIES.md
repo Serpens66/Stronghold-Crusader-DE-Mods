@@ -84,3 +84,26 @@ Static audit of 2026-11-10 (hash FBCB9319...31E2); nothing executed in the game.
   into the table after reading the file (0x100530 through `call 0x102FC0` at 0x1023C3; 0x94350 through its own loop
   at 0x967C0..0x9696E, read from disassembly only). Prices stored in a map never reach a played mission.
 - DLL_LoadSaveGame resets first and reads afterwards, so a save and a map opened in the editor keep the stored values.
+
+## Player-dependent purchases and sales (2026-12-25, Vanilla)
+
+Static disassembly of installed FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2,
+direct E8 scan, comparison with MANUAL_MARKET_LOTS and managed report consumers.
+
+- CEB00 accepts manager, player, good. D70CF checks funds before submission,
+  D5A42 checks again before B58B0 and deducts only after success, 19EC2E
+  publishes the lot. Large purchase multiplies by five. CEB50 and CEBB0
+  use CE5E0 and CE630 respectively. The 25-unit sell bound above does not
+  cover every case. At stock >= 200 the large quantity is 200, so a lot of
+  819 gives 32600 and 820 gives 32800 before signed 16-bit display storage.
+- D1B4E calls D0380 for the player slot. Its only read of the input RCX
+  forms R15 at D040A (manager + 1817C0, good 1). The loop advances eight
+  bytes per good through ID 24. D0465 multiplies surplus by the sell lot
+  before division by five. D0515 divides the buy lot by five, D0523
+  substitutes one if zero. The wallet must be positive. D054E checks
+  space and D0574 adds before charging at D0596. The trade-post gate at
+  D03AE checks the positive ID, without dereferencing a building.
+- CEB30 has no player. It reads the shared sale value per unit. It serves
+  asset valuation and the fixed-price field at 19EC6D. MainViewModel
+  UpdateSHGoodsData reads that field even at zero stock. Its cache combines
+  buy and sell with bitwise OR, so changing one field need not update a label.

@@ -6,6 +6,15 @@ internal static partial class Program
     private static void LocalAutosaveLobbyChoiceTests()
     {
         var options = mod.GetType("BugfixesAndQoL.SkirmishGameOptionsRuntime", true);
+        // A late installation failure leaves both permanent callbacks registered.
+        // Neither may inspect settings or game state before the group is published.
+        object unpublished = System.Runtime.Serialization.FormatterServices.GetUninitializedObject(options);
+        Check(!(bool)options.GetMethod("ShouldBlockAutoTrading", All).Invoke(unpublished, null),
+            "unpublished building panel leaves automatic trading visible");
+        foreach (int command in new[] { 100, 101 })
+            Check((bool)options.GetMethod("AllowBuySell", All).Invoke(unpublished, new object[] { null, command }),
+                "unpublished trade guard forwards command " + command);
+
         var canUse = options.GetMethod("CanUseLobbyAutosave", All);
         var parameters = canUse.GetParameters();
         bool CanUse(string kind, string variant, bool isSave = false, bool online = false) =>

@@ -146,7 +146,9 @@ namespace Pathfinding.UnitCommands
         internal const int NativeTileCount = 0x4E520;
         internal const uint CompletedMoatTileFlag = 0x40000000;
         internal const uint AlternativeTerrainDelayTileFlag = 0x00200000;
-        internal const uint OrdinaryWalkableTileFlag = 0x00008000;
+        // Same bit as WorldTileInfo.TerrainLandMarker. Bind to the Extender
+        // directly so the mod also builds against SDKs predating that alias.
+        internal const uint TerrainLandMarker = (uint)TilePropertyFlag.IsLand;
         internal const uint CursorSpecialStructureTileFlagMask = 0x10000300;
         internal const uint BuildingContextBlockingTileFlagMask = 0x0F000000;
         internal const int PathManagerFloodGenerationOffset = 0x04;

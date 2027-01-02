@@ -1,0 +1,14 @@
+{
+  "suite": "LadderInfantry",
+  "kind": "tool",
+  "tests": [
+    {
+      "id": "LadderInfantry",
+      "role": "tool",
+      "entry": [
+        "."
+      ],
+      "manual": "Mod under test. The game tests are SP-ladder-infantry, SP-ladder-second-wall and SP-ladder-variants in PathfindingAcceptance."
+    }
+  ]
+}

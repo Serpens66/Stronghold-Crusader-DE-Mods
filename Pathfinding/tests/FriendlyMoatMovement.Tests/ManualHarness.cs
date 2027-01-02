@@ -2,12 +2,19 @@ using Pathfinding;
 using System;
 using Pathfinding.UnitCommands;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.InteropServices;
 namespace CommandFixture
 {
     internal sealed unsafe class AssassinPathfindingRuntime
     {
         internal int FindWallApproach(GameUnit* unit,int sx,int sy,int tx,int ty) => -1;
+        internal int Calls;
+        internal bool TryProveGroupClimb(GameUnit* unit, int sx, int sy, int tx, int ty)
+        {
+            Calls++;
+            return sx == 11 && sy == 12 && tx == 20 && ty == 20;
+        }
         internal bool RejectUnreachableCursorClimb(GameUnit* unit, int x, int y, int tick, long revision) => false;
     }
     internal enum AliveState { IsAlive, Dead }
@@ -478,8 +485,60 @@ namespace CommandFixture
                 "completion from a prior mission cannot pop a new mission's frame");
             CompleteTargetDispatch(currentCheckpoint);
         }
+        // Region = tile / 100: 1 outside, 2 courtyard and outer walkway, 3 the ordered second wall.
+        private static void LadderPlaceSelectionTests()
+        {
+            var scope = new LadderPlacementScope { WallRegion = 3 };
+            scope.Reachable.Add(2);
+            Func<int, int> region = tile => tile / 100;
+            var listed = new List<(int Place, int Wall)> { (210, 310), (110, 220), (211, 220), (212, 311), (120, 0), (213, 0) };
+            var kept = SelectLadderPlaces(listed, scope, region);
+            Check(kept.Count == 3 && kept[0] == (210, 310) && kept[1] == (212, 311) && kept[2] == (213, 0),
+                "ladder places stay at the ordered wall in flood order, waiting places behind the ladders last");
+            Check(SelectLadderPlaces(new List<(int Place, int Wall)> { (110, 220), (211, 220), (213, 0) }, scope, region).Count == 0,
+                "without a place at the ordered wall the game's own list stays");
+
+            // One row of tiles: the order goes to wall 350. The game lists by the walk of a group far to the left.
+            var order = new LadderPlacementScope { WallTile = 350, WallRegion = 3 };
+            Func<int, (int X, int Y)> position = tile => (tile % 100, tile / 100);
+            var walk = new List<(int Place, int Wall)> { (240, 340), (252, 452), (247, 347), (251, 351), (250, 350), (249, 349), (235, 0), (248, 0) };
+            var nearest = NearestLadderPlaces(walk, order, region, position, tile => tile == 250, tile => 0, (x, y) => y == 3 ? 3 : 1);
+            Check(nearest.SequenceEqual(new[] { (251, 351), (249, 349), (247, 347), (240, 340), (252, 452), (250, 350), (248, 0), (235, 0) }),
+                "ladders go to the ordered wall tile: nearest first, the walk at equal distance, other walls and taken places last");
+
+            // Wall 350 seen from the front (row 2) and from behind (row 4). The wall ends right behind column 51.
+            var sides = new List<(int Place, int Wall)> { (245, 345), (250, 350), (251, 351), (450, 350), (447, 347), (248, 0) };
+            int Ground(int x, int y) => y == 3 && x >= 40 && x <= 51 ? 3 : 1;
+            var expected = new[] { (250, 350), (251, 351), (245, 345), (450, 350), (447, 347), (248, 0) };
+            var front = NearestLadderPlaces(sides, order, region, position, tile => false, tile => tile / 100 == 4 ? 90 : 10, Ground);
+            Check(front.SequenceEqual(expected), "places behind the wall follow every place in front of it, even near its end");
+            var full = NearestLadderPlaces(sides, order, region, position, tile => tile / 100 == 2 && tile != 248,
+                tile => tile / 100 == 4 ? 90 : 10, Ground);
+            Check(full[0] == (450, 350), "a free place behind the wall precedes a taken one in front");
+            var behind = NearestLadderPlaces(sides, order, region, position, tile => false, tile => tile / 100 == 4 ? 10 : 90, Ground);
+            Check(behind[0] == (450, 350) && behind.IndexOf((447, 347)) < behind.IndexOf((250, 350)),
+                "a group behind the wall turns the sides around");
+
+            // A diagonal wall (52,1), (51,2), (50,3); the order goes to its middle. Place (51,3) lies right in front of it, but the
+            // game lists the wall to its west. Place (52,2) is listed with the ordered wall and leans on the one to its north.
+            var walls = new HashSet<int> { 152, 251, 350 };
+            Func<int, int, int> tileAt = (x, y) => y * 100 + x;
+            Func<int, uint> flags = tile => walls.Contains(tile) ? 0x100u : 0u;
+            Check(LeaningWall((51, 3), tileAt, flags) == 251 && LeaningWall((52, 2), tileAt, flags) == 152,
+                "a ladder leans on the wall the game picks at the placement, not on the listed one");
+            Check(LeaningWall((49, 4), tileAt, flags) == 350 && LeaningWall((60, 9), tileAt, flags) == 0 &&
+                LeaningWall((51, 3), tileAt, tile => tile == 251 ? 0x400100u : flags(tile)) == 350,
+                "diagonal walls come last, blocked walls and open ground give no wall");
+            var slanted = new LadderPlacementScope { WallTile = 251, WallRegion = 9 };
+            var listedPairs = new List<(int Place, int Wall)> { (252, 251), (351, 350) };
+            var leaning = listedPairs.ConvertAll(entry => (entry.Place, LeaningWall(position(entry.Place), tileAt, flags)));
+            Func<List<(int Place, int Wall)>, int> first = pairs => NearestLadderPlaces(pairs, slanted, tile => walls.Contains(tile) ? 9 : 1,
+                position, tile => false, tile => 0, (x, y) => walls.Contains(tileAt(x, y)) ? 9 : 1)[0].Place;
+            Check(first(listedPairs) == 252 && first(leaning) == 351, "at a diagonal wall the ladder goes to the ordered tile, not beside it");
+        }
         private void WetWallAttackDispatchCompletionTests()
         {
+            LadderPlaceSelectionTests();
             manualWallAttackReady = true;
             TraversalEnabled = true;
             var parentCheckpoint = CaptureTargetDispatch();
@@ -488,6 +547,7 @@ namespace CommandFixture
             DispatchTargetEvent(parent);
             WetWallAttackScope parentWall = wetWallAttack;
             pendingPlan = parentWall.PublishedPlan = new PlanScope();
+            var placement = ladderPlacement = new LadderPlacementScope { Player = 1, Source = 7 };
             var childCheckpoint = CaptureTargetDispatch();
             var child = new TribeIssueOrderWithTargetEventArgs {
                 TribeId = 3, TargetValue1 = 81, AICommand = TribeAICommand.Unknown35 };
@@ -495,12 +555,15 @@ namespace CommandFixture
             Check(ReferenceEquals(wetWallAttack.Parent, parentWall) && wetWallAttack.Matches(child),
                 "nested wet wall attack gets its own target scope");
             child.SkipOriginalFunction = true;
+            ladderPlacement = null;
             CompleteTargetDispatch(childCheckpoint);
+            Check(ReferenceEquals(ladderPlacement, placement), "a nested order returns the ladder order around it");
             Check(ReferenceEquals(wetWallAttack, parentWall) && ReferenceEquals(pendingPlan, parentWall.PublishedPlan),
                 "nested late veto restores the parent wet wall target and its live plan");
             parent.Phase = EventHookPhase.Post;
             DispatchTargetEvent(parent);
             CompleteTargetDispatch(parentCheckpoint);
+            Check(ladderPlacement == null, "a finished ladder order leaves no answers behind");
             Check(wetWallAttack == null, "normal outer Post releases the wet wall target exactly once");
             manualWallAttackReady = false;
             TraversalEnabled = false;
@@ -670,7 +733,25 @@ namespace CommandFixture
                     units[1].r_CurrentTilePositionY == standing.r_CurrentTilePositionY &&
                     units[1].r_CurrentPositionTileId == standing.r_CurrentPositionTileId,
                     "dispatch probe restores current position and packed tile ID");
+                units[1].r_UnitChimp = (int)SHCDESE.Interop.eChimps.CHIMP_TYPE_ARAB_ASSASIN;
+                AssassinCursorRuntime = new AssassinPathfindingRuntime();
+                AssassinClimbingAllowed = player => player == 1;
+                originalCentralMovementPlan = (_, _, _, _) => 0;
+                Check(ProbeManualAdmissionPath(1,20,20,out bool climbedLadder) && !climbedLadder &&
+                    AssassinCursorRuntime.Calls == 1, "group climb uses Next2 and needs no ladder");
+                Check(!ProbeManualAdmissionPath(1,21,20,out _) && AssassinCursorRuntime.Calls == 2,
+                    "an unproved contact falls back to native");
+                Check(!ProbeNativeManualPath(1,20,20,fromMovementStart:true) &&
+                    !ProbeNativeManualPath(1,20,20) && AssassinCursorRuntime.Calls == 2,
+                    "pure ladder and cursor probes cannot borrow admission");
+                AssassinClimbingAllowed = _ => false;
+                Check(!ProbeManualAdmissionPath(1,20,20,out _) && AssassinCursorRuntime.Calls == 2,
+                    "disabled climbing cannot borrow a proof");
                 units[1] = standing;
+                AssassinClimbingAllowed = _ => true;
+                Check(!ProbeManualAdmissionPath(1,20,20,out _) && AssassinCursorRuntime.Calls == 2,
+                    "non-climbers never consume a group climb");
+                AssassinCursorRuntime = null;
                 units[1].r_UnitChimp = (int)SHCDESE.Interop.eChimps.CHIMP_TYPE_ARAB_ASSASIN;
                 bool allowClimb = true;
                 AssassinClimbingAllowed = player => player == 1 && allowClimb;

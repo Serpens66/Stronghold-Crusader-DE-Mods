@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.InteropServices;
 using APIShared;
+using APIShared.Economy;
 using APIShared.Units.AiMilitary;
 using SHCDESE.API;
 using SHCDESE.Interop;
@@ -20,6 +22,10 @@ namespace InGameTestFramework
             Runner.Register("Raid.BuildFarm", RaidBuildFarm);
             Runner.Register("Raid.FarmDamage", RaidFarmDamage);
             Runner.Register("Raid.ExpectRecruit", RaidExpectRecruit);
+            Runner.Register("Raid.ArmTraining", ArmRecruitment);
+            Runner.Register("Raid.ArmHold", ArmHold);
+            Runner.Register("Raid.WaitHold", WaitHold);
+            Runner.Register("Raid.ExpectConversion", RaidExpectConversion);
         }
 
         private static IEnumerable<Wait> RaidContribution(Step step)
@@ -148,6 +154,273 @@ namespace InGameTestFramework
             foreach (Wait wait in BuildPauseHut(point, owner)) yield return wait;
             lock (Gate())
                 AcceptLog.Info($"RAID_TARGET owner={owner} tile={point.X},{point.Y} global={BuildingAt(point).Global}");
+        }
+
+        // Scoped to the paired training scenario. Both peers arm in the menu.
+        // Leave hiring, payment, group allocation and conversion to vanilla.
+        private static AiMarketRegistration trainingObserver;
+        private static AIRecruitmentMode previousMode;
+        private static uint previousCadence, previousIndex;
+        private static bool inRecruitment;
+
+        private static IEnumerable<Wait> ArmRecruitment(Step step)
+        {
+            Runner.Require(AiMarketEvents.CheckIntegrity(), "AI recruitment hook unavailable");
+            Runner.Require(AiMarketEvents.TryRegister(FrameworkPlugin.Guid, "test-raid-training",
+                BeginRecruitment, EndRecruitment, out trainingObserver, out string reason), reason);
+            trainingObserver.SetEnabled(true);
+            yield break;
+        }
+
+        private static unsafe long BeginRecruitment(AiMarketContext context)
+        {
+            const int ai = 3;
+            if (inRecruitment || context.Operation != AiMarketOperation.Recruitment || context.PlayerId != ai)
+                return 0;
+            var players = GamePlayerManagerAPI.Instance;
+            if (!players.IsAIPlayer(ai) || (int)players.GetAILord(ai) != (int)SHCDESE.Interop.AILords.SK_SULTAN ||
+                !players.TryGetPlayerResourcesById(ai, out var r) || r->r_ReadyPeasants == 0 ||
+                r->r_AILastStandPhase != 0 || players.GetPlayerGold(ai) < 200 ||
+                !BuildingAccess.TryGetById((int)r->r_ArabMercPostId, out var post, out _) ||
+                post->r_PlayerIdOwner != ai || post->r_AliveState != AliveState.IsAlive ||
+                post->r_BuildingType != eStructs.STRUCT_BARRACKS_WOOD) return 0;
+            previousMode = r->r_AICombatRecruitmentMode;
+            previousCadence = r->N0000513D;
+            previousIndex = r->N0000513F;
+            inRecruitment = true;
+            r->r_AICombatRecruitmentMode = AIRecruitmentMode.Harassment;
+            r->N0000513D = r->N0000513F = 0;
+            return players.GetPlayerGold(ai);
+        }
+
+        private static unsafe void EndRecruitment(AiMarketContext context, long token, bool completed, int result)
+        {
+            if (token == 0) return;
+            var players = GamePlayerManagerAPI.Instance;
+            Runner.Require(players.TryGetPlayerResourcesById(context.PlayerId, out var r), "lost AI player");
+            r->r_AICombatRecruitmentMode = previousMode;
+            r->N0000513D = previousCadence;
+            r->N0000513F = previousIndex;
+            inRecruitment = false;
+            if (!completed || players.GetPlayerGold(context.PlayerId) >= token) return;
+            trainingObserver.SetEnabled(false);
+            AcceptLog.Info($"RAID_PAID ai={context.PlayerId} cost={token - players.GetPlayerGold(context.PlayerId)}");
+        }
+
+        // Test-only extension of state 109 across manual MP save/load and repair.
+        // 12A8F0 advances GameUnit +2C4 in this state. Do not write group, role,
+        // selectability or type. Releasing the timer leaves the conversion to vanilla.
+        private static uint heldGlobal;
+        private static int heldId;
+        private static eChimps heldType;
+        private static volatile bool repaired, startedRepair, seenLoad;
+        private static volatile string holdError;
+        private static readonly Dictionary<int, ushort> trainingHistory = new Dictionary<int, ushort>();
+        private static ushort repairProgress;
+        private static bool nativeLoadChecked;
+
+        private static unsafe void CheckNativeTraining(MissionLifecycleNotification note)
+        {
+            if (note.Phase != MissionInitializationPhase.NativeLoaded || !note.Context.IsSave) return;
+            lock (Gate())
+            {
+                int tick = Marshal.ReadInt32(recruitmentModule, 0x3665F58);
+                if (!trainingHistory.TryGetValue(tick + 1, out var expected) || expected == 0 ||
+                    !UnitAccess.TryGetById(heldId, out var u, out _) || !Held(u) ||
+                    u->r_GlobalId != heldGlobal || u->r_TransformIntoUnitOfType != heldType ||
+                    u->r_TimeSinceDeathTicker != expected)
+                {
+                    holdError = $"native load lost paid training tick={tick} expected={expected}";
+                    return;
+                }
+                nativeLoadChecked = true;
+                AcceptLog.Info($"RAID_NATIVE_LOAD tick={tick} unit={heldGlobal} progress={expected}");
+            }
+        }
+
+        [UnmanagedFunctionPointer(CallingConvention.Winapi)]
+        private delegate int HireForRecovery(IntPtr manager, int type, int building, int player, int test);
+        [UnmanagedFunctionPointer(CallingConvention.Winapi)]
+        private delegate void ClassifyRaid(IntPtr manager, int id);
+        private static IntPtr recruitmentModule;
+
+        private static IEnumerable<Wait> ArmHold(Step step)
+        {
+            using (var process = System.Diagnostics.Process.GetCurrentProcess())
+                foreach (System.Diagnostics.ProcessModule module in process.Modules)
+                {
+                    if (!module.ModuleName.Equals("CrusaderDE.dll", StringComparison.OrdinalIgnoreCase)) continue;
+                    using (var file = System.IO.File.OpenRead(module.FileName))
+                    using (var hash = System.Security.Cryptography.SHA256.Create())
+                        Runner.Require(BitConverter.ToString(hash.ComputeHash(file)).Replace("-", "") ==
+                            "FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2", "Unsupported CrusaderDE.dll");
+                    recruitmentModule = module.BaseAddress;
+                    break;
+                }
+            Runner.Require(recruitmentModule != IntPtr.Zero, "recruitment module");
+            Runner.Require(Marshal.OffsetOf(typeof(GameUnit),
+                nameof(GameUnit.r_TimeSinceDeathTicker)).ToInt32() == 0x2C4, "training counter layout");
+            Runner.Require(FrameworkPlugin.Missions.TryRegisterObserver("raid-paid", null, null,
+                CheckNativeTraining, out var diagnostic), "raid observer " + diagnostic);
+            Runner.Require(APIShared.Multiplayer.MultiplayerResyncEvents.TryRegister(FrameworkPlugin.Guid,
+                "raid-hold", () => CheckBoundary(false), () => CheckBoundary(true), out string reason), reason);
+            Runner.Require(APIShared.Simulation.SimulationTickEvents.TryRegister(FrameworkPlugin.Guid,
+                "raid-hold", HoldTick, out reason, 500), reason);
+            yield break;
+        }
+
+        private static unsafe bool Held(GameUnit* u) =>
+            u != null && u->r_ControllableForPlayerId == 3 && u->r_AITribeRole == 2 &&
+            u->r_AliveState == AliveState.IsAlive && u->r_UnitChimp == eChimps.CHIMP_TYPE_PEASANT &&
+            u->r_AIState == 109 && u->r_SelectionAllowed == 0 && u->r_GlobalId != 0 &&
+            u->N0000026E == 1 && u->UnknownRelevant2_2 == 1 && u->r_IsKilledByProjectile == 0;
+
+        private static unsafe void CheckBoundary(bool after)
+        {
+            if (!seenLoad || !UnitAccess.TryGetById(heldId, out var u, out _) ||
+                !Held(u) || u->r_GlobalId != heldGlobal || u->r_TransformIntoUnitOfType != heldType)
+            {
+                holdError = "missing trainee at repair boundary";
+                return;
+            }
+            if (!after) repairProgress = u->r_TimeSinceDeathTicker;
+            if (repairProgress == 0 || repairProgress != u->r_TimeSinceDeathTicker)
+                holdError = $"repair changed training progress {repairProgress}->{u->r_TimeSinceDeathTicker}";
+            AcceptLog.Info($"RAID_BOUNDARY completed={after} progress={u->r_TimeSinceDeathTicker} global={heldGlobal} group={u->r_TribeId}");
+            if (!after) startedRepair = true;
+            else repaired = startedRepair;
+        }
+
+        private static unsafe void HoldTick(int tick)
+        {
+            var mission = FrameworkPlugin.Missions?.Current;
+            if (mission == null || repaired || holdError != null) return;
+            if (heldGlobal == 0)
+            {
+                // Force just the hire and classifier, identically on both peers.
+                // The Sultan can otherwise spend the whole run defending.
+                const int ai = 3;
+                var players = GamePlayerManagerAPI.Instance;
+                if (mission.IsSave || !players.IsAIPlayer(ai) ||
+                    (int)players.GetAILord(ai) != (int)SHCDESE.Interop.AILords.SK_SULTAN ||
+                    !players.TryGetPlayerResourcesById(ai, out var r) || r->r_ReadyPeasants == 0 ||
+                    r->r_ArabMercPostId == 0 || !BuildingAccess.TryGetById((int)r->r_ArabMercPostId, out var post, out _) ||
+                    post->r_PlayerIdOwner != ai || post->r_AliveState != AliveState.IsAlive ||
+                    post->r_BuildingType != eStructs.STRUCT_BARRACKS_WOOD) return;
+                heldType = eChimps.CHIMP_TYPE_BEDOUIN_CAMEL_LANCER;
+                var m = recruitmentModule;
+                int gold = players.GetPlayerGold(ai);
+                int id = Marshal.GetDelegateForFunctionPointer<HireForRecovery>(m + 0x1819D0)(
+                    m + 0x67E8400, (int)heldType, (int)r->r_ArabMercPostId, ai, 0);
+                if (id <= 0) return;
+                int remaining = players.GetPlayerGold(ai);
+                AcceptLog.Info($"RAID_PAYMENT gold={gold}->{remaining}");
+                if (remaining >= gold) { holdError = "missing payment"; return; }
+                Marshal.GetDelegateForFunctionPointer<ClassifyRaid>(m + 0x292F0)(m + 0x404C950, id);
+                if (!UnitAccess.TryGetById(id, out var candidate, out _) || !Held(candidate))
+                {
+                    holdError = "missing native training record";
+                    return;
+                }
+                // Exercise both guards independently on both peers. A second
+                // real hire may fail for lack of resources, never reuse the first.
+                int preliminary = candidate->r_TribeId;
+                var door = players.GetPlayerKeepDoorPosition(1);
+                if (preliminary == 0 || !GameTribeManagerAPI.Instance.MoveTo(preliminary, (int)door.X, (int)door.Y) ||
+                    !Held(candidate))
+                {
+                    holdError = "preliminary group interrupted training " + preliminary;
+                    return;
+                }
+                candidate->r_AIState = 101;
+                int second = Marshal.GetDelegateForFunctionPointer<HireForRecovery>(m + 0x1819D0)(
+                    m + 0x67E8400, (int)eChimps.CHIMP_TYPE_ARAB_BOW, (int)r->r_ArabMercPostId, ai, 0);
+                if (second == id || !Held(candidate) || candidate->r_TransformIntoUnitOfType != heldType)
+                {
+                    holdError = "second hire consumed protected camel";
+                    return;
+                }
+                if (second > 0) Marshal.GetDelegateForFunctionPointer<ClassifyRaid>(m + 0x292F0)(m + 0x404C950, second);
+                AcceptLog.Info($"RAID_PROTECTED tick={tick} pending={id}/{candidate->r_GlobalId} group={preliminary} second={second}");
+                heldId = id;
+                heldGlobal = candidate->r_GlobalId;
+                AcceptLog.Info($"RAID_HOLD tick={tick} unit={heldId}/{heldGlobal} type={heldType}");
+            }
+            if (!UnitAccess.TryGetById(heldId, out var u, out _) || !Held(u) ||
+                u->r_GlobalId != heldGlobal || u->r_TransformIntoUnitOfType != heldType ||
+                ObserveSteps.FindRaidSlot(3, u->r_TribeId, out _).HasValue)
+            {
+                holdError = "held recruit changed before release at " + tick;
+                return;
+            }
+            if (!mission.IsSave) trainingHistory[tick] = u->r_TimeSinceDeathTicker;
+            if (mission.IsSave && !seenLoad)
+            {
+                if (!nativeLoadChecked) { holdError = "missing native training check"; return; }
+                AcceptLog.Info($"RAID_LOADED tick={tick} unit={heldId}/{heldGlobal} group={u->r_TribeId}");
+                seenLoad = true;
+            }
+            u->r_TimeSinceDeathTicker = 1;
+        }
+
+        private static IEnumerable<Wait> WaitHold(Step step)
+        {
+            string phase = step.Arg(0);
+            yield return new Until("raid training " + phase, () =>
+            {
+                lock (Gate())
+                {
+                    Runner.Require(holdError == null, holdError ?? "");
+                    return phase == "before" ? heldGlobal != 0 : phase == "loaded" ? seenLoad : Graduated();
+                }
+            });
+        }
+
+        private static unsafe bool Graduated()
+        {
+            if (!repaired || !UnitAccess.TryGetById(heldId, out var u, out _) ||
+                u->r_GlobalId != heldGlobal || u->r_UnitChimp != heldType || u->r_AITribeRole != 2 ||
+                u->r_SelectionAllowed == 0 || !ObserveSteps.FindRaidSlot(3, u->r_TribeId, out uint global).HasValue) return false;
+            AcceptLog.Info($"RAID_AFTER_REPAIR unit={heldId}/{heldGlobal} type={heldType} group={u->r_TribeId}/{global}");
+            return true;
+        }
+
+        private static IEnumerable<Wait> RaidExpectConversion(Step step)
+        {
+            int ai = step.Int(0);
+            var pending = new Dictionary<uint, eChimps>();
+            yield return new Until("same AI trainee admitted after conversion", () => CheckConversion(ai, pending));
+        }
+
+        private static unsafe bool CheckConversion(int ai, Dictionary<uint, eChimps> pending)
+        {
+            lock (Gate())
+            {
+                var players = GamePlayerManagerAPI.Instance;
+                Runner.Require(players.IsAIPlayer(ai), "expected AI owner");
+                var units = GameUnitManagerAPI.Instance.GetUnitArray();
+                for (int i = 0; i < units.Length; i++)
+                {
+                    var unit = units.GetValuePointer(i);
+                    if (unit->r_ControllableForPlayerId != ai || unit->r_AITribeRole != 2 ||
+                        unit->r_AliveState != AliveState.IsAlive || unit->r_GlobalId == 0) continue;
+                    var slot = ObserveSteps.FindRaidSlot(ai, unit->r_TribeId, out uint groupGlobal);
+                    if (unit->r_UnitChimp == eChimps.CHIMP_TYPE_PEASANT && unit->r_AIState == 109)
+                    {
+                        Runner.Require(!slot.HasValue && unit->r_SelectionAllowed == 0, "trainee entered the raid early");
+                        if (!pending.ContainsKey(unit->r_GlobalId))
+                            AcceptLog.Info($"RAID_TRAINING ai={ai} id={unit->r_GlobalId} type={unit->r_TransformIntoUnitOfType} group={unit->r_TribeId}");
+                        pending[unit->r_GlobalId] = unit->r_TransformIntoUnitOfType;
+                    }
+                    else if (pending.TryGetValue(unit->r_GlobalId, out var type) && type == unit->r_UnitChimp &&
+                        unit->r_SelectionAllowed != 0 && slot.HasValue)
+                    {
+                        AcceptLog.Info($"RAID_READY ai={ai} id={unit->r_GlobalId} type={type} group={unit->r_TribeId}/{groupGlobal}");
+                        return true;
+                    }
+                }
+                return false;
+            }
         }
 
         private static IEnumerable<Wait> RaidExpectRecruit(Step step)

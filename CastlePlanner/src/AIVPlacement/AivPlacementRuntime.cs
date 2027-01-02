@@ -11,7 +11,6 @@ using AIVPlacement.Core;
 using CastlePlanner.AIVPlacement.Core;
 using BepInEx.Logging;
 using CrusaderDE;
-using MonoMod.RuntimeDetour;
 using SHCDESE.API;
 using BindingBase = Noesis.BindingBase;
 using BindingOperations = Noesis.BindingOperations;
@@ -33,12 +32,6 @@ namespace CastlePlanner.AIVPlacement
             FindField(typeof(FRONT_Multiplayer), "MPLocalReady");
         private static readonly FieldInfo MultiplayerReadyButtonField =
             FindField(typeof(FRONT_Multiplayer), "RefReadyButton");
-
-        private delegate void UpdateDelegate(FRONT_Multiplayer self);
-        private delegate void StartSkirmishGameDelegate(
-            FRONT_Multiplayer self,
-            HUD_IngameMenu.RestartSkirmishMapInfo restartInfo);
-        private delegate void ButtonClickedDelegate(FRONT_Multiplayer self, string param);
 
         private readonly ManualLogSource log;
         private readonly Func<bool> isEnabled;
@@ -66,12 +59,6 @@ namespace CastlePlanner.AIVPlacement
         private readonly Dictionary<int, AivPlacementCheckResult> currentResults =
             new Dictionary<int, AivPlacementCheckResult>();
         private readonly HashSet<int> pendingPlayerIds = new HashSet<int>();
-        private Hook updateHook;
-        private Hook startHook;
-        private Hook buttonClickedHook;
-        private UpdateDelegate updateTrampoline;
-        private StartSkirmishGameDelegate startTrampoline;
-        private ButtonClickedDelegate buttonClickedTrampoline;
         private string lastFingerprint = string.Empty;
         private string lastSourceFingerprint = string.Empty;
         private string lastUiLocale = string.Empty;
@@ -114,37 +101,25 @@ namespace CastlePlanner.AIVPlacement
 
         public void Install()
         {
-            MethodInfo update = FindMethod(typeof(FRONT_Multiplayer), "Update", Type.EmptyTypes);
-            MethodInfo start = FindMethod(
-                typeof(FRONT_Multiplayer),
-                "StartSkirmishGame",
-                new[] { typeof(HUD_IngameMenu.RestartSkirmishMapInfo) });
-            MethodInfo buttonClicked = FindMethod(
-                typeof(FRONT_Multiplayer),
-                "ButtonClicked",
-                new[] { typeof(string) });
+            IDisposable update = null, start = null, button = null;
             try
             {
-                updateHook = new Hook(update, (UpdateDelegate)UpdateHook);
-                updateTrampoline = updateHook.GenerateTrampoline<UpdateDelegate>();
-                startHook = new Hook(start, (StartSkirmishGameDelegate)StartSkirmishGameHook);
-                startTrampoline = startHook.GenerateTrampoline<StartSkirmishGameDelegate>();
-                buttonClickedHook = new Hook(buttonClicked, (ButtonClickedDelegate)ButtonClickedHook);
-                buttonClickedTrampoline = buttonClickedHook.GenerateTrampoline<ButtonClickedDelegate>();
+                update = APIShared.Events.LobbyHooks.RegisterUpdate(CastlePlannerPlugin.PluginGuid,
+                    "placement", UpdateHook, -100);
+                start = APIShared.Events.LobbyHooks.RegisterSkirmish(CastlePlannerPlugin.PluginGuid,
+                    "placement", StartSkirmishGameHook, -100);
+                button = APIShared.Events.LobbyHooks.RegisterButton(CastlePlannerPlugin.PluginGuid,
+                    "placement", ButtonClickedHook, -100);
                 selectionDialog.Install();
                 ElevatedMoatAiCapability.Changed += OnElevatedMoatAiStateChanged;
             }
             catch
             {
-                // Hook installation is transactional: never leave a partial lobby detour set.
+                button?.Dispose();
+                start?.Dispose();
+                update?.Dispose();
                 Deactivate();
                 selectionDialog.Dispose();
-                ReleaseHook(ref buttonClickedHook);
-                buttonClickedTrampoline = null;
-                ReleaseHook(ref startHook);
-                startTrampoline = null;
-                ReleaseHook(ref updateHook);
-                updateTrampoline = null;
                 throw;
             }
         }
@@ -160,20 +135,7 @@ namespace CastlePlanner.AIVPlacement
             LeaveLobbyContext();
         }
 
-        private void ReleaseHook(ref Hook hook)
-        {
-            Hook current = hook;
-            hook = null;
-            if (current == null)
-                return;
-
-            try { current.Undo(); }
-            catch (Exception ex) { LogErrorOnce("hook-undo", $"AIV placement hook undo failed: {ex}"); }
-            try { current.Dispose(); }
-            catch (Exception ex) { LogErrorOnce("hook-dispose", $"AIV placement hook disposal failed: {ex}"); }
-        }
-
-        private void UpdateHook(FRONT_Multiplayer self)
+        private void UpdateHook(Action<FRONT_Multiplayer> updateTrampoline, FRONT_Multiplayer self)
         {
             updateTrampoline(self);
             try
@@ -222,7 +184,7 @@ namespace CastlePlanner.AIVPlacement
         private void OnElevatedMoatAiStateChanged(ElevatedMoatAiState state) =>
             Interlocked.Exchange(ref moatStatusDirty, 1);
 
-        private void ButtonClickedHook(FRONT_Multiplayer self, string param)
+        private void ButtonClickedHook(Action<FRONT_Multiplayer, string> buttonClickedTrampoline, FRONT_Multiplayer self, string param)
         {
             bool lobbySetupActive;
             try
@@ -271,6 +233,7 @@ namespace CastlePlanner.AIVPlacement
         }
 
         private void StartSkirmishGameHook(
+            Action<FRONT_Multiplayer, HUD_IngameMenu.RestartSkirmishMapInfo> startTrampoline,
             FRONT_Multiplayer self,
             HUD_IngameMenu.RestartSkirmishMapInfo restartInfo)
         {
@@ -845,17 +808,6 @@ namespace CastlePlanner.AIVPlacement
             if (header.userMap)
                 return "User";
             return "Other";
-        }
-
-        private static MethodInfo FindMethod(Type type, string name, Type[] parameterTypes)
-        {
-            MethodInfo method = type.GetMethod(
-                name,
-                BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
-                null,
-                parameterTypes,
-                null);
-            return method ?? throw new MissingMethodException(type.FullName, name);
         }
 
         private static FieldInfo FindField(Type type, string name)

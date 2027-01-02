@@ -236,6 +236,7 @@ namespace UnitLimit
                 LogDebug("UnitLimit/UnitLimitRuntime/OnSessionStarted", "Gameplay session started: " + context.Kind);
             ResetUnitRecruitableTracking();
             ApplyUnitLimits();
+            ReportUnadmittedExternalLimits();
         }
 
         private void OnUnloadMap(APIShared.MissionLifecycleNotification args)

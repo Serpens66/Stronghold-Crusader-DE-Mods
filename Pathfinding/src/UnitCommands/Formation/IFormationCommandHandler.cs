@@ -21,7 +21,7 @@ namespace Pathfinding.UnitCommands
             short patrol, int newOrder, Func<long> original);
         void CompleteDeferredFormation(TribeIssueOrderMoveHereEventArgs args, int count);
         void OnTribeIssueOrderMoveHere(TribeIssueOrderMoveHereEventArgs args);
-        void OnUnitMoveHere(UnitMoveHereEventArgs args);
+        void OnUnitMoveHere(UnitMoveHereEventArgs args, (int X, int Y)? eventTile = null);
         void ResetTransientState();
         void ClearRepairPreview();
         void DisableForProcess(string contract, Exception exception);

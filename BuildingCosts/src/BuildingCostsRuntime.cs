@@ -93,11 +93,26 @@ namespace BuildingCosts
         {
             if (!order.IsBuilding || !EffectsEnabled || SHCDESE.API.GamePlayerManagerAPI.Instance.IsAIPlayer(player)) return;
             if (variantCosts.TryGetValue(order.Key, out var costs))
-                foreach (var pair in costs) quote.AddCost(pair.Key, pair.Value);
+                foreach (var pair in costs)
+                    if (pair.Value > 0) quote.AddCost(pair.Key, pair.Value);
         }
 
         public void InitializeAfterLibraryLoaded()
         {
+            var targets = new Dictionary<ConstructionCostTarget, string>();
+            foreach (var pair in BuildingCostDefinitions)
+            {
+                var target = ConstructionCostTarget.FromMapper(pair.Key);
+                if (target.IsValid && !targets.ContainsKey(target)) targets.Add(target, pair.Key.ToString());
+            }
+            if (!APIShared.Costs.PurchaseCosts.TryRegister(BuildingCostsPlugin.PluginGuid, true, price =>
+            {
+                if (!EffectsEnabled) return;
+                string key = price.Variant?.Key;
+                if (key == null && !targets.TryGetValue(price.Building, out key)) return;
+                settings.Profiles.Apply(key, price);
+                settings.Adjustments.Apply(key, price);
+            }, out string problem)) throw new InvalidOperationException(problem);
             APIShared.VariantOrders.TryRegister(BuildingCostsPlugin.PluginGuid, QuoteVariant);
             if (libraryInitialized)
                 return;
@@ -420,7 +435,33 @@ namespace BuildingCosts
                 int localPlayerId = context.LocalPlayerId;
                 if (localPlayerId <= 0) { ClearBuildingCostTooltip(); return; }
                 int resourceSignature = GetTooltipResourceSignature(localPlayerId);
-                HumanConstructionCosts.TryGetEffectiveCosts(ConstructionCostTarget.FromStructure(building), localPlayerId, out var effectiveExtras);
+                var target = ConstructionCostTarget.FromStructure(building);
+                if (APIShared.Costs.PurchaseCosts.IsFreeConstruction(localPlayerId, target))
+                {
+                    ClearBuildingCostTooltip();
+                    ResetTooltipCache();
+                    return;
+                }
+                HumanConstructionCosts.TryGetEffectiveCosts(target, localPlayerId, out var effectiveExtras);
+                var price = APIShared.Costs.PurchaseCosts.Construction(localPlayerId, target);
+                var custom = new List<string>();
+                var extras = new Dictionary<eGoods,int>();
+                foreach (var item in effectiveExtras) extras[item.Key] = item.Value;
+                foreach (var item in price.Amounts)
+                {
+                    if (Enum.TryParse(item.Key, out eGoods good))
+                    {
+                        if (target.SupportsVanillaCosts && new ConstructionCostValues(1,1,1,1,1).GetAmount(good) != 0) continue;
+                        extras.TryGetValue(good, out int prior);
+                        extras[good] = checked(prior + item.Value);
+                    }
+                    else
+                    {
+                        var offered = APIShared.Costs.PurchaseCosts.Find(item.Key);
+                        custom.Add($"   {item.Value} {offered?.DisplayName ?? item.Key} ({offered?.Available(localPlayerId) ?? 0})");
+                    }
+                    resourceSignature = unchecked(resourceSignature * 31 + item.Value);
+                }
                 // Eligibility can change after a free build without changing any resources or the
                 // zero-valued base tooltip. Include the effective quote in the cached presentation.
                 unchecked
@@ -431,7 +472,7 @@ namespace BuildingCosts
                 string vanillaCostText = vanilla.RollOverText_AmountReq1 + vanilla.RollOverText_AmountGot1 +
                     vanilla.RollOverText_AmountReq2 + vanilla.RollOverText_AmountGot2;
 
-                if (tooltipStruct == lastTooltipStruct &&
+                if (custom.Count == 0 && APIShared.Costs.PurchaseCosts.Goods.Count == 0 && tooltipStruct == lastTooltipStruct &&
                     detailedTooltipVisible == lastDetailedTooltipVisible &&
                     compactTooltipVisible == lastCompactTooltipVisible &&
                     localPlayerId == lastLocalPlayerId &&
@@ -450,8 +491,8 @@ namespace BuildingCosts
                 lastVanillaTooltipText = vanilla.RollOverText;
                 lastVanillaCostText = vanillaCostText;
 
-                List<BuildingCostTooltipEntry> entries = CreateAdditionalTooltipEntries(building, localPlayerId, effectiveExtras);
-                if (entries.Count == 0) tooltipLines = Array.Empty<TooltipLine>();
+                List<BuildingCostTooltipEntry> entries = CreateAdditionalTooltipEntries(building, localPlayerId, extras);
+                if (entries.Count == 0 && custom.Count == 0) tooltipLines = Array.Empty<TooltipLine>();
                 else
                 {
                     var segments = new List<TooltipSegment>(entries.Count * 3);
@@ -461,6 +502,7 @@ namespace BuildingCosts
                         segments.Add(new TooltipSymbol(entry.Image));
                         segments.Add(new TooltipText(entry.AmountAvailable));
                     }
+                    foreach (string text in custom) segments.Add(new TooltipText(text));
                     tooltipLines = new[] { new TooltipLine(segments.ToArray()) };
                 }
                 tooltipIsClear = false;
@@ -957,8 +999,13 @@ namespace BuildingCosts
             humanCosts.OriginalsOnly = true;
             humanCosts.ClearCosts();
             variantCosts = BuildingCostsLobbyViewModel.ParseHumanCosts(settings.HumanExtraBuildingCosts);
-            foreach (var entry in settings.ParseHumanExtraBuildingCosts())
-                humanCosts.SetCosts(ConstructionCostTarget.FromMapper(entry.Key), entry.Value);
+            // Only historical success payouts are separate from the purchase. All
+            // positive charges and normal discounts already belong to the quote.
+            foreach (string key in settings.Adjustments.HumanTargets)
+                if (Enum.TryParse(key, out eMappers mapper) &&
+                    int.TryParse(settings.Adjustments.Read(key, false, Shared.CostProfiles.Credit), out int credit) && credit > 0)
+                    humanCosts.SetCosts(ConstructionCostTarget.FromMapper(mapper),
+                        new Dictionary<eGoods, int> { [eGoods.STORED_GOLD] = -credit });
             humanCosts.SetActive(EffectsEnabled);
             ResetTooltipCache();
         }

@@ -80,6 +80,7 @@ namespace InGameTestFramework
             Runner.Register("PathfindingVariants.Range", CheckVariantRange);
             Runner.Register("PathfindingVariants.Save", SaveMarkedVariant);
             Runner.Register("PathfindingVariants.Reload", ReloadMarkedVariant);
+            RegisterLadderInfantrySteps();
             Runner.Register("PathfindingQueue.Case", QueueLifecycleCase);
             Runner.Register("PathfindingGroupPatrol.Once", GroupPatrolOnce);
             Runner.Register("PathfindingGroupPatrol.Skipped", GroupPatrolSkipped);
@@ -92,8 +93,9 @@ namespace InGameTestFramework
         // three seams instead of the Windows mouse: KeyManager reads a held synthetic button, the map pointer maps to a
         // fixed tile, and the release edge is written where EditorDirector.Update writes it. The native press edge stays
         // masked by the map hover (InputSteps.AfterMouseState), like every other hover click of this test mod.
-        private static KeyCode? formationKey;
+        private static KeyCode? formationKey, formationModifier;
         private static (int X, int Y)? formationPointer;
+        private static bool formationDirectorPatched;
         private static bool formationGesture, formationOverUi, formationInputPatched, formationKeyApplied;
         private static readonly MethodInfo InputGetKey = AccessTools.Method(typeof(Input), nameof(Input.GetKey), new[] { typeof(KeyCode) });
         private static MethodInfo KeyManagerUpdate => AccessTools.Method(typeof(KeyManager), "Update");
@@ -130,7 +132,20 @@ namespace InGameTestFramework
             return code;
         }
 
-        private static bool FormationGetKey(KeyCode key) => Input.GetKey(key) || formationKey == key;
+        private static bool FormationGetKey(KeyCode key) => Input.GetKey(key) || formationKey == key || formationModifier == key;
+
+        // EditorDirector samples the modifier keys separately for DLL_RunTick and the Shift queue.
+        private static void AfterFormationDirectorUpdate(EditorDirector __instance)
+        {
+            if (formationModifier == KeyCode.LeftControl) __instance.ctrlPressed = true;
+            if (formationModifier == KeyCode.LeftAlt) __instance.altPressed = true;
+            if (formationModifier == KeyCode.LeftShift) __instance.shiftPressed = true;
+        }
+
+        private static bool DirectorHeld(KeyCode modifier) =>
+            modifier == KeyCode.LeftControl ? EditorDirector.instance.ctrlPressed :
+            modifier == KeyCode.LeftAlt ? EditorDirector.instance.altPressed :
+            modifier == KeyCode.LeftShift && EditorDirector.instance.shiftPressed;
 
         // Only the reads of the real mouse position; screen-centre calls pass other positions.
         private static void AfterFormationMapTile(Vector3 mousePosition, ref Vector3Int mouseTileMapVector)
@@ -147,7 +162,7 @@ namespace InGameTestFramework
 
         private static void ResetFormationInput()
         {
-            formationKey = null;
+            formationKey = formationModifier = null;
             formationPointer = null;
             formationGesture = formationOverUi = false;
         }
@@ -313,6 +328,15 @@ namespace InGameTestFramework
             object formations = FormationRuntime();
             EnsureFormationInput();
             var actors = SpawnGroupActors(composition, pool, false);
+            bool checkSelection = step.Arg(4, "") == "selection";
+            if (checkSelection && !formationDirectorPatched)
+            {
+                FrameworkPlugin.Harmony.Patch(AccessTools.DeclaredMethod(typeof(EditorDirector), "Update"),
+                    postfix: new HarmonyMethod(typeof(PathfindingHoverSteps), nameof(AfterFormationDirectorUpdate)));
+                formationDirectorPatched = true;
+            }
+            bool missingEdge = checkSelection && step.Arg(6, "") == "missing-release";
+            KeyCode modifier = checkSelection ? (KeyCode)Enum.Parse(typeof(KeyCode), step.Arg(5)) : KeyCode.None;
             bool issueDuringDrag = step.Arg(4, "") == "unit-order";
             int programmatic = 0;
             uint programmaticGlobal = 0;
@@ -376,6 +400,15 @@ namespace InGameTestFramework
                 });
                 try
                 {
+                    if (checkSelection)
+                    {
+                        PerfectPixelWithZoom.instance.SetZoomImmediate(0.7f);
+                        GamePlayerManagerAPI.Instance.SetScreenCenterToTilePosition(new System.Numerics.Vector2(pool[0].X, pool[0].Y));
+                        yield return new Delay(700);
+                        AcceptLog.Info($"FORMATION_HUD zoom={PerfectPixelWithZoom.instance.currentZoomScale} screen={Screen.width}x{Screen.height}");
+                        GameSteps.CaptureScreenshot(step.Id);
+                        yield return new Delay(500);
+                    }
                     // Hover first: the gesture is authorized by Vanilla's own move feedback on the anchor tile.
                     GamePlayerManagerAPI.Instance.SetScreenCenterToTilePosition(new System.Numerics.Vector2(target.Tile.X, target.Tile.Y));
                     lock (WorldActions.Engine()) InputSteps.HoverMapTile(target.Tile.X, target.Tile.Y);
@@ -388,6 +421,7 @@ namespace InGameTestFramework
                             return Volatile.Read(ref FrameworkPlugin.Ticks) >= hoverTick + 4 && target.Hover();
                         }
                     });
+                    CloseSyntheticBox();
                     formationGesture = true;
                     formationPointer = target.Tile;
                     yield return NextFrame.Instance;
@@ -441,6 +475,13 @@ namespace InGameTestFramework
                     (confirmed, preview, facing) = (held.Confirmed, held.Preview, held.Facing);
                     AcceptLog.Info($"PATHFINDING_FORMATION_PREVIEW case={label} confirmed={confirmed} preview={preview} facing={facing} capable={capable.Count}");
 
+                    if (checkSelection)
+                    {
+                        formationModifier = modifier;
+                        yield return new Until("modifier held during drag", () => DirectorHeld(modifier) && APIShared.Input.InputState.IsGameKeyHeld(modifier, true));
+                        AcceptLog.Info($"FORMATION_MODIFIER key={modifier} active={ReadFormationDrag(formations).Active} button={button}");
+                        WriteFormationEngineEdge(!rightButton, press: true);
+                    }
                     if (gesture == "abort") formationOverUi = true;
                     formationKey = null;
                     int releaseTick = Volatile.Read(ref FrameworkPlugin.Ticks);
@@ -450,8 +491,20 @@ namespace InGameTestFramework
                         lock (keyEvents) return keyEvents.Contains((EventHookPhase.Post, "up"));
                     });
                     // Over the UI EditorDirector writes no engine release; over the map it does.
-                    if (gesture != "abort") WriteFormationEngineEdge(rightButton, press: false);
+                    if (gesture != "abort" && !missingEdge) WriteFormationEngineEdge(rightButton, press: false);
+                    if (missingEdge)
+                    {
+                        Runner.Require(held.Confirmed && !FormationReleaseEdgePending(rightButton), "missing-edge precondition");
+                        AcceptLog.Info($"FORMATION_MISSING_RELEASE key={modifier} {DescribeFormationDrag(formations)}");
+                    }
                     Interlocked.Exchange(ref clicked, Volatile.Read(ref FrameworkPlugin.Ticks));
+                    if (checkSelection)
+                    {
+                        yield return NextFrame.Instance;
+                        WriteFormationEngineEdge(!rightButton, press: false);
+                        formationModifier = null;
+                        yield return new Until("modifier released", () => !DirectorHeld(modifier) && !APIShared.Input.InputState.IsGameKeyHeld(modifier, true));
+                    }
                     int dispatchTick = Volatile.Read(ref FrameworkPlugin.Ticks);
                     int lostEdges = 0;
                     yield return new Until("the gesture ended and the dispatch window closed", () =>
@@ -460,7 +513,7 @@ namespace InGameTestFramework
                         object drag = Member(formations, "drag");
                         bool active = drag != null;
                         // Order matters: gesture, then edge, then claim (the claim precedes the edge cleanup).
-                        if (gesture != "abort" && active && !FormationReleaseEdgePending(rightButton) &&
+                        if (!checkSelection && gesture != "abort" && active && !FormationReleaseEdgePending(rightButton) &&
                             !(bool)Member(Member(drag, "ReleaseGate"), "VanillaReleaseClaimed"))
                         {
                             // Run 023 f2: the gesture stayed active for two minutes after the edge was gone. The hook reads the
@@ -487,7 +540,39 @@ namespace InGameTestFramework
                     $"distinct={movers.Select(actor => actor.Marker).Distinct().Count()} markers=[{string.Join(" ", movers.Select(actor => $"{actor.Id}@{actor.Marker}"))}]");
                 if (AcceptLog.Count(logMark, new Regex("FORMATION_ORDER_FELL_BACK_TO_VANILLA|FORMATION_ORDER_PARTIAL_FALLBACK")) != 0)
                     problems.Add("the formation fell back to Vanilla");
-                if (gesture == "abort")
+                if (checkSelection)
+                {
+                    if (missingEdge)
+                        Runner.Require(movers.Count == 0, "missing release replayed a formation move");
+                    var model = MainViewModel.Instance;
+                    Runner.Require(!model.Show_HUD_IngameMenu, "menu already open");
+                    for (int attempt = 0; attempt < 3 && !model.Show_HUD_IngameMenu; attempt++)
+                    {
+                        formationKey = KeyCode.Escape;
+                        yield return NextFrame.Instance;
+                        formationKey = null;
+                        yield return new Delay(300);
+                        AcceptLog.Info($"FORMATION_ESCAPE key={modifier} press={attempt + 1} open={model.Show_HUD_IngameMenu} " +
+                            $"shift={KeyManager.instance.isShiftDown()} ctrl={KeyManager.instance.isCtrlDown()} alt={KeyManager.instance.isAltDown()}");
+                    }
+                    bool opened = model.Show_HUD_IngameMenu;
+                    if (opened)
+                    {
+                        formationKey = KeyCode.Escape;
+                        yield return NextFrame.Instance;
+                        formationKey = null;
+                        yield return new Until("Escape closed menu", () => !model.Show_HUD_IngameMenu);
+                    }
+                    // One gesture only. Repeating a failed selection here would mask the reported symptom.
+                    int[] subset = { actors[0].Id };
+                    Runner.Require(GamePlayerManagerAPI.Instance.SetSelectedChimps(subset.ToList()), "new selection refused");
+                    int start = Volatile.Read(ref FrameworkPlugin.Ticks);
+                    yield return new Until("selection processed", () => Volatile.Read(ref FrameworkPlugin.Ticks) >= start + 10);
+                    string unmet = RegressionSelectionUnmet(subset);
+                    AcceptLog.Info($"FORMATION_RESELECT key={modifier} menu={opened} selection={unmet ?? "ok"} moves={movers.Count}");
+                    Runner.Require(opened && unmet == null, $"menu={opened} selection={unmet}");
+                }
+                else if (gesture == "abort")
                 {
                     if (movers.Count != 0) problems.Add($"an aborted gesture moved members: [{string.Join(",", movers.Select(actor => actor.Id))}]");
                     foreach (var actor in actors)

@@ -48,7 +48,7 @@ namespace Pathfinding.UnitCommands
 
         internal bool CanClimbSlotlessLadders(GameUnit* unit) =>
             SlotlessLadderCandidate.Runtime?.HasActiveLadders == true &&
-            APIShared.Pathfinding.UnitPathTraits.CanTypeUseConnection(APIShared.Pathfinding.UnitPathTraits.GetEffectivePathfindingType(unit->r_GlobalId, unit->r_UnitChimp), PathConnectionClass.LadderClimb);
+            APIShared.Pathfinding.UnitPathTraits.CanUnitUseConnection(unit->r_GlobalId, unit->r_UnitChimp, PathConnectionClass.LadderClimb);
 
         private int ResolveLadderPortalClass(List<int> excluded)
         {

@@ -176,14 +176,6 @@ namespace Pathfinding.UnitCommands
             }
         }
 
-        private static void ClearLadderPlaces(IntPtr manager, bool skipped, bool enabled, bool validTarget)
-        {
-            if (skipped || !enabled || !validTarget || manager == IntPtr.Zero) return;
-            // DC900 can stop at capacity without a terminator. Otherwise 123090 scores stale places.
-            new Span<byte>((byte*)manager + PathManagerFloodResultTileOffset,
-                VanillaAttackFloodResultCapacity * PathManagerFloodResultStride).Clear();
-        }
-
         internal void ObserveTribeTargetOrder(TribeIssueOrderWithTargetEventArgs args)
         {
             if (disposed)
@@ -201,9 +193,7 @@ namespace Pathfinding.UnitCommands
                 {
                     BeginDirectFillCommand(args);
                     BeginWetWallAttack(args);
-                    if (args.AICommand == TribeAICommand.AttachLadderToWall)
-                        ClearLadderPlaces(nativePathManager, args.SkipOriginalFunction, settings.EnableMod,
-                            IsValidTileId(args.TargetValue1));
+                    BeginLadderPlacement(args);
                     RemoveTrackedAttacksForTribe(args.TribeId, "new-target-command");
                     RemoveTrackedPathfindingsForTribe(args.TribeId, "new-target-command");
                     if (IsAttackCommand(args.AICommand))

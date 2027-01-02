@@ -326,7 +326,9 @@ namespace InGameTestFramework
 
         // preDLLCallActions copies this array for EngineInterface.TroopSelection.
         private static int[] UnderCursorForPass(EditorDirector director) =>
-            mapHoverUnitPicked ? passPicked : UnderCursorField(director);
+            // A tile hover has no unit in front. Unity's own list belongs to its mouse position, on a hidden desktop the lower left
+            // corner of the screen: a unit walking there would become the hovered unit of the synthetic tile.
+            mapHoverUnitPicked ? passPicked : mapHover.HasValue && mapHoverUnit == 0 ? Array.Empty<int>() : UnderCursorField(director);
 
         // The DLL_RunTick arguments, evaluated in this order after preDLLCallActions has returned.
         private static bool ShiftForTick(EditorDirector director)

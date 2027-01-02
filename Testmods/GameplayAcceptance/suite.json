@@ -12,6 +12,7 @@
     "PitchDitch.Arm",
     "PitchDitch.Paired",
     "PitchDitch.Click",
+    "WallDemolition.Shift",
     "AreaQuarry.Pictures",
     "AreaQuarry.Signpost",
     "AssassinClimb.Arm",
@@ -38,9 +39,9 @@
     "HorseLink.Mount",
     "HorseLink.Pending",
     "HorseLink.SaveSingle",
-    "UnitCosts.GoldRefresh",
     "HorseLink.Settings",
     "HorseLink.StopRestored",
+    "UnitCosts.GoldRefresh",
     "LongMap.AssertLoaded",
     "LongMap.EnableRadarZoom",
     "LongMap.RejectDeepPath",
@@ -68,6 +69,11 @@
     "Events.Calendar"
   ],
   "tests": [
+    {
+      "id": "SP-unit-cost-gold-refresh",
+      "role": "sp",
+      "mods": ["UnitCosts"]
+    },
     {
       "id": "MP-assassin-climb-client",
       "role": "client"
@@ -181,11 +187,6 @@
       ]
     },
     {
-      "id": "SP-unit-cost-gold-refresh",
-      "role": "sp",
-      "mods": ["UnitCosts"]
-    },
-    {
       "id": "SP-tower-weapons-play",
       "role": "sp",
       "mods": [
@@ -201,6 +202,11 @@
     },
     {
       "id": "SP-pitch-ditch",
+      "role": "sp",
+      "mods": ["BugfixesAndQoL"]
+    },
+    {
+      "id": "SP-shift-wall",
       "role": "sp",
       "mods": ["BugfixesAndQoL"]
     },

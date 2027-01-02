@@ -161,5 +161,5 @@ Every request had one origin enqueue, one mode-1 serialization, one remote mode-
 - Only handler mode 0 may apply synchronized gameplay mutation. UI and capability packets may enqueue or negotiate but must not apply the effect themselves.
 - All peers require compatible registrations and payload semantics; an unmodified peer would execute a custom opcode as a no-op and desynchronize.
 - Still unproven: save/load with pending custom Chores, native resync, repeated sessions and map changes, disconnect/host migration, sustained slot recycling, exact 25-ID limit, 24-bit tick wrap, indirect opcode-111 producers, and deliberate forced-run behavior.
-- Opcode 42's historical handler did not receive a safe current-build version match and remains historical/candidate until located and revalidated.
+- Opcode 42 (`PlaceTowerWeapon`) uses handler `0x138D0` in the current build. Its place in the dispatch table and its logic were checked on 2026-12-25; see [TOWER_DEVICE_PLACEMENT.md](TOWER_DEVICE_PLACEMENT.md).
 

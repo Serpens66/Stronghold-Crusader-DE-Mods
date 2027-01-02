@@ -1,0 +1,96 @@
+{
+  "enabled": true,
+  "quitWhenDone": true,
+  "quitDelayMs": 6000,
+  "series": "MP-perf-joined",
+  "role": "client",
+  "steps": [
+    {
+      "id": "menu",
+      "do": "WaitMainMenu",
+      "timeoutMs": 180000,
+      "stopOnFail": true
+    },
+    {
+      "id": "install",
+      "do": "Perf.Install",
+      "args": [],
+      "timeoutMs": 60000,
+      "stopOnFail": true
+    },
+    {
+      "id": "owners",
+      "do": "Perf.Owners",
+      "args": [],
+      "timeoutMs": 60000,
+      "stopOnFail": true
+    },
+    {
+      "id": "lobby",
+      "do": "Mp.Follow",
+      "args": [
+        "lobby"
+      ],
+      "timeoutMs": 300000,
+      "stopOnFail": true
+    },
+    {
+      "id": "ready",
+      "do": "Mp.Ready",
+      "timeoutMs": 180000,
+      "allowErrors": true,
+      "stopOnFail": true
+    },
+    {
+      "id": "play",
+      "do": "Mp.Follow",
+      "args": [
+        "mission"
+      ],
+      "timeoutMs": 240000,
+      "stopOnFail": true
+    },
+    {
+      "id": "real-mp",
+      "do": "Mp.ExpectRealMultiplayer",
+      "stopOnFail": true
+    },
+    {
+      "id": "pan",
+      "do": "Perf.PairedPan",
+      "args": [],
+      "timeoutMs": 160000,
+      "stopOnFail": true
+    },
+    {
+      "id": "check",
+      "do": "Mp.ExpectRealMultiplayer",
+      "args": [],
+      "timeoutMs": 60000,
+      "stopOnFail": true
+    },
+    {
+      "id": "wait",
+      "do": "Paired.WaitCheckpoint",
+      "args": [
+        "host-left"
+      ],
+      "timeoutMs": 180000,
+      "stopOnFail": true
+    },
+    {
+      "id": "leave",
+      "do": "QuitToMenu",
+      "args": [],
+      "timeoutMs": 60000,
+      "stopOnFail": true
+    }
+  ],
+  "relay": [
+    {
+      "from": "host",
+      "step": "leave",
+      "checkpoint": "host-left"
+    }
+  ]
+}

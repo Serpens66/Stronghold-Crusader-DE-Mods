@@ -101,3 +101,48 @@ Sources: semantic-baseline pseudocode of `0xD17D0` (candidate name level; its on
   does not run `0x2960`/`0xF4D40`; the record itself is created by the same constructor.
 - Mod use [mod integration]: `Testmods/PathfindingHazardTest` creates its plague fixtures this way and checks that the
   returned record has type 22.
+
+## Neighbor attempt at 99921 [Scope: Vanilla, installed FBCB9319]
+
+Evidence from x64 disassembly and xrefs.jsonl on the SHA-256 above.
+
+- The constructor at 9B2B0 saves R8D, the incoming player argument,
+  at entry RSP+18. 9B75B reads this argument after the prologue,
+  then 9B762 stores AX at record +40. This is a word, independently
+  of wider managed views. Refresh of an existing tile at 9C120 changes
+  timers and optionally raises strength, without replacing +40.
+- The type 9 update at 99420 uses index 8F8C30 and stride E8.
+  99786 requires phase +C8 equal to zero and frame +28 in 1..6.
+  997B4 loads the source height. Direction +CC must be below four
+  and strength +CA above one. Four branches check the absolute height
+  delta below 25, then converge at 99910. The eligibility test runs
+  before the call. The direct cross references enter at 99910 or 9993C,
+  with none inside 99921..99936.
+- At 99921 the caller decrements the transmitted strength, loads
+  elevation and signed source player, and writes the fifth and sixth
+  arguments at RSP+20 and +28. RAX and R11 are volatile, RSP is aligned.
+  99937 calls 9C120. Its result is discarded at 9993C. 9994A increments
+  the direction even after failure. The later damage path through
+  9E030 still uses the original source player.
+- 8600 fills 20000 words from 1DECF4 (mask 7FFF at 1DED10).
+  9C134 reads 856A6D2, then 9C14A calls 7530 with 856A6D0.
+  Jitter masks the old word with 3F at 9C158. Thus bits 6..14 do
+  not participate in this XY choice. Further calls on success may
+  change the subsequent stream, including footprint ignition at C4D30.
+- 9C100 also enters 9C120 but bypasses 99937. 9C450 and 9DCF0 can
+  create fires independently. The initial spawning paths must be
+  distinguished from neighbor attempts made by an existing fire.
+
+## Water throw cooldown (FBCB9319)
+
+Construction sets the initial protection to 400 or 2000 at B4BF9.
+The only direct calls to C3C80 in the audited code are 15A2AF (verified
+target after the fireman animation), 15A31A (live same-key compound parts)
+and C660C (independent building update). C3C80 pushes RSI and subtracts
+0x50, leaving the return address at RSP+58. C3C95 skips non-burning
+targets. At C3CDE EDX retains the building slot, R13W clears the fire
+counter and AX stores 2000 to manager + slot * 32C + 320 (GameBuilding
++2C4). C66D9..C66E9 decrements a nonzero word. C4D89 rejects ignition
+during cooldown, but the jump table C4F5C directs type IDs 33h, 35h and
+37h..3Bh straight to C4D93. Protection is specific to the ignition path.
+See FIREMAN_TARGETING.md for selection and reservation semantics.

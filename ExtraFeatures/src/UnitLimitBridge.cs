@@ -83,7 +83,11 @@ namespace ExtraFeatures
             }
             catch (Exception ex)
             {
-                Disable(ex);
+                // Presentation query only (button state, tooltip on this peer). Disabling here would make
+                // TryReserveOne unlimited on this peer alone and let the simulation desync.
+                Shared.DebugLogHelper.LogWarningLimited(log, "ExtraFeatures/UnitLimitBridge/TryGetCapacity",
+                    "Extra Features could not read UnitLimit capacity; this query shows no limit:",
+                    ex.GetBaseException().Message);
                 count = 0;
                 limit = -1;
                 return false;

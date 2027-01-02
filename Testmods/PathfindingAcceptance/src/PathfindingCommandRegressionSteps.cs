@@ -1638,7 +1638,9 @@ namespace InGameTestFramework
                         return false;
                     }
                 });
-                var cursor = ReadCursorFeedback();
+                // The native cursor function clears the command before it decides, so a read beside the engine can be torn.
+                (int File, int Image, int Command, int Detail) cursor;
+                lock (WorldActions.Engine()) cursor = ReadCursorFeedback();
                 recordCursor(cursor);
                 AcceptLog.Info($"PATHFINDING_REGRESSION_CURSOR target={target} feedback={cursor}" + (overTopHalf.HasValue ? $" overTopHalf={overTopHalf}" : ""));
                 // hoverOnly: the caller only needs the settled cursor for this feedback (no click).
@@ -1662,6 +1664,7 @@ namespace InGameTestFramework
             Runner.Require(GamePlayerManagerAPI.Instance.SetSelectedChimps(actors.ToList()), "regression fixture selection refused");
             yield return new Until("native roster contains exactly the intended command actors", () =>
             {
+                CloseSyntheticBox();
                 // An earlier roster stays published until the gesture's TroopSelection calls have run.
                 string unmet = issued.Ticks < 4 ? "selection gesture still settling" : RegressionSelectionUnmet(actors);
                 if (unmet == null) return true;
@@ -1688,7 +1691,7 @@ namespace InGameTestFramework
                 }
                 return false;
             });
-            if (actors.Length > 1 && LocalSelectionAPI.TryCapture(owner, out var roster))
+            if (actors.Length > 1 && LocalSelectionAPI.TryCapture(WorldActions.Local(), out var roster))
             {
                 int tribe = RegressionTribe(actors[0]);
                 int leader = GameTribeManagerAPI.Instance.GetLeaderUnitId(tribe);
@@ -1701,6 +1704,19 @@ namespace InGameTestFramework
         }
 
         private const int RegressionSelectionRetries = 3;
+        private const int SelectionBoxAction = 8;
+
+        // Unity thread. SetSelectedChimps plays a press, drag and release to the engine only. When the press selects a unit, Vanilla
+        // reports completeSelectionBox and GameData opens the selection box (CurrentAction 8), which only Unity's mouse-up closes.
+        // The engine then sees selection_on forever and 0x8C5F0 (0x8EFCD) decides no ground command: cursor 0x6B/0, no order.
+        // No button is down here, so the box ends as that mouse-up would end it.
+        private static void CloseSyntheticBox()
+        {
+            if (MainControls.instance?.CurrentAction != SelectionBoxAction || UnityEngine.Input.GetMouseButton(0)) return;
+            TroopSelector.instance.endSelection();
+            MainControls.instance.CurrentAction = 0;
+            AcceptLog.Info("PATHFINDING_REGRESSION_BOX_CLOSED left open by the synthetic selection");
+        }
 
         // Fixture actors marked for deletion keep their native slot until Vanilla zeroes it; their IDs can
         // then be reused by the next fixture. Entries belong to one mission session.
@@ -1726,8 +1742,10 @@ namespace InGameTestFramework
         // Returns the first unmet part of the selection contract, or null when the roster matches.
         private static string RegressionSelectionUnmet(int[] actors)
         {
-            if (!LocalSelectionAPI.TryCapture(owner, out var selection))
-                return $"local roster of player {owner} is not available";
+            // The selection is the local player's, who owns no wall fixture on the second peer of a paired test.
+            int local = WorldActions.Local();
+            if (!LocalSelectionAPI.TryCapture(local, out var selection))
+                return $"local roster of player {local} is not available";
             int[] roster = Enumerable.Range(0, selection.Count).Select(i => selection[i].UnitId).ToArray();
             int[] extra = roster.Where(id => !actors.Contains(id)).ToArray();
             if (roster.Length != actors.Length || extra.Length > 0)
@@ -1744,7 +1762,7 @@ namespace InGameTestFramework
         private static string CaptureRegressionRoster(out int[] roster)
         {
             roster = Array.Empty<int>();
-            if (!LocalSelectionAPI.TryCapture(owner, out var selection)) return "unavailable";
+            if (!LocalSelectionAPI.TryCapture(WorldActions.Local(), out var selection)) return "unavailable";
             roster = Enumerable.Range(0, selection.Count).Select(i => selection[i].UnitId).ToArray();
             return $"[{string.Join(",", roster)}] count={selection.Count}";
         }
@@ -1862,6 +1880,7 @@ namespace InGameTestFramework
         private static void PlaceRegressionBuilding((int X, int Y) tile, eMappers mapper)
         {
             lock (WorldActions.Engine())
+                // variation: also builds gates, which may read the value as their direction, so the tested 0 stays.
                 GameBuildingManagerAPI.Instance.CreatePrefab(enemy, tile.X, tile.Y, mapper, BuildingScales.GetScale(mapper), 0, true, true);
         }
 

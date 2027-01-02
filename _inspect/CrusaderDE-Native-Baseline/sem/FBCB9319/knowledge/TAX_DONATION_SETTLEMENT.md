@@ -96,3 +96,25 @@ The unit-pass prefix at `0x182B00` resets the counter's slots 0..8: actual zero 
 At `0x159C9F`, handler `0x159C30` increments its owner's `+0x2304` counter when that owner's popularity is below 5000. The canonical table pointer at RVA `0x321E58` (index 53 of `0x321CB0`) identifies this as the Fireman handler, corroborated by [FIREMAN_TARGETING.md](FIREMAN_TARGETING.md). It is **not** the Peasant handler at table index 1. This establishes one concrete producer and its condition. A bounded exact-displacement search did not identify another matching increment, but computed aliases, bulk writes and the complete semantic classification of all contributors are not excluded. Keep the formula's counter explicit rather than calling it all unemployed, all unhappy workers or all non-taxable population.
 
 The complete 9137-byte unit pass was not re-audited here; only its valid entry/reset prefix and the named Fireman entry condition support this counter observation. No test, hook, live invocation or mod change was added. Published machine-analysis inputs and raw historical baselines remain unchanged.
+
+## Multiplayer fairness initialization on load (2026-12-30)
+
+Confirmed static on the native and managed hashes at the top of this audit.
+Cecil inspection of the original Assembly-CSharp.dll shows that
+Platform_Multiplayer.StartGame calls EngineInterface.initMultiplayerGame
+at IL offset 470 (decimal), then setMultiplayerStartingData at 477.
+FRONT_Multiplayer.Update passes MPsetupData and the selected FileHeader to
+Platform_Multiplayer.StartSave. This method calls initMultiplayerGame at
+123 and loadMultiplayerMap at 541, with no setMultiplayerStartingData
+between them. Starting game speed has a separate path.
+
+Native disassembly shows DLL_PreInitMap_Multiplayer (0x86270) calling
+0x1BC90 and 0x24220 at 0x862A7 and 0x862B3. Both the 0x211A0 initializer
+called from 0x1BC90 and 0x24220 set manager +0x2787B0 to 3
+(0x216C7 and 0x246B6). DLL_ApplyMultiplayerSetupData at 0x81050 passes
+the transfer to 0x26370, which overwrites this field from DWORD zero.
+0x94350 copies the current global value to a local at 0x94691/0x946BA
+and writes that local back at 0x94CF4/0x94CFA. That write by itself
+does not establish recovery of a previously selected advantage.
+Other paths have distinct writers (e.g. 0x28C44). Do not generalize
+this managed multiplayer sequence to all map or restart modes.

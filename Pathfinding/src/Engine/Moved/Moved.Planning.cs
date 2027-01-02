@@ -105,7 +105,8 @@ namespace Pathfinding.Engine
                 rejectionReason = "unit-or-tribe-mismatch";
                 return false;
             }
-            if (!MatchesSynchronousAttackMovementContext(unit, scope, out string contextReason))
+            if (!runtime.IsRallyReceipt(scope, unitId, unit) &&
+                !MatchesSynchronousAttackMovementContext(unit, scope, out string contextReason))
             {
                 rejectionReason = contextReason;
                 return false;

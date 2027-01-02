@@ -1,0 +1,193 @@
+{
+  "enabled": true,
+  "quitWhenDone": true,
+  "series": "MP-raid-training",
+  "role": "host",
+  "relay": [
+    {
+      "from": "client",
+      "step": "watch",
+      "checkpoint": "peer-observed"
+    }
+  ],
+  "steps": [
+    {
+      "id": "menu",
+      "do": "WaitMainMenu",
+      "timeoutMs": 180000,
+      "stopOnFail": true,
+      "allowErrors": true
+    },
+    {
+      "id": "observe",
+      "do": "Observe.Arm",
+      "timeoutMs": 30000,
+      "stopOnFail": true,
+      "args": [
+        "25",
+        "3"
+      ]
+    },
+    {
+      "id": "arm",
+      "do": "Raid.ArmTraining",
+      "stopOnFail": true
+    },
+    {
+      "id": "host",
+      "do": "Mp.Host",
+      "args": [
+        "DoHostDefault",
+        "private"
+      ],
+      "timeoutMs": 70000,
+      "stopOnFail": true
+    },
+    {
+      "id": "map",
+      "do": "Lobby.SelectMap",
+      "args": [
+        "4spielerkarte.map"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "members",
+      "do": "Mp.WaitMembers",
+      "args": [
+        "2"
+      ],
+      "timeoutMs": 300000,
+      "stopOnFail": true
+    },
+    {
+      "id": "sultan",
+      "do": "Lobby.AddAI",
+      "args": [
+        "6",
+        "1"
+      ],
+      "timeoutMs": 30000,
+      "stopOnFail": true
+    },
+    {
+      "id": "teams",
+      "do": "Lobby.AllyHumans",
+      "timeoutMs": 30000,
+      "stopOnFail": true
+    },
+    {
+      "id": "places",
+      "do": "Lobby.StartPositions",
+      "args": [
+        "0",
+        "1",
+        "2"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "speed",
+      "do": "Lobby.GameSpeed",
+      "args": [
+        "80"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "autotrade",
+      "do": "Lobby.AutoTrade",
+      "args": [
+        "off"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "prebuild",
+      "do": "Lobby.Prebuild",
+      "timeoutMs": 30000,
+      "stopOnFail": true,
+      "args": [
+        "mp"
+      ]
+    },
+    {
+      "id": "settle-lobby",
+      "do": "Wait",
+      "args": [
+        "3500"
+      ],
+      "timeoutMs": 10000,
+      "stopOnFail": true
+    },
+    {
+      "id": "ready",
+      "do": "Mp.Ready",
+      "args": [
+        "after-peers"
+      ],
+      "timeoutMs": 180000,
+      "stopOnFail": true,
+      "allowErrors": true
+    },
+    {
+      "id": "play",
+      "do": "Lobby.Play",
+      "timeoutMs": 240000,
+      "stopOnFail": true
+    },
+    {
+      "id": "real-mp",
+      "do": "Mp.ExpectRealMultiplayer",
+      "stopOnFail": true
+    },
+    {
+      "id": "mission",
+      "do": "Observe.Mission",
+      "timeoutMs": 30000,
+      "stopOnFail": true
+    },
+    {
+      "id": "sync",
+      "do": "WaitTicks",
+      "timeoutMs": 50000,
+      "stopOnFail": true,
+      "args": [
+        "1"
+      ]
+    },
+    {
+      "id": "conversion",
+      "do": "Raid.ExpectConversion",
+      "timeoutMs": 130000,
+      "stopOnFail": true,
+      "args": [
+        "3"
+      ]
+    },
+    {
+      "id": "watch",
+      "do": "WaitTicks",
+      "timeoutMs": 50000,
+      "stopOnFail": true,
+      "args": [
+        "150"
+      ]
+    },
+    {
+      "id": "partner",
+      "do": "Paired.WaitCheckpoint",
+      "timeoutMs": 150000,
+      "stopOnFail": true,
+      "args": [
+        "peer-observed"
+      ]
+    },
+    {
+      "id": "leave",
+      "do": "QuitToMenu",
+      "timeoutMs": 50000,
+      "stopOnFail": true
+    }
+  ]
+}

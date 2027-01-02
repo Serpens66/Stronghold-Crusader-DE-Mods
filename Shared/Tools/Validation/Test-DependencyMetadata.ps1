@@ -3,6 +3,7 @@ param([string]$Workspace, [string[]]$ProjectFiles)
 $ErrorActionPreference = 'Stop'
 Write-Host '[Preflight] Checking manifest and plugin minimum dependencies...'
 if (-not $Workspace) { $Workspace = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..')) }
+$Workspace = (Resolve-Path -LiteralPath $Workspace).ProviderPath
 $selectedApiRoot = if ($env:SHCDE_BRANCH_API_ROOT) { [IO.Path]::GetFullPath($env:SHCDE_BRANCH_API_ROOT) } else { Join-Path $Workspace 'APIShared' }
 . (Join-Path $selectedApiRoot 'tools/Validation/DependencyMetadata.Common.ps1')
 function Get-DependencyRelativePath([string]$Path) {
@@ -23,10 +24,15 @@ foreach ($project in $projects | Where-Object {
         if ($infos.Count -ne 1) { throw "Ambiguous source manifest for $($project.BaseName)" }
         $manifestPath = $infos[0].FullName
     }
-    $sourceFiles = @(Get-ChildItem -LiteralPath $project.Directory.FullName -Recurse -File -Filter '*.cs' | Where-Object {
-         ('\' + (Get-DependencyRelativePath $_.FullName)) -notmatch '[\\/](tests|examples|bin|obj|BepInEx|\.local|\.work|\.release-output)[\\/]'
-    })
-    $source = ($sourceFiles | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join [Environment]::NewLine
+    # Separate providers may share the project folder. Use the evaluated input list
+    # so linked files, wildcards, conditions and exclusions follow the Release build.
+    $json = & dotnet msbuild $project.FullName -nologo -property:Configuration=Release -getItem:Compile
+    if ($LASTEXITCODE) { throw "Cannot evaluate $($project.FullName)" }
+    $items = ($json -join [Environment]::NewLine | ConvertFrom-Json).Items
+    if ($null -eq $items.Compile) { throw "Missing Compile items for $($project.FullName)" }
+    $source = $(foreach ($item in $items.Compile) {
+        [IO.File]::ReadAllText($item.FullPath)
+    }) -join [Environment]::NewLine
     if ($source -notmatch '\[BepInPlugin\(') { continue }
     $manifest = [IO.File]::ReadAllText($manifestPath) | ConvertFrom-Json
     # The diagnostic bootstrap must load without APIShared; info.json remains hard.

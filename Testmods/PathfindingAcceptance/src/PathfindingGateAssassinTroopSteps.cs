@@ -2298,6 +2298,13 @@ namespace InGameTestFramework
         // and a Chebyshev square of 10 around foreign buildings and walls (0xEE320 radius 7 + brush/2).
         private const int ReqMoatUnitClearance = 30, ReqMoatStructureClearance = 10;
 
+        internal static bool HasForeignMoatClearance((int X, int Y) center, int placer, int halfWidth, int halfHeight)
+        {
+            int radius = (int)Math.Ceiling(Math.Sqrt(halfWidth * halfWidth + halfHeight * halfHeight));
+            return ReqForeignNear(center, placer, ReqMoatUnitClearance + radius,
+                ReqMoatStructureClearance + Math.Max(halfWidth, halfHeight)) == null;
+        }
+
         // First unit of another player within the Euclidean unit radius, or first building/wall tile not owned by
         // the placing player within the structure square (any wall counts: conservative), else null. Engine lock held.
         private static unsafe string ReqForeignNear((int X, int Y) center, int placer, int unitRadius, int structureRadius)

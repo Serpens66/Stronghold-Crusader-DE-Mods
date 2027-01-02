@@ -80,7 +80,7 @@ namespace InGameTestFramework
                 int scale = BuildingScales.GetScale(eMappers.MAPPER_HOVEL);
                 var buildings = GameBuildingManagerAPI.Instance;
                 buildings.CreatePrefab(enemy, structure.X, structure.Y,
-                    eMappers.MAPPER_HOVEL, scale, 0, true, true);
+                    eMappers.MAPPER_HOVEL, scale, WorldActions.AutomaticSpriteVariation, true, true);
                 buildings.CreateWall(enemy, wall.X, wall.Y, wall.X, wall.Y, eMappers.MAPPER_WALL);
 
                 var tiles = GameTileManagerAPI.Instance;

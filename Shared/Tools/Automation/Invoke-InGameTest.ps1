@@ -262,6 +262,7 @@ $savedLog = Join-Path $evidence 'LogOutput.log'
 $desktop = [IntPtr]::Zero
 $desktopObservation = $null
 $failure = $null
+$screen = $null
 try {
     try { $locked = $mutex.WaitOne(0) }
     catch [Threading.AbandonedMutexException] { $locked = $true }
@@ -290,6 +291,7 @@ try {
     }
     $snapshots.Add((Save-InGameTestState $log (Join-Path $rollback 'previous-LogOutput.log')))
     if ($HiddenDesktop) { Prepare-TestDesktopFiles }
+    $screen = Save-InGameTestScreen
     $previousPlayerLog = if (-not $HiddenDesktop -and [IO.File]::Exists($playerLog)) { (Read-TestUnityLog).Hash }
     [IO.File]::Delete($log) # Isolate the new log with either BepInEx AppendLog setting.
     $runLogIsolated = $true
@@ -456,6 +458,10 @@ finally {
             foreach ($snapshot in $snapshots) {
                 try { Restore-InGameTestState $snapshot }
                 catch { $restorationErrors.Add($_.Exception.Message) }
+            }
+            if ($null -ne $screen) {
+                try { Restore-InGameTestScreen $screen }
+                catch { $restorationErrors.Add("Unity screen values: $($_.Exception.Message)") }
             }
             if ($restorationErrors.Count -eq 0) { Remove-InGameTestTree $rollback $bep }
         }

@@ -13,7 +13,7 @@ internal static class FormationMoveRuntimeTests
         string[] methods = { "TryStartDrag", "CompleteDragStart", "TryCompletePendingStart", "TryCaptureCommandTarget", "TryCaptureTarget",
             "EvaluateFormationTargetBounds", "IsTargetInsideNativeMap", "EvaluateCommandMode",
             "ValidateActiveDrag", "RefreshGestureSelection", "RefreshGestureSelectionLocked", "AuthorizePreview", "DiagUnconfirmedGestureCore", "ObserveNativeGroundFeedback", "CapturePreviewAdmission", "HasCurrentPreviewAdmission", "EngineRunHook",
-            "RunOriginalOnce", "RunOriginalAfterReleaseConsumed", "DiscardDeferredRelease", "AbortDrag", "AbortCommandMode", "LogCommandHandoff", "EmitCommandHandoff", "LogDispatchRejected", "OnKeyDown", "TryGetMouseButton", "PrepareFormationRelease", "RunOriginalWithDeferredRelease", "ConsumeGestureRelease", "UpdateGesture",
+            "RetireMissingRelease", "RunOriginalOnce", "RunOriginalAfterReleaseConsumed", "DiscardDeferredRelease", "AbortDrag", "AbortCommandMode", "LogCommandHandoff", "EmitCommandHandoff", "LogDispatchRejected", "OnKeyDown", "TryGetMouseButton", "PrepareFormationRelease", "RunOriginalWithDeferredRelease", "ConsumeGestureRelease", "UpdateGesture",
             "OnKeyHeld", "OnKeyUp", "PublishPreview", "PublishPreviewLocked", "ResolveDirectionAndWidth",
             "HasExplicitDirection", "ClearPreview", "FailOpen", "TryCreatePacket", "ValidatePacket", "ComputeSelectionHash" };
         string[] types = { "ActiveDrag", "PendingDragStart", "GroundTarget", "SelectionIdentity", "NativeDestination",
@@ -195,6 +195,7 @@ namespace Pathfinding.UnitCommands {
         private void ReportFormationReleaseFailure(ActiveDrag state, int operation, string reason) {}
         private void LogTargetRejection(APIShared.Internal.GroundMovePreviewRejection r,GroundTarget t) {}
         private string ToRejectionReason(APIShared.Internal.GroundMovePreviewRejection r)=>r.ToString();
+        private static readonly System.Reflection.FieldInfo rightMouseDownField=typeof(EditorDirector).GetField("RightDown"), rightMouseUpField=typeof(EditorDirector).GetField("RightUp");
         private FormationMouseState CaptureMouseState(EditorDirector d)=>new FormationMouseState(d.Left,d.RightDown,d.RightUp,d.StateRead,d.UpPending);
         private void ApplyMouseState(EditorDirector d,FormationMouseState s) {d.Left=s.LeftState;d.RightDown=s.RightDown;d.RightUp=s.RightUp;d.StateRead=s.StateRead;d.UpPending=s.UpPending;}
         private int engineRunOriginal(bool skip) {Originals++;if(BecomeReadyInsideOriginal){BecomeReadyInsideOriginal=false;APIShared.LocalSelectionAPI.Ready=true;Kill(1);}if(FormationReleaseStateModel.HasCommandRelease(CaptureMouseState(EditorDirector.instance),button)){VanillaReleases++;MutateNativeOrder(GameMap.instance.X,GameMap.instance.Y);if(ConsumeVanillaRelease)ApplyMouseState(EditorDirector.instance,FormationReleaseStateModel.Consume());}if(OriginalResult>0&&groundFrameObserver.Active)lock(speechEngineLock)ObserveNativeGroundFeedback();if(RenderInsideOriginal&&OriginalResult>0)Render();if(AbortInOriginal)AbortDrag("fixture-mid-run");if(PatrolInOriginal){PatrolInOriginal=false;GameTribeManagerAPI.Instance.Manager->r_TroopsPatrolMode=1;OnKeyUp(new UnityInputEventArgs{Key=ToKeyCode(button)});if(NewPressAfterPatrol){NewPressAfterPatrol=false;if(button==0)EditorDirector.instance.Left=1;else EditorDirector.instance.RightDown=true;OnKeyDown(new UnityInputEventArgs{Key=ToKeyCode(button)});ApplyMouseState(EditorDirector.instance,FormationReleaseStateModel.Consume());}if(MapChangeAfterPatrol){MapChangeAfterPatrol=false;commandRuntime.mapEpoch++;}}return OriginalResult;}
@@ -234,7 +235,7 @@ namespace Pathfinding.UnitCommands {
             *GamePlayerManagerAPI.Instance.Cursor=new GameCursorManager {r_IsCursorInGame=coherent?1u:0u,r_MouseTileX=(uint)x,r_MouseTileY=(uint)y};
         }
         private bool Render()=>markerRenderer.Authorization?.Invoke()??false;
-        private void Tick()=>EngineRunHook(false);
+        private void Tick()=>EngineRunHook(engineRunOriginal, false);
         private void Release() {var d=EditorDirector.instance;if(button==0)d.Left=3;else d.RightUp=true;OnKeyUp(new UnityInputEventArgs {Key=ToKeyCode(button)});Tick();}
         private static void Kill(int id,bool keepSnapshot=false,bool removed=false,bool animation=false) {
             if(animation)APIShared.UnitAccess.Units[id].DeathMarker=1;else APIShared.UnitAccess.Units[id].Alive=false;
@@ -406,6 +407,31 @@ namespace Pathfinding.UnitCommands {
             var outside=Fresh();GameMap.instance.X=-1;outside.TryStartDrag(1);Check(outside.drag==null,"Out-of-map start captured");
             var fail=Fresh();fail.TryStartDrag(1);fail.Tick();fail.Render();fail.RejectPacket=true;fail.Release();Check(fail.Dispatched==0&&fail.VanillaReleases==0,"Owned packet failure retargeted native release");
             foreach(int commandButton in new[]{0,1}) {
+                var lost=Fresh(commandButton);lost.TryStartDrag(commandButton);lost.Tick();
+                var waiting=lost.drag;
+                lost.OnKeyUp(new UnityInputEventArgs{Key=lost.ToKeyCode(commandButton)});
+                Time.frameCount++;lost.RetireMissingRelease(waiting);
+                Check(lost.drag==waiting,"Retired before EditorDirector could deliver the release");
+                Time.frameCount++;
+                if(commandButton==0)EditorDirector.instance.UpPending=true;else EditorDirector.instance.RightUp=true;
+                lost.RetireMissingRelease(waiting);
+                Check(lost.drag==waiting,"Retired an unread release");
+                EditorDirector.instance.UpPending=false;EditorDirector.instance.RightUp=false;
+                lost.RetireMissingRelease(waiting);lost.Tick();
+                Check(lost.drag==null&&lost.Dispatched==0&&lost.VanillaReleases==0,"Missing edge retained or replayed");
+                foreach(bool reject in new[]{false,true}) {
+                    var overlap=Fresh(commandButton);overlap.TryStartDrag(commandButton);overlap.Tick();
+                    overlap.RejectPacket=reject;
+                    var mouse=EditorDirector.instance;
+                    if(commandButton==0) mouse.RightDown=true;
+                    else {mouse.Left=1;mouse.StateRead=false;mouse.UpPending=true;}
+                    overlap.Release();
+                    Check(overlap.Dispatched==(reject?0:1)&&overlap.VanillaReleases==0&&overlap.drag==null,
+                        "Overlapping press duplicated or lost the formation");
+                    Check(commandButton==0 ? mouse.RightDown&&!mouse.RightUp&&mouse.Left==0 :
+                        mouse.Left==1&&!mouse.StateRead&&mouse.UpPending&&!mouse.RightUp,
+                        "Consuming the command cleared the opposite click");
+                }
                 foreach(bool keyUpEvent in new[]{false,true}) {
                     var f=Fresh(commandButton);f.TryStartDrag(commandButton);
                     f.SetFeedback(kind:5,command:17,detail:-10,file:0xAC,image:0x41);f.Tick();

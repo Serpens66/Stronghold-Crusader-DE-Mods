@@ -23,6 +23,12 @@ Complete AI starting castles use the configured "Both" production choices for th
 ### Complete storage sections in prebuilt AI castles
 In new games with complete AI starting castles, Vanilla leaves out some stockpile, granary, and armoury sections planned in the AIV. This enabled-by-default host fix adds them once the neighbouring storage section is ready, using the normal placement rules; blocked spots stay empty. Loaded games and storage buildings destroyed later are not affected.
 
+### AI buys missing goods
+
+This host setting is on by default and is most useful when you change building costs. It also covers custom goods required for recruitment. With APIShared 0.118.1 or newer, the AI uses existing stock first and pays for any shortfall directly when placing the order. The purchased goods never enter storage, so even an AI set to sell everything can use them.
+
+The AI needs a working market, enough gold and an active buy offer for any missing mod goods. It cannot use this feature to buy the materials for its first market. High prices or unavailable goods can still stall construction or recruitment. The AI keeps its usual building plans and equipment requirements.
+
 ### Snake2 stockpile
 
 Moves the second stockpile in the built-in Snake2 castle one tile so it touches the starting stockpile and can be built. The fix is on by default. The host can toggle it under **AIV Fixes** and the change takes effect in the next game.
@@ -77,6 +83,12 @@ Under **Host → Gates and siege rules → Fixes**, the host can switch these tw
 
 - **Prevent duplicate engineers** keeps engineers assigned when they finish building a catapult, trebuchet or fire ballista, and prevents all eight siege engine types from taking engineers who already operate another engine or man a tent. AI harassment groups wait until their engineers have finished recruitment before building, helping the AI keep sending siege engines instead of accumulating unused engineers near the guild. Engineers become available again after dismounting. This enabled-by-default host fix also protects new assignments after loading a save; it does not repair crews already duplicated in that save.
 - **Crew loss in fires** makes engineers die with their siege engine when it burns down while they are operating it. It covers catapults, trebuchets, mangonels, siege towers, battering rams, portable shields, ballistas and fire ballistas.
+
+### Place tower weapons on occupied towers
+
+In Vanilla, you cannot place a mangonel or ballista on a tower when units stand on every tile of its roof. With this fix, you can place it without moving the units away first. The units stay on the tower. All other rules remain: the weapon still needs a large tower of your own without another weapon, and it costs the same.
+
+The host option **Tower weapons on occupied towers** is enabled by default under **Host → Gates and siege rules → Fixes**.
 
 ### Restore stone and iron after wall removal
 
@@ -374,7 +386,9 @@ Both displays hide with the HUD and start off each time you launch the game. To 
 The troop HUD displays current and maximum health for the selected units. Health is combined separately for each visible troop type and the current value is colored green, yellow, or red according to the remaining proportion.
 
 ### Show marked foreign troops in the troop HUD
-The enabled-by-default per-player option shows the counts and player colours of marked troops belonging to other players. Their health is shown when **Show selected unit health** is enabled. This display does not give you control over those troops.
+This per-player option is on by default. It groups marked troops by player and troop type, showing their numbers, player colours and, if **Show selected unit health** is enabled, their health.
+
+**Right-click** a group to remove it from your selection. **Left-click** to keep only that group. Both work while the game is paused. With **Jump to selected troops from the troop HUD** enabled, **middle-click** to centre the camera on the group. Selecting another player's troops gives you no control over them.
 
 ### Show health bars for damaged units and buildings
 Press Alt+H to show health bars for visible damaged units and buildings without selecting them. Press it again to turn the display off. The display starts off each time you launch the game, and you can change the shortcut in the local mod settings. Fully healed objects and decorative units do not gain a bar from this option.
@@ -410,7 +424,7 @@ Adds "Customize" Button to custom and coop trails. Allows to use custom AI as Al
 
 ## Compatibility
 
-This mod requires **Script Extender 2.14.4 or newer** and **APIShared 0.101.0 or newer**. Subscribe to APIShared separately when using the Steam modpack.
+This mod requires **Script Extender 2.14.4 or newer** and **APIShared 0.105.0 or newer**. Subscribe to APIShared separately when using the Steam modpack.
 
 All multiplayer participants need matching modpack and APIShared versions. Gameplay timing follows the match's simulation time, keeping movement and other timed features consistent between players with different frame rates.
 

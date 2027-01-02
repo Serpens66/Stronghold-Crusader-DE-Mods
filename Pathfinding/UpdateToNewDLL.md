@@ -2,6 +2,16 @@
 
 Momentaufnahme vom 07.11.2026, zusammengeführt aus den `UpdateToNewDLL.md` von MoatMove und BugfixesAndQoL. Verträge, RVAs und Herleitungen gelten für den dort genannten Native-Hash. Datierte Abschnitte sind historische Nachweise und nennen die damaligen Besitzer (MoatMove, BugfixesAndQoL). Heute besitzt Pathfinding alle hier beschriebenen Hooks und Verträge. In den Abschnitten unter „Aus MoatMove“ liegen Pfade `src/...` jetzt unter `src/Engine/...`; die DLLs heißen `PathfindingAnchor.dll` und `PathfindingAssassin.dll`.
 
+## Wegdaten beim Kartenstart und Laden
+
+Auf FBCB9319 kann die erste Besitzersuche vor der ersten Einheit liegen.
+Bei einem neuen Spiel und nach dem Laden den ersten Aufbau der Spielermasken
+vergleichen. Die Richtungsbytes bei 0x51890D0 können sich zwischen den ersten
+beiden Simulationsschritten ohne Kachelmeldung ändern. Die erste vollständige
+Messung vor dem normalen abschnittsweisen Vergleich beibehalten. Im Koop auf
+AcrossTheStream den Weg 401,136 nach 401,137 und die Gegenrichtung kontrollieren.
+Siehe DIRECTION_FINALIZATION.md und die Startfälle in AnchorIntegrationTests.
+
 ## Eigentümer in diesem Mod
 
 Die nativen Befehls-Hooks gehören `UnitCommands`; die verwalteten Publisher-Grenzen gehören `Core/TribeCommandDispatchBoundary`. Der Engine-Provider (`src/Engine`) installiert selbst keinen Hook. Nativer Fehlschlag schaltet das betroffene Teilfeature ab, Vanilla übernimmt. Neu seit der Zusammenführung: Ohne Grabenquerung veröffentlicht der Kern Bodenwege nur bei `+0x84 == 0` (`0xF4930`-Grabenmodus bleibt Vanilla, `GROUND_ROUTE_BUILDERS.md`), siehe `BuildEngineRoute`.
@@ -972,12 +982,19 @@ resume 0x8E8B7 (mask `49B8000000108001000C 490FA3C0 7230` validated), accepted c
 edge 0x8E843 plus the fall-through from 0x8E8A0 (byte-wise rel8/rel32 scan, 12.12.2026). Live registers: CL
 overTopHalf (0x2D4D78), DL Ctrl ([RSP+0xE8]), R14 representative of 0x18D460, RSI = R14*0x490, R12 unit
 manager; the stub saves all volatile registers, XMM0-5 and flags like 0x8E207 (same aligned frame of
-0x8C5F0). Ladder-capable types are read once from the DWORD table 0x32BDB0 (0x181E00) of the load image.
+0x8C5F0). Ladder-capable units are asked live through APIShared `UnitPathTraits.CanUnitUseConnection` (table 0x32BDB0, reader 0x181E00).
 The witness is FortificationMovePriority's (building 0, member rule DirectTile) restricted to members that
 pass Vanilla's single-unit gate; it is consumed at 0x8F325 like the roof priority. Requires the roof priority
 to be installed; otherwise Error PATHFINDING_WALL_MOVE_PRIORITY_UNAVAILABLE and Vanilla. A changed image must
 re-audit the gate order 0x8E82E..0x8E8F1, the mask, the table and the register contract; hash-bound, no
 pattern fallback (register liveness cannot be proven by a signature).
+
+Ladderman wall move (25.12.2026, same file): inline hook at 0x8E734, 14 bytes `486305FD369803 488D3D6E06FD03`
+(MOVSXD RAX,[3A11E38]; LEA RDI,[405EDB0]), preceded by `85C0 744A` (validated), resume 0x8E742, accepted continuation
+0x8EF78. Vanilla's placing branch for any selected ladderman (0x18DBB0 at 0x8E72B); only edge is the fall-through from
+0x8E732 (byte-wise rel8/rel32 scan). Same frame and live registers as 0x8E8A8, but CL/DL are not loaded yet: the stub
+reads overTopHalf at 0x2D4D78 and Ctrl at [RSP+0xE8] itself. Both displaced instructions are RIP-relative and re-emitted
+with their absolute targets. Failure: Error PATHFINDING_LADDERMAN_WALL_MOVE_UNAVAILABLE and Vanilla's placing.
 
 Formation climb confirmation (12.12.2026, G18/FOR-01, `FormationClimbMoveAllowed`): the accepted
 ground/structure branch (edges 0x8F360/0x8F367) reaches 0x8F419; with wall hover 0x3A11E34 == 1 it
@@ -1993,14 +2010,15 @@ Owner: `SlotlessLadderCandidate`, `NativeLadderHooks`, `NativeLadderBridge`; API
 | `0x19AB10` (10 bytes) | Climb tick detour; bridge continues at `0x19AB4A` |
 | `0x185691` (14 bytes) | Arrival inline hook; continuations `0x1856AE` (stock) / `0x1856B8` (private climb) |
 | `0x188355` (19 bytes) | Building-attack completion inline hook; continuations `0x188368`, `0x188384`, `0x18838A` |
-| `0x30620` (6 bytes) | Outpost tribe update (manager, tribe id), scope for failed leader queries only. Verify caller 30B61, non-overlap with 30675, E2610 calls 3E6A9 (10 bytes), DA1F9 and DA47C (9 each), mode 0 and component order. |
 | `0xCF400` (7 bytes) | AI siege keep-access detour |
 | `0x3B450` (6 bytes) | AI siege assault detour |
+| `0x30620` (6 bytes) | Outpost tribe update (manager, tribe id), scope for failed leader queries only. Verify caller 30B61, non-overlap with 30675, E2610 calls 3E6A9 (10 bytes), DA1F9 and DA47C (9 each), mode 0 and component order. |
 | `0x19895C`, `0x3C7B1`, `0x3C805`, `0x3C839`, `0x18569F` | Observed continuation spans (hash-pinned, NativeSiteRegistry Observe) |
 | `0x8E872`, `0x8E8EF`, `0x8F1C4` | Move cursor dispatcher query returns (PCL broker `slotless-ladder-move-cursor`) |
 | `0x8D71D`, `0x8D54E`, `0x8EC064`, `0x8EEF90` | Unit-attack cursor query return, picker arguments, picked count/IDs |
 | `0x18E859` (18 bytes) | Spearman ladder defence inline hook in the ladder search `0x18E760` (`SlotlessLadderDefense.cs`): `MOVSX R8D,[RBX+RSI+8EA]`, `MOV EDX,ECX`, `LEA RCX,[0x60AD660]`. Portal id != 0 or a non-slotless answer: re-emitted instructions and the stock call at `0x18E86B` (`0xE2C60`, only caller `0x18E760`). Slotless ladderman accepted: continue at `0x18E870` (`TEST EAX,EAX`) with EAX = 1. Live registers R14 = ladderman id, ECX = spearman component, RSI unit manager, RBX = id * 0x490. No direct edge targets the span interior (byte-wise rel8/rel32 scan of the executable section, 12.12.2026). Observe span `0x18E86B` (13 bytes, call + test + jz). Offline: `tests/LadderDefense.Tests` executes the generated stub on the copied bytes |
 | `0x11B75A` | Return of the group leader's `0xE2610` call at `0x11B755` inside `0x11B520` (PCL broker `slotless-ladder-group-move`, `SlotlessLadderGroupMove.cs`). Answer only for original result 0 and mode != 0: target PCL with path manager `+0xC0 = 0`, so `0xDF720` at `0x11B7C7` returns its sentinel 200 at `0xDF75D` without writes. Depends on: `0x11B520` reads `+0x2C` (player), leader `+0x5A`, and consumes the E2610 result only as zero/nonzero plus the DF720 argument (audited 12.12.2026) |
+| `0xDC900` (0x45C bytes), `0xDCAC0` | Ladder place search of the order AttachLadderToWall and the return of its `0xE2610` call (PCL broker `slotless-ladder-placement`, `SlotlessLadderPlacement.cs`). The body is SHA-256 pinned and called once before the order. Depends on: result triples from path manager `+0x1B344` (place, wall, unused) with places at a wall first, a flood depth of at most 10, and a result that is tested for zero only (audited 24.12.2026). `0x11E960` case `0x18` passes the leader's current PCL and player. It writes the place to unit `+0x934`/`+0x936` and state `0x67` before `0x196280`; `SlotlessLadderRuntime` reads both to keep the order across a ladder. Case `0x18` calls `0x123090` right after the search; for places behind ladders the existing detour keeps the list itself, because `0x123090` drops places without a ground route. For human players with improved manual commands `OrderLadderPlaces` then sorts the remaining list by the distance to the ordered wall tile; depends on case `0x18` dealing out the list in order and reading only place and wall (25.12.2026). The distance is that of the wall the ladder will lean on (`LeaningWall`), not of the listed one: `0xDC900` lists the first wall in the order E, W, S, N (table `0x3123B0`), but `0x6A560` leans the ladder on the first tile with `(flags & 0x400102) == 0x100` in the order N, S, E, W, NE, NW, SE, SW (table `0x2D4D40`; 30.12.2026) |
 
 Route graph (WEG-05, 12.12.2026): no new RVA. The landing replan relies on the audited call `0x196280(+0x744, +0x746, 0)` at `0x19B156` inside the hooked climb tick `0x19AB10` (after `0x187110` committed the exit tile as Current; [PORTAL_TABLE.md](../_inspect/CrusaderDE-Native-Baseline/sem/FBCB9319/knowledge/PORTAL_TABLE.md#state-when-the-post-climb-replan-starts-confirmed)); the Extender reports it as `UnitMoveHere`. A changed image must re-audit that the climb tick still replans to `+0x744` from the landing tile, otherwise ladder chains end at the landing tile.
 
@@ -2020,7 +2038,7 @@ No code RVA. Data contract, hash-bound with the slotless ladder hooks (no sessio
 
 The running match's slotless save record uses the existing actor byte values 0 (reserved) and 1 (climbing), and adds 2 (waiting). Waiters are written in admission order. Saves without waiting actors may retain record version 1. The multiplayer admission ID distinguishes the changed simulation contract.
 
-For a normal player Move onto a wall through a private or borrowed native ladder, the existing target-component slot flood is consumed before assigning overflow. A dry admitted ascent whose exit is in that component supplies a proved path to the ladder foot. A second bounded flood checks each directed ground edge against live routing rules. A replacement foot destination uses the entry witnessed by the route graph, even if the group balances actual ascents across several ladders. If APIShared tile rules are active, the ordinary ground command can fall back to a native builder that does not honor them, so the allocator keeps upper-wall placement. Groups with exact Assassin or moat route receipts retain their normal upper allocation because an unsuitable slot can advance the shared cursor without filling it. Foot-side placements use the directed dry flood without a tile-distance filter around the ladder or the wall. Foot-side orders use the ordinary `196280` call with their own markers and leave ladder reservations untouched. Interior targets still use their full ladder routes. Friendly completed moat targets also use the existing per-member path and common mover. Their candidate placement uses audited directed wet and dry tile edges. The simulation refreshes portal access before each group or dry ladder-foot flood, independently of local cursor history. Wall placement shares the 32 native Assassin slot probes across the entire command, including repeat candidates. Once exhausted, remaining climbers retain the admitted click if the deck still has slots. The simulation agreement for these changed synchronized Move results is `slotless-ladder-v10`. Hook spans and save data are unchanged.
+For a normal player Move onto a wall through a private or borrowed native ladder, the existing target-component slot flood is consumed before assigning overflow. A dry admitted ascent whose exit is in that component supplies a proved path to the ladder foot. A second bounded flood checks each directed ground edge against live routing rules. A replacement foot destination uses the entry witnessed by the route graph, even if the group balances actual ascents across several ladders. If APIShared tile rules are active, the ordinary ground command can fall back to a native builder that does not honor them, so the allocator keeps upper-wall placement. Groups with exact Assassin or moat route receipts retain their normal upper allocation because an unsuitable slot can advance the shared cursor without filling it. Foot-side placements use the directed dry flood without a tile-distance filter around the ladder or the wall. Foot-side orders use the ordinary `196280` call with their own markers and leave ladder reservations untouched. Interior targets still use their full ladder routes. Friendly completed moat targets also use the existing per-member path and common mover. Their candidate placement uses audited directed wet and dry tile edges. The simulation refreshes portal access before each group or dry ladder-foot flood, independently of local cursor history. Assassins with a proved approach share directed deck reachability for the current placement only. Unproved slots still require individual validation. The simulation agreement is `slotless-ladder-v17` (ladder places sorted by the wall of `0x6A560`, unchanged save schema). Manual melee orders distinguish native contact and approach-only entries (DBC60, DA020). Unit replacements use the native movement-only continuation at 0x11EFE1, building approaches use a zero footprint. The unused flood tail is not a list of candidates.
 
 The existing `181890` / `F03C0` recovery hooks retain the native result for ordinary unstacking. For a live ladder-capable unit on dry ground with a marker on the same dry component, the matching `F03C0` call in `181890` identifies collision recovery. Its early skip uses the same tile occupant ID comparison as `181890`, without requiring the ID in the executing-unit scratch or resolving an occupying actor. `F03C0` floods by building-layer membership and placement flags, so a candidate can also be dry ground in a different pathing component. From a component with an eligible private or borrowed ladder ascent, an off-component or non-dry recovery destination is replaced by a free, directed-reachable ground tile in the original component. The original ground result is kept when already on that component. Only the audited `F03C0` result triple changes.
 
@@ -2100,17 +2118,6 @@ layouts above. Facts: baseline `knowledge/CRENELATED_WALLS.md`, section on siege
   `0x4DDD350`, `0x4E2B870`) and calls `0xE7530` (entry `40 53 55 56 57 48 83 EC 28`) for spacing. Update checks:
   the tower block `0x10E9CD..0x10EC3B`, consumers `0x111F20`/`0x122B40` case 0x414 and these layouts.
 
-## Ladder search scratch (0.1.44)
-
-FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2 only.
-At tribe target Pre, before 11E960 case 18 runs DC900, clear exactly 500 triples
-at path manager 60AD660 + 1B344 (12 bytes each, exclusive end 1CAB4).
-DC900 may emit clamp(2 * laddermen, 50, 500) records without a terminal zero.
-123090 reads until a zero tile. Recheck the capacity, stride, adjacent direction queue
-and event timing before accepting another image. No change to ordering or permissions.
-
 ### Siege paths through ladders on maps with obstructed keeps
 
-CF360 and CF400 read the door tile of each keep at player resource offset 0x1E0 (manager displacement 0x12EDA0). The keep origin at 0xA0 can have component zero while the entrance has a valid component. Preserve the native direction from defender door to attacker door. The main hotfix adds the outpost detour and changes the simulation agreement to `slotless-ladder-v10-hotfix1`. Existing save records are unchanged.
-
-Run the paired MP-ladder-ai-siege, MP-ladder-ai-post, MP-ladder-ai-building and MP-ladder-ai-chain fixtures in Testmods/PathfindingAcceptance with the main Pathfinding package and matching main APIShared SDK.
+CF360 and CF400 read the door tile of each keep at player resource offset 0x1E0 (manager displacement 0x12EDA0). The keep origin at 0xA0 can have component zero while the entrance has a valid component. Preserve the native direction from defender door to attacker door. Verify with MP-ladder-ai-siege and MP-ladder-ai-post.

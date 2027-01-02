@@ -15,3 +15,23 @@ Each building gate first tests gameplay mode `0x10`, then selected building ID. 
 The audited hook spans have no incoming control-flow edge into an instruction interior in the current Ghidra reference export. The installed RedBird `X64InlineHook` treats `HookSize` as a minimum of 14 bytes and rounds to complete instructions. Candidate hooks must validate the actual displaced lengths of 17, 17 and 24 bytes, preserve Vanilla branch targets and verify the generated stubs before publication. The planned active path bypasses only the selection gate when `0 < current HP < max HP`; the disabled path replays all displaced instructions. No in-game result is claimed here.
 
 Further unit audit: `GameUnit.r_UnitChimp` is the unsigned type word at record offset `0x8A` (image base `+0x67E8AE6+index`). The native unit initialization helper at RVA `0x19A240` assigns the same type-derived value to current and maximum HP, sets cached health percentage to 100, and sets the cached bar to ten blocks. The renderer uses that cached bar value, so a mod that means to show only visually damaged bars must additionally require fewer than ten blocks. The installed enum maps crow/seagull to `48/49`, ghost to `54`, chicken/mother/child to `62..64`, and burning animal big/small to `68/69`. These field and enum observations are static; no live HP snapshot of a mother or child was obtained.
+
+## Demolisher shield, independent pool (FBCB9319)
+
+Static evidence only. UInt16 at GameUnit+45A / manager + slot*490 + AB6.
+Spawn clears a wider field at 1800E6, then 1801D7..1801EA sets 40000 for
+type 55 hex. The Extender default governs this immediate. Separately 195D10
+restores state and loads the requested type at +922. 195DD9..195DEF writes
+40000 for that type or zero otherwise. Call sites 6D87A, 6F65C and 183C98.
+17CF95 tests nonzero. 19307E..1930EF reads unsigned, breaks or subtracts
+on shield contact. Fire at 192489..1924A1 saturating-subtracts 100.
+1A1A65..1A1AA1 selects the shield sprite for nonzero health with index
+0x1A1 + floor(10 * value / 40000). The constant divisor does not consult the
+spawn setting. 14F6ED is a branch displacement, not another shield reader.
+1A1596 computes RBP = R13 * 490h. R13 retains the slot through 1A1A72.
+RDI is the image base. The global ID is at RDI + RBP + 67E8AF0h and the
+shield at RDI + RBP + 67E8EB6h. The nonzero path consumes EAX, stores -52
+at RSP+74h and supplies the quotient in EDX to 1A1A89. The zero branch
+skips to 1A1AA4. At 195DD9 the type comparison supplies the flags needed
+by CMOVNE AX,SI at 195DE8 across the immediate load. The store at 195DEF
+remains independent of the body health fields.

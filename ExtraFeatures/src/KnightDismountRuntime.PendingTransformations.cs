@@ -186,6 +186,8 @@ namespace ExtraFeatures
         private static void PersistentMapUnload(APIShared.MissionLifecycleNotification args)
         {
             Volatile.Write(ref selectionSessionId, 0);
+            // A repair never outlives its world (APIShared ends it with the world, without a completion callback).
+            knightRepairing = false;
             KnightDismountRuntime runtime = activeRuntime;
             if (runtime == null || args == null)
                 return;
@@ -197,6 +199,46 @@ namespace ExtraFeatures
                 runtime.selectionTransfers.Clear();
             }
         }
+
+        // Multiplayer repair: pending transformations are managed state outside Vanilla's repair data, so after a divergence one
+        // peer may still hold a transformation another peer cancelled. At the repair start (before executed Chore54, on every
+        // peer in the same tick; the host packs its repair data only later, in repair state 10 via 0x27960) every peer cancels
+        // and refunds them, so the repaired world carries the refunds and no peer keeps a transformation another one lost.
+        // Until the completion (after executed Chore67) new transformations are refused: Chores already selected for this tick
+        // still run after Chore54.
+        private const string KnightResyncId = "knight-transformations";
+        private static bool knightResyncRegistered;
+        private static volatile bool knightRepairing;
+
+        // Unity thread in LibraryLoaded, after APIShared's native initialization and before the first world.
+        private void RegisterKnightResync()
+        {
+            if (knightResyncRegistered)
+                return;
+            knightResyncRegistered = APIShared.Multiplayer.MultiplayerResyncEvents.TryRegister(ExtraFeaturesPlugin.PluginGuid,
+                KnightResyncId, PersistentResyncStarted, PersistentResyncCompleted, out string reason);
+            if (!knightResyncRegistered)
+                LogError("Knight transformation multiplayer repair is unavailable; a repair keeps pending transformations: " + reason);
+        }
+
+        // Engine-serialized native caller thread inside the engine run (the monitor is re-entrant there).
+        private static void PersistentResyncStarted()
+        {
+            if (!Shared.GameplayModActivationGate.Snapshot.IsRealMultiplayer)
+                return;
+            knightRepairing = true;
+            KnightDismountRuntime runtime = activeRuntime;
+            if (runtime == null)
+                return;
+            lock (EngineLock.Gate)
+            {
+                // Orders of a loaded save that no tick has adopted yet are pending too.
+                runtime.RestoreReservations();
+                runtime.CancelAllPending("multiplayer-repair", refundGold: true, releaseReservedHorse: true);
+            }
+        }
+
+        private static void PersistentResyncCompleted() => knightRepairing = false;
 
         private static void PersistentMapStarted(APIShared.MissionLifecycleNotification args)
         {
@@ -234,6 +276,13 @@ namespace ExtraFeatures
             if (snapshots == null || snapshots.Count == 0 ||
                 (action != MountAction && action != DismountAction))
             {
+                return;
+            }
+
+            // Same decision on every peer: the repair flag changes only at the common repair boundaries.
+            if (knightRepairing)
+            {
+                LogWarning($"Knight transformation refused during a multiplayer repair: reason={reason}, playerId={playerId}, units={snapshots.Count}.");
                 return;
             }
 

@@ -204,3 +204,18 @@ stale outside the update path or contain its initialization sentinel.
 CrusaderArena separately recorded these rows persisting while storage was
 full, then disappearing for the goods taken by a new stockpile.
 [Starting-goods reader and observation](https://github.com/hesamsheikh/CrusaderArena/blob/72ee0c2eb1bab8a061af748b6286c03ddaf418c6/docs/reader.md#what-a-sample-contains)
+
+## Indirect jumps and reference index coverage [Vanilla facts]
+
+Static check on 2026-12-26 against the installed FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2 image. In generation gA47C2D5DE1CB the SQLite xrefs query by binary_hash and from_rva lacks computed jump edges for five of the six sites below. At 0x106C34 the index records all four distinct targets but the instruction facts omit the jump. Decode the indexed dword load, image-base addition and JMP RCX with Capstone 5.0.7. Read little-endian uint32 RVAs at the table, after applying the byte selector where present. The last two columns describe static data, without claiming every slot is reachable.
+
+| JMP RVA | Base | Selector RVA and size | Table RVA | Target RVAs in slot order |
+|---|---|---|---|---|
+| 0x780CE | RDX | 0x79914, 405 bytes | 0x798F4 | 0x7820C, 0x780D0, 0x786F0, 0x78334, 0x7833C, 0x78519, 0x78309, 0x78586 |
+| 0x9B401 | R12 | 0x9BA24, 94 bytes | 0x9BA1C | 0x9B403, 0x9B45F |
+| 0x9B6DB | R12 | 0x9BA8C, 94 bytes | 0x9BA84 | 0x9B50F, 0x9B6DD |
+| 0xACC04 | RBX | 0xACDFC, 39 bytes | 0xACDE8 | 0xACC06, 0xACC0D, 0xACC14, 0xACC1B, 0xACCC9 |
+| 0x106C34 | R10 | direct index, unsigned upper bound 6 | 0x106D44 | 0x106C6D, 0x106C9F, 0x106CD1, 0x106D03, 0x106CD1, 0x106CD1, 0x106C6D |
+| 0x190351 | RBP | direct index from R11D | 0x190498 | 0x190353, 0x190378, 0x19039B, 0x1903BE, 0x1903E1, 0x1903FD, 0x190415, 0x19042D, 0x190445, 0x19045D |
+
+All four byte maps were read in full. Their maxima are 7, 1, 1 and 4. The ten contiguous code RVAs at 0x190498 are confirmed as data. Reachable values of R11D were not established here. The five sites other than 0x106C34 can be located in the instruction facts by decoding indirect jumps without recorded targets. Following additional control flow from PE entries and table targets also exposes 0x106C34. The evidence supplements the index for this image only.

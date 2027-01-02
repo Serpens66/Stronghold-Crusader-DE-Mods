@@ -1,0 +1,330 @@
+{
+  "enabled": true,
+  "quitWhenDone": true,
+  "series": "MP-raid-recovery",
+  "role": "host",
+  "relay": [
+    {
+      "from": "client",
+      "step": "issued",
+      "checkpoint": "client-training"
+    },
+    {
+      "from": "client",
+      "step": "save-file",
+      "checkpoint": "client-training-save"
+    },
+    {
+      "from": "host",
+      "step": "leave-first",
+      "checkpoint": "host-training-left"
+    },
+    {
+      "from": "client",
+      "step": "restored",
+      "checkpoint": "client-training-restored"
+    }
+  ],
+  "steps": [
+    {
+      "id": "menu",
+      "do": "WaitMainMenu",
+      "timeoutMs": 180000,
+      "stopOnFail": true,
+      "allowErrors": true
+    },
+    {
+      "id": "observe",
+      "do": "Observe.Arm",
+      "timeoutMs": 30000,
+      "stopOnFail": true,
+      "args": [
+        "25",
+        "3"
+      ]
+    },
+    {
+      "id": "hold",
+      "do": "Raid.ArmHold",
+      "args": [],
+      "timeoutMs": 170000,
+      "stopOnFail": true
+    },
+    {
+      "id": "host",
+      "do": "Mp.Host",
+      "args": [
+        "DoHostDefault",
+        "private"
+      ],
+      "timeoutMs": 70000,
+      "stopOnFail": true
+    },
+    {
+      "id": "map",
+      "do": "Lobby.SelectMap",
+      "args": [
+        "4spielerkarte.map"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "members",
+      "do": "Mp.WaitMembers",
+      "args": [
+        "2"
+      ],
+      "timeoutMs": 300000,
+      "stopOnFail": true
+    },
+    {
+      "id": "sultan",
+      "do": "Lobby.AddAI",
+      "args": [
+        "6",
+        "1"
+      ],
+      "timeoutMs": 30000,
+      "stopOnFail": true
+    },
+    {
+      "id": "teams",
+      "do": "Lobby.AllyHumans",
+      "timeoutMs": 30000,
+      "stopOnFail": true
+    },
+    {
+      "id": "places",
+      "do": "Lobby.StartPositions",
+      "args": [
+        "0",
+        "1",
+        "2"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "speed",
+      "do": "Lobby.GameSpeed",
+      "args": [
+        "80"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "autotrade",
+      "do": "Lobby.AutoTrade",
+      "args": [
+        "off"
+      ],
+      "stopOnFail": true
+    },
+    {
+      "id": "prebuild",
+      "do": "Lobby.Prebuild",
+      "timeoutMs": 30000,
+      "stopOnFail": true,
+      "args": [
+        "mp"
+      ]
+    },
+    {
+      "id": "settle-lobby",
+      "do": "Wait",
+      "args": [
+        "3500"
+      ],
+      "timeoutMs": 10000,
+      "stopOnFail": true
+    },
+    {
+      "id": "ready",
+      "do": "Mp.Ready",
+      "args": [
+        "after-peers"
+      ],
+      "timeoutMs": 180000,
+      "stopOnFail": true,
+      "allowErrors": true
+    },
+    {
+      "id": "play",
+      "do": "Lobby.Play",
+      "timeoutMs": 240000,
+      "stopOnFail": true
+    },
+    {
+      "id": "real-mp",
+      "do": "Mp.ExpectRealMultiplayer",
+      "stopOnFail": true
+    },
+    {
+      "id": "mission",
+      "do": "Observe.Mission",
+      "timeoutMs": 30000,
+      "stopOnFail": true
+    },
+    {
+      "id": "sync",
+      "do": "WaitTicks",
+      "timeoutMs": 50000,
+      "stopOnFail": true,
+      "args": [
+        "1"
+      ]
+    },
+    {
+      "id": "issued",
+      "do": "Raid.WaitHold",
+      "args": [
+        "before"
+      ],
+      "timeoutMs": 170000,
+      "stopOnFail": true
+    },
+    {
+      "id": "client-training",
+      "do": "Paired.WaitCheckpoint",
+      "args": [
+        "client-training"
+      ],
+      "timeoutMs": 30000,
+      "stopOnFail": true
+    },
+    {
+      "id": "save-file",
+      "do": "Mp.SaveConfirmed",
+      "timeoutMs": 60000,
+      "stopOnFail": true
+    },
+    {
+      "id": "client-file",
+      "do": "Paired.WaitCheckpoint",
+      "args": [
+        "client-training-save"
+      ],
+      "timeoutMs": 90000,
+      "stopOnFail": true
+    },
+    {
+      "id": "capture-training-reference",
+      "do": "WaitTicks",
+      "args": [
+        "10"
+      ],
+      "timeoutMs": 30000,
+      "stopOnFail": true
+    },
+    {
+      "id": "leave-first",
+      "do": "QuitToMenu",
+      "timeoutMs": 50000,
+      "stopOnFail": true
+    },
+    {
+      "id": "host-reload",
+      "do": "Mp.Host",
+      "args": [
+        "DoHostDefault",
+        "private"
+      ],
+      "timeoutMs": 70000,
+      "stopOnFail": true
+    },
+    {
+      "id": "reload-members",
+      "do": "Mp.WaitMembers",
+      "args": [
+        "2"
+      ],
+      "timeoutMs": 300000,
+      "stopOnFail": true
+    },
+    {
+      "id": "reload-ready",
+      "do": "Mp.Ready",
+      "args": [
+        "after-peers"
+      ],
+      "timeoutMs": 180000,
+      "stopOnFail": true,
+      "allowErrors": true
+    },
+    {
+      "id": "load",
+      "do": "Mp.LoadSave",
+      "args": [
+        "saved-settings"
+      ],
+      "timeoutMs": 120000,
+      "stopOnFail": true
+    },
+    {
+      "id": "reload-mp",
+      "do": "Mp.ExpectRealMultiplayer",
+      "stopOnFail": true
+    },
+    {
+      "id": "reload-visible",
+      "do": "Mp.WaitSaveVisible",
+      "args": [
+        "1"
+      ],
+      "timeoutMs": 30000,
+      "stopOnFail": true
+    },
+    {
+      "id": "reload-ticks",
+      "do": "WaitTicks",
+      "args": [
+        "35"
+      ],
+      "timeoutMs": 30000,
+      "stopOnFail": true
+    },
+    {
+      "id": "held",
+      "do": "Raid.WaitHold",
+      "args": [
+        "loaded"
+      ],
+      "timeoutMs": 170000,
+      "stopOnFail": true
+    },
+    {
+      "id": "restored",
+      "do": "Raid.WaitHold",
+      "args": [
+        "ready"
+      ],
+      "timeoutMs": 170000,
+      "stopOnFail": true
+    },
+    {
+      "id": "observe-after",
+      "do": "WaitTicks",
+      "args": [
+        "250"
+      ],
+      "timeoutMs": 170000,
+      "stopOnFail": true
+    },
+    {
+      "id": "client-restored",
+      "do": "Paired.WaitCheckpoint",
+      "args": [
+        "client-training-restored"
+      ],
+      "timeoutMs": 170000,
+      "stopOnFail": true
+    },
+    {
+      "id": "leave-final",
+      "do": "QuitToMenu",
+      "args": [],
+      "timeoutMs": 170000,
+      "stopOnFail": true
+    }
+  ],
+  "saveEvidence": "round-trip"
+}

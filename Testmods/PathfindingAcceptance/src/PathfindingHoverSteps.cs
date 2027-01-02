@@ -213,7 +213,7 @@ namespace InGameTestFramework
             });
         }
 
-        internal static void ReadEffectiveSettings(bool moats, bool manualCommands = true)
+        internal static void ReadEffectiveSettings(bool moats, bool manualCommands = true, bool core = true)
         {
             object model = GameSteps.ResolveStatic("Pathfinding.PathfindingPlugin::processRoot.Settings");
             Type type = model.GetType();
@@ -223,7 +223,7 @@ namespace InGameTestFramework
                 ["EnableImprovedManualUnitCommands"] = manualCommands,
                 ["EnableFriendlyMoatTraversal"] = moats,
                 ["EnableImprovedAssassinPathfinding"] = true,
-                ["EnablePathfindingCore"] = true
+                ["EnablePathfindingCore"] = core
             };
             foreach (var setting in expected)
             {

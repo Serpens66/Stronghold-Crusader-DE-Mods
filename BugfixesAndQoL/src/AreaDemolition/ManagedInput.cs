@@ -16,17 +16,17 @@ namespace BugfixesAndQoL.AreaDemolition
         internal static void Install(Runtime target,ManualLogSource log)
         {
             if(installed) return;
-            var setter=typeof(EditorDirector).GetMethod(nameof(EditorDirector.updateLeftMouseStateForEngine),new[]{typeof(int)});
             var editor=typeof(EditorDirector).GetMethod("Update",BindingFlags.Instance|BindingFlags.NonPublic);
             var keyboard=typeof(KeyManager).GetMethod("Update",BindingFlags.Instance|BindingFlags.NonPublic);
             selectionBoxField=typeof(EditorDirector).GetField("troopSelectionBoxOn",BindingFlags.Instance|BindingFlags.NonPublic);
-            if(setter==null || editor==null || keyboard==null || typeof(KeyManager).GetMethod(nameof(KeyManager.ignoreEscape),Type.EmptyTypes)==null)
+            if(editor==null || keyboard==null || typeof(KeyManager).GetMethod(nameof(KeyManager.ignoreEscape),Type.EmptyTypes)==null)
                 throw new MissingMethodException("Validated primary-input and Escape boundaries are required.");
             if(selectionBoxField==null || selectionBoxField.IsStatic || selectionBoxField.FieldType!=typeof(bool))
                 throw new MissingFieldException("EditorDirector.troopSelectionBoxOn");
             // Publish only after all permanent patches have been installed; inert patches preserve the original.
-            harmony.Patch(setter,prefix:new HarmonyMethod(typeof(ManagedInput),nameof(PrimaryPrefix)){priority=Priority.Last});
-            harmony.Patch(editor,postfix:new HarmonyMethod(typeof(ManagedInput),nameof(EditorPostfix)){priority=Priority.Last});
+            APIShared.Events.GameHooks.RegisterPrimaryInput(BugfixesAndQoLPlugin.PluginGuid, "demolition",
+                (next, editor, state) => { if (PrimaryPrefix(editor, state)) next(editor, state); }, 100);
+            APIShared.Patching.GameEdits.Install(BugfixesAndQoLPlugin.PluginGuid, "demolition", editor,postfix:new HarmonyMethod(typeof(ManagedInput),nameof(EditorPostfix)){priority=Priority.Last});
             harmony.Patch(keyboard,prefix:new HarmonyMethod(typeof(ManagedInput),nameof(KeyPrefix)){priority=Priority.First});
             runtime=target; installed=true;
         }

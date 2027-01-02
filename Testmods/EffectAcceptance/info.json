@@ -1,0 +1,19 @@
+{
+  "GUID": "EffectAcceptance_Serp",
+  "Author": "Serpens66",
+  "Name": "Effect Acceptance",
+  "Description": "Explicit local check of HP and damage effects.",
+  "Version": "0.1.0",
+  "MinimumScriptExtenderVersion": "2.15.0",
+  "Dependencies": [
+    { "GUID": "APIShared_Serp", "MinimumVersion": "0.102.6" }
+  ],
+  "Manifest": 1,
+  "NetworkMode": 1,
+  "SerpChangelog": [
+    {
+      "Version": "0.1.0",
+      "Changes": ["Check stacking, removal and native melee damage."]
+    }
+  ]
+}

@@ -14,7 +14,7 @@ namespace BuildingCosts
 {
     public sealed partial class BuildingCostsLobbyViewModel : IModSettingsStoredSnapshotMigration
     {
-        private string humanExtraBuildingCosts = CreateDefaultHumanExtraBuildingCosts();
+        private string humanExtraBuildingCosts = Shared.CostProfiles.Prefix;
         private bool updatingHumanEntries;
         internal static readonly eGoods[] HumanCostGoods = {
             eGoods.STORED_GOLD, eGoods.STORED_BOWS, eGoods.STORED_CROSSBOWS,
@@ -48,9 +48,14 @@ namespace BuildingCosts
             set
             {
                 if (!CanMutateSetting(nameof(HumanExtraBuildingCosts))) return;
-                string normalized = SerializeHumanCosts(ParseHumanCosts(value));
+                var next = ConvertChanges(value);
+                string normalized = next.ToString();
                 if (humanExtraBuildingCosts == normalized) return;
+                adjustments = next;
                 humanExtraBuildingCosts = normalized;
+                OnPropertyChanged(nameof(ProfileOptionVisible));
+                OnPropertyChanged(nameof(ProfileOption));
+                OnPropertyChanged(nameof(ProfileCells));
                 RefreshHumanCostEntries();
                 SettingChanged?.Invoke(nameof(HumanExtraBuildingCosts));
                 OnPropertyChanged(nameof(HumanExtraBuildingCosts));
@@ -78,7 +83,7 @@ namespace BuildingCosts
                 var cells = new List<HumanCostCellViewModel>();
                 foreach (var good in HumanCostGoods)
                     cells.Add(new HumanCostCellViewModel(key, good,
-                        () => CanMutateSetting(nameof(HumanExtraBuildingCosts)), OnHumanEntryChanged));
+                        () => CanMutateSetting(nameof(HumanExtraBuildingCosts)), amount => OnHumanEntryChanged(key, good, amount)));
                 rows.Add(new HumanCostEntryViewModel(key, cells));
             }
             humanRows = rows;
@@ -86,6 +91,38 @@ namespace BuildingCosts
             RefreshHumanCostEntries();
             RefreshHumanCostNames();
         }
+
+        // Older negative gold was a payout on successful placement, even on a
+        // zero-gold building. It must not be clamped away as a price reduction.
+        private static Shared.CostProfiles ConvertChanges(string value)
+        {
+            if (value?.StartsWith(Shared.CostProfiles.Prefix, StringComparison.Ordinal) == true)
+                return new Shared.CostProfiles(value, true);
+            var next = new Shared.CostProfiles(changes: true);
+            foreach (var row in ParseHumanCosts(value))
+            {
+                string key = Enum.TryParse(row.Key, true, out eMappers mapper) ? mapper.ToString() : row.Key;
+                foreach (var item in row.Value)
+                    if (item.Key == eGoods.STORED_GOLD && item.Value < 0)
+                        next.Import(key, Shared.CostProfiles.Credit, -item.Value);
+                    else next.Import(key, item.Key.ToString(), item.Value);
+            }
+            return next;
+        }
+
+        private string SelectedTarget => HumanCostEntries[priceTarget].Key;
+        public Visibility ProfileOptionVisible => adjustments.Read(SelectedTarget, false, Shared.CostProfiles.Credit).Length != 0
+            ? Visibility.Visible : Visibility.Collapsed;
+        public string ProfileOption
+        {
+            get => adjustments.Read(SelectedTarget, false, Shared.CostProfiles.Credit);
+            set
+            {
+                string text = adjustments.Edit(SelectedTarget, false, Shared.CostProfiles.Credit, value);
+                if (text != null && !(value ?? "").Trim().StartsWith("-", StringComparison.Ordinal)) HumanExtraBuildingCosts = text;
+            }
+        }
+        public string CreditTitle => SerpLocalization.Get("Costs.Credit");
 
         /// <summary>Transfers an old Brazier row only while the selected source lacks the new property.</summary>
         public Dictionary<string, byte[]> System_MigrateStoredSnapshot(Dictionary<string, byte[]> snapshot)
@@ -99,13 +136,13 @@ namespace BuildingCosts
                 // Match the setter's canonical form before save verification. Explicit null/empty
                 // selects zero extras instead of leaving a preliminary legacy value in memory.
                 string value = explicitHuman == null ? null : MessagePackSerializer.Deserialize<string>(explicitHuman);
-                result[nameof(HumanExtraBuildingCosts)] = MessagePackSerializer.Serialize(SerializeHumanCosts(ParseHumanCosts(value)));
+                result[nameof(HumanExtraBuildingCosts)] = MessagePackSerializer.Serialize(ConvertChanges(value).ToString());
                 return result;
             }
             if (!snapshot.TryGetValue(nameof(BuildingCosts), out byte[] bytes) || bytes == null) return result;
             var legacy = GetLegacyHumanCosts(MessagePackSerializer.Deserialize<string>(bytes));
             if (legacy.Count != 0)
-                result[nameof(HumanExtraBuildingCosts)] = MessagePackSerializer.Serialize(SerializeHumanCosts(legacy));
+                result[nameof(HumanExtraBuildingCosts)] = MessagePackSerializer.Serialize(ConvertChanges(SerializeHumanCosts(legacy)).ToString());
             return result;
         }
 
@@ -128,6 +165,19 @@ namespace BuildingCosts
         internal static Dictionary<string, Dictionary<eGoods, int>> ParseHumanCosts(string text)
         {
             var result = new Dictionary<string, Dictionary<eGoods, int>>(StringComparer.OrdinalIgnoreCase);
+            if (text?.StartsWith(Shared.CostProfiles.Prefix, StringComparison.Ordinal) == true)
+            {
+                var changes = new Shared.CostProfiles(text, true);
+                foreach (string target in changes.HumanTargets)
+                {
+                    var values = new Dictionary<eGoods, int>();
+                    foreach (var item in changes.HumanValues(target))
+                        if (item.Key == Shared.CostProfiles.Credit) values[eGoods.STORED_GOLD] = -item.Value;
+                        else if (Enum.TryParse(item.Key, out eGoods good) && !values.ContainsKey(good)) values[good] = item.Value;
+                    result[target] = values;
+                }
+                return result;
+            }
             foreach (string line in (text ?? "").Split(new[] { '\r', '\n', ';' }, StringSplitOptions.RemoveEmptyEntries))
             {
                 string[] pair = line.Trim().Split(new[] { '=' }, 2);
@@ -214,19 +264,15 @@ namespace BuildingCosts
             OnPropertyChanged(nameof(HumanCostsHelpText));
         }
 
-        private void OnHumanEntryChanged()
+        private void OnHumanEntryChanged(string target, eGoods good, int amount)
         {
             if (updatingHumanEntries) return;
-            var rows = ParseHumanCosts(HumanExtraBuildingCosts);
-            foreach (var row in HumanCostEntries)
-            {
-                var goods = new Dictionary<eGoods, int>();
-                foreach (var cell in row.CostCells) goods[cell.Good] = cell.Amount;
-                rows[row.Key] = goods;
-            }
-            humanExtraBuildingCosts = SerializeHumanCosts(rows);
-            SettingChanged?.Invoke(nameof(HumanExtraBuildingCosts));
-            OnPropertyChanged(nameof(HumanExtraBuildingCosts));
+            var next = adjustments;
+            if (good == eGoods.STORED_GOLD)
+                next = new Shared.CostProfiles(next.Edit(target, false, Shared.CostProfiles.Credit,
+                    Math.Max(0, -amount).ToString(CultureInfo.InvariantCulture)), true);
+            HumanExtraBuildingCosts = next.Edit(target, false, good.ToString(),
+                Math.Max(0, amount).ToString(CultureInfo.InvariantCulture));
         }
 
         private static int ClampHumanCost(eGoods good, int amount) => good == eGoods.STORED_GOLD
@@ -246,10 +292,10 @@ namespace BuildingCosts
         public sealed class HumanCostCellViewModel : INotifyPropertyChanged
         {
             private readonly Func<bool> canEdit;
-            private readonly Action changed;
+            private readonly Action<int> changed;
             private int amount;
             private string rowName;
-            internal HumanCostCellViewModel(string row, eGoods good, Func<bool> canEdit, Action changed)
+            internal HumanCostCellViewModel(string row, eGoods good, Func<bool> canEdit, Action<int> changed)
             { Key = "human." + row + "." + good; Good = good; this.canEdit = canEdit; this.changed = changed; }
             public string Key { get; }
             public eGoods Good { get; }
@@ -267,7 +313,7 @@ namespace BuildingCosts
                 int next = ClampHumanCost(Good, Key.StartsWith("human.bv.", StringComparison.Ordinal) ? Math.Max(0, value) : value);
                 if (amount == next) { Notify(nameof(AmountText)); return; }
                 amount = next; Notify(nameof(Amount)); Notify(nameof(AmountText)); Notify(nameof(SliderAmount));
-                if (notifyOwner) changed();
+                if (notifyOwner) changed(amount);
             }
             internal void RefreshName(string row) { rowName = row; Notify(nameof(Name)); Notify(nameof(SearchTitle)); Notify(nameof(ToolTip)); Notify(nameof(IconImage)); }
             private void Notify([CallerMemberName] string name = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));

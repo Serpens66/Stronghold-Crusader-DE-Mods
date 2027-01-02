@@ -13,12 +13,12 @@ namespace SerpsModsHostDuplicateTests
         private static void TestPackFileIntegrity()
         {
             string directory = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "runs", Guid.NewGuid().ToString("N"));
-            var mod = new PackModRecord { Guid = "Test_GUID", Version = "1.0.9" };
+            var mod = new PackModRecord { Guid = "Test_GUID", Version = "1.0.9", State = "Active" };
             // SHA-256 of "abc".
             mod.Files.Add(new PackFileRecord { Path = "Test.dll", Size = 3, Sha256 = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" });
-            void Expect(PackFileState expected, string text, string scenario)
+            void Expect(PackFileState expected, string text, string scenario, Func<Version> lookup = null)
             {
-                PackFileState actual = PackFileIntegrity.Check(directory, mod, out string detail);
+                PackFileState actual = PackFileIntegrity.Check(directory, mod, out string detail, lookup);
                 if (actual != expected || !detail.Contains(text))
                     throw new InvalidOperationException($"Pack file check, {scenario}: {actual} '{detail}'.");
             }
@@ -38,9 +38,18 @@ namespace SerpsModsHostDuplicateTests
             Dll("abcd");
             Expect(PackFileState.Damaged, "Size", "other size");
             Info("Test_GUID", "1.0.10");
-            Expect(PackFileState.Damaged, "Size", "newer version still checks files");
+            Expect(PackFileState.AwaitingPlugin, "", "host loads before the newer plugin");
+            Expect(PackFileState.Damaged, "missing", "no plugin in pack directory", () => null);
+            Expect(PackFileState.Damaged, "1.0.9", "only info.json updated", () => new Version("1.0.9"));
+            Expect(PackFileState.Damaged, "1.0.11", "two different newer versions", () => new Version("1.0.11"));
+            Expect(PackFileState.NewerVersion, "1.0.10", "newer plugin with different files", () => new Version("1.0.10"));
             Dll("abc");
-            Expect(PackFileState.Damaged, "identity", "newer version still checks version");
+            Expect(PackFileState.Damaged, "Incomplete update", "only metadata changed", () => new Version("1.0.9"));
+            mod.Files.Add(new PackFileRecord { Path = "info.json", Size = 1 });
+            mod.Files.Add(new PackFileRecord { Path = "Locales/de-DE.txt" });
+            Expect(PackFileState.Damaged, "Locales/de-DE.txt", "old DLL and missing locale", () => new Version("1.0.9"));
+            Expect(PackFileState.NewerVersion, "1.0.10", "replacement changed its file list", () => new Version("1.0.10"));
+            mod.Files.RemoveRange(1, 2);
             Dll("abcd");
             Info("Test_GUID", "1.0.8");
             Expect(PackFileState.Damaged, "Size", "older version");
@@ -303,6 +312,11 @@ namespace SerpsModsHostDuplicateTests
 
         private static void TestPluginLoadDiagnostics()
         {
+            string damaged = PackPluginDiagnosticMessages.DamagedFiles("Missing file for Test_GUID: Locales/de-DE.txt");
+            if (!damaged.Contains("Test_GUID") || !damaged.Contains("Locales/de-DE.txt") ||
+                !damaged.Contains("Serps Mods") || !damaged.Contains("APIShared") || !damaged.Contains("restart"))
+                throw new InvalidOperationException("Incomplete update diagnostic lost the affected file or recovery steps.");
+
             var apiShared = new PackModRecord
             {
                 Name = "APIShared",
@@ -332,6 +346,7 @@ namespace SerpsModsHostDuplicateTests
 
             string childWithApi = PackPluginDiagnosticMessages.MissingChild(child, true);
             if (!childWithApi.Contains(child.Guid) || !childWithApi.Contains(child.Version) ||
+                !childWithApi.Contains("LogOutput.log") ||
                 string.Equals(childWithApi, childWithoutApi, StringComparison.Ordinal))
             {
                 throw new InvalidOperationException("Missing child diagnostic incorrectly blames an available APIShared.");

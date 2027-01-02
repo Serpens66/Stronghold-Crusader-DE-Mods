@@ -16,7 +16,6 @@ namespace BugfixesAndQoL
         private delegate void MultiplayerButtonClickedDelegate(FRONT_Multiplayer self, string param);
         private delegate void MultiplayerUpdateRandomAiButtonsDelegate(FRONT_Multiplayer self);
         private delegate void ShowSkirmishRandomAiSetterDelegate(MainViewModel self, bool value);
-        private delegate void AiSettingsButtonClickedDelegate(FRONT_Multiplayer_AISettings self, string param);
         private delegate void AiSettingsAddSelectedDelegate(FRONT_Multiplayer_AISettings self);
 
         private const string BuiltInPrefix = "builtin:";
@@ -58,17 +57,13 @@ namespace BugfixesAndQoL
         private readonly BugfixesAndQoLViewModel settings;
         private readonly AiSelectionMemoryStore selectionStore;
 
-        private readonly Hook multiplayerButtonClickedHook;
         private readonly Hook skirmishAiAddClickHook;
         private readonly Hook multiplayerUpdateRandomAiButtonsHook;
         private readonly Hook showSkirmishRandomAiSetterHook;
-        private readonly Hook aiSettingsButtonClickedHook;
         private readonly Hook aiSettingsAddSelectedHook;
-        private readonly MultiplayerButtonClickedDelegate multiplayerButtonClickedTrampoline;
         private readonly MultiplayerButtonClickedDelegate skirmishAiAddClickTrampoline;
         private readonly MultiplayerUpdateRandomAiButtonsDelegate multiplayerUpdateRandomAiButtonsTrampoline;
         private readonly ShowSkirmishRandomAiSetterDelegate showSkirmishRandomAiSetterTrampoline;
-        private readonly AiSettingsButtonClickedDelegate aiSettingsButtonClickedTrampoline;
         private readonly AiSettingsAddSelectedDelegate aiSettingsAddSelectedTrampoline;
         private bool includeBuiltInLords = true;
         private bool includeLocalCustomLords = true;
@@ -87,8 +82,6 @@ namespace BugfixesAndQoL
             GameXAMLManagerAPI.Instance.RegisterBinding("RandomLordFiltersSimple", this);
             GameXAMLManagerAPI.Instance.RegisterBinding("RandomLordFiltersAdvanced", this);
 
-            MethodInfo multiplayerButtonClickedMethod =
-                FindMethod(typeof(FRONT_Multiplayer), "ButtonClicked", typeof(string));
             MethodInfo skirmishAiAddClickMethod =
                 FindMethod(typeof(FRONT_Multiplayer), "SkirmishAIAddClick", typeof(string));
             MethodInfo updateRandomAiButtonsMethod =
@@ -97,24 +90,16 @@ namespace BugfixesAndQoL
                 typeof(MainViewModel).GetProperty(nameof(MainViewModel.Show_SkirmishRandomAI))?.GetSetMethod();
             if (showSkirmishRandomAiSetterMethod == null)
                 throw new MissingMethodException(typeof(MainViewModel).FullName, "set_Show_SkirmishRandomAI");
-            MethodInfo aiSettingsButtonClickedMethod =
-                FindMethod(typeof(FRONT_Multiplayer_AISettings), "ButtonClicked", typeof(string));
             MethodInfo aiSettingsAddSelectedMethod =
                 FindMethod(typeof(FRONT_Multiplayer_AISettings), "AddSelected");
 
-            Hook multiplayerButtonClicked = null;
+            IDisposable multiplayerButtonClicked = null;
             Hook skirmishAiAddClick = null;
             Hook updateRandomAiButtons = null;
             Hook showSkirmishRandomAiSetter = null;
-            Hook aiSettingsButtonClicked = null;
             Hook aiSettingsAddSelected = null;
             try
             {
-                multiplayerButtonClicked =
-                    new Hook(multiplayerButtonClickedMethod, (MultiplayerButtonClickedDelegate)MultiplayerButtonClickedHook);
-                MultiplayerButtonClickedDelegate multiplayerButtonClickedOriginal =
-                    multiplayerButtonClicked.GenerateTrampoline<MultiplayerButtonClickedDelegate>();
-
                 skirmishAiAddClick =
                     new Hook(skirmishAiAddClickMethod, (MultiplayerButtonClickedDelegate)SkirmishAiAddClickHook);
                 MultiplayerButtonClickedDelegate skirmishAiAddClickOriginal =
@@ -132,33 +117,27 @@ namespace BugfixesAndQoL
                 ShowSkirmishRandomAiSetterDelegate showSkirmishRandomAiSetterOriginal =
                     showSkirmishRandomAiSetter.GenerateTrampoline<ShowSkirmishRandomAiSetterDelegate>();
 
-                aiSettingsButtonClicked =
-                    new Hook(aiSettingsButtonClickedMethod, (AiSettingsButtonClickedDelegate)AiSettingsButtonClickedHook);
-                AiSettingsButtonClickedDelegate aiSettingsButtonClickedOriginal =
-                    aiSettingsButtonClicked.GenerateTrampoline<AiSettingsButtonClickedDelegate>();
-
                 aiSettingsAddSelected =
                     new Hook(aiSettingsAddSelectedMethod, (AiSettingsAddSelectedDelegate)AiSettingsAddSelectedHook);
                 AiSettingsAddSelectedDelegate aiSettingsAddSelectedOriginal =
                     aiSettingsAddSelected.GenerateTrampoline<AiSettingsAddSelectedDelegate>();
 
-                multiplayerButtonClickedHook = multiplayerButtonClicked;
-                multiplayerButtonClickedTrampoline = multiplayerButtonClickedOriginal;
+                multiplayerButtonClicked = APIShared.Events.LobbyHooks.RegisterButton(BugfixesAndQoLPlugin.PluginGuid,
+                    "ai-memory", MultiplayerButtonClickedHook, 300);
+                APIShared.Events.LobbyHooks.RegisterAiButton(BugfixesAndQoLPlugin.PluginGuid,
+                    "ai-memory", AiSettingsButtonClickedHook, 300);
                 skirmishAiAddClickHook = skirmishAiAddClick;
                 skirmishAiAddClickTrampoline = skirmishAiAddClickOriginal;
                 multiplayerUpdateRandomAiButtonsHook = updateRandomAiButtons;
                 multiplayerUpdateRandomAiButtonsTrampoline = updateRandomAiButtonsOriginal;
                 showSkirmishRandomAiSetterHook = showSkirmishRandomAiSetter;
                 showSkirmishRandomAiSetterTrampoline = showSkirmishRandomAiSetterOriginal;
-                aiSettingsButtonClickedHook = aiSettingsButtonClicked;
-                aiSettingsButtonClickedTrampoline = aiSettingsButtonClickedOriginal;
                 aiSettingsAddSelectedHook = aiSettingsAddSelected;
                 aiSettingsAddSelectedTrampoline = aiSettingsAddSelectedOriginal;
             }
             catch
             {
                 aiSettingsAddSelected?.Dispose();
-                aiSettingsButtonClicked?.Dispose();
                 showSkirmishRandomAiSetter?.Dispose();
                 updateRandomAiButtons?.Dispose();
                 skirmishAiAddClick?.Dispose();
@@ -214,7 +193,7 @@ namespace BugfixesAndQoL
             RefreshRandomAiControlsInEditableLobby();
         }
 
-        private void MultiplayerButtonClickedHook(FRONT_Multiplayer self, string param)
+        private void MultiplayerButtonClickedHook(Action<FRONT_Multiplayer, string> multiplayerButtonClickedTrampoline, FRONT_Multiplayer self, string param)
         {
             if (settings.EnableMod && settings.EnableAiSelectionRepair &&
                 string.Equals(param, "CancelAISettings", StringComparison.Ordinal) &&
@@ -954,7 +933,7 @@ namespace BugfixesAndQoL
             public int Team { get; }
         }
 
-        private void AiSettingsButtonClickedHook(FRONT_Multiplayer_AISettings self, string param)
+        private void AiSettingsButtonClickedHook(Action<FRONT_Multiplayer_AISettings, string> aiSettingsButtonClickedTrampoline, FRONT_Multiplayer_AISettings self, string param)
         {
             aiSettingsButtonClickedTrampoline(self, param);
 

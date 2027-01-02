@@ -26,7 +26,7 @@ namespace Pathfinding.UnitCommands
 {
     internal sealed unsafe partial class FormationRuntime
     {
-        private int EngineRunHook(bool mpFrameSkip)
+        private int EngineRunHook(Func<bool, int> engineRunOriginal, bool mpFrameSkip)
         {
             if (!startupConfirmed && initialized && HasValidMap())
             {
@@ -58,34 +58,36 @@ namespace Pathfinding.UnitCommands
                 AgeReleaseConsumptionWatch();
                 EditorDirector director = EditorDirector.instance;
                 if (director == null)
-                    return RunOriginalOnce(mpFrameSkip, ref originalEntered);
+                    return RunOriginalOnce(engineRunOriginal, mpFrameSkip, ref originalEntered);
 
                 lock (stateSync)
                     state = drag;
                 if (state == null && System.Threading.Volatile.Read(ref pendingStart) != null)
                     state = TryCompletePendingStart();
                 if (state == null)
-                    return RunOriginalOnce(mpFrameSkip, ref originalEntered);
+                    return RunOriginalOnce(engineRunOriginal, mpFrameSkip, ref originalEntered);
 
-                inputState = CaptureMouseState(director);
                 FormationReleaseDisposition disposition;
                 FormationOrderPacket packet;
                 FormationSpeechRequest speechRequest;
                 lock (speechEngineLock)
+                {
+                    inputState = CaptureMouseState(director);
                     disposition = PrepareFormationRelease(state, inputState, out packet, out speechRequest);
+                }
                 if (disposition == FormationReleaseDisposition.Deferred)
-                    return RunOriginalWithDeferredRelease(state, director, inputState, mpFrameSkip, ref originalEntered);
+                    return RunOriginalWithDeferredRelease(state, director, inputState, engineRunOriginal, mpFrameSkip, ref originalEntered);
                 if (disposition == FormationReleaseDisposition.Cancelled)
                 {
                     ConsumeGestureRelease(state, director, 0);
                     QueueSpeech(null);
                     ClearPreview();
                     lock (stateSync) inputFailures.RecordSuccess(inputAttempt);
-                    return RunOriginalOnce(mpFrameSkip, ref originalEntered);
+                    return RunOriginalOnce(engineRunOriginal, mpFrameSkip, ref originalEntered);
                 }
                 if (disposition != FormationReleaseDisposition.Accepted)
-                    return RunOriginalOnce(mpFrameSkip, ref originalEntered);
-                return RunOriginalAfterReleaseConsumed(state, director, mpFrameSkip,
+                    return RunOriginalOnce(engineRunOriginal, mpFrameSkip, ref originalEntered);
+                return RunOriginalAfterReleaseConsumed(state, director, engineRunOriginal, mpFrameSkip,
                     packet, inputState, speechRequest, ref originalEntered);
             }
             catch (Exception exception)
@@ -100,7 +102,7 @@ namespace Pathfinding.UnitCommands
                 FailOpen("engine-run", exception);
                 if (originalEntered)
                     throw;
-                return RunOriginalOnce(mpFrameSkip, ref originalEntered);
+                return RunOriginalOnce(engineRunOriginal, mpFrameSkip, ref originalEntered);
             }
         }
 
@@ -190,17 +192,24 @@ namespace Pathfinding.UnitCommands
         private void ConsumeGestureRelease(ActiveDrag state, EditorDirector director, int operationId)
         {
             if (director == null) throw new InvalidOperationException("EditorDirector disappeared during release.");
-            try { director.clearMouseStateForEngine(); }
-            finally { ApplyMouseState(director, FormationReleaseStateModel.Consume()); }
+            // Unity can already have published an independent click on the other button.
+            // Never write a snapshot back over that newer input.
+            if (state.CommandButton == 0)
+                director.clearMouseStateForEngine();
+            else
+            {
+                rightMouseUpField.SetValue(director, false);
+                rightMouseDownField.SetValue(director, false);
+            }
             BeginReleaseSupport(state, operationId);
         }
 
         private int RunOriginalWithDeferredRelease(ActiveDrag state, EditorDirector director, FormationMouseState input,
-            bool mpFrameSkip, ref bool originalEntered)
+            Func<bool, int> engineRunOriginal, bool mpFrameSkip, ref bool originalEntered)
         {
             long deferredAttempt = inputAttempt;
             ApplyMouseState(director, FormationReleaseStateModel.Consume());
-            try { return RunOriginalOnce(mpFrameSkip, ref originalEntered); }
+            try { return RunOriginalOnce(engineRunOriginal, mpFrameSkip, ref originalEntered); }
             finally
             {
                 // No command accepted: retry this edge only while the same gesture
@@ -231,7 +240,7 @@ namespace Pathfinding.UnitCommands
         private int RunOriginalAfterReleaseConsumed(
             ActiveDrag state,
             EditorDirector director,
-            bool mpFrameSkip,
+            Func<bool, int> engineRunOriginal, bool mpFrameSkip,
             FormationOrderPacket packet,
             FormationMouseState originalState,
             FormationSpeechRequest speechRequest,
@@ -260,10 +269,10 @@ namespace Pathfinding.UnitCommands
             // The accepted packet is now the sole authority for this gesture. Do not
             // restore any release state even if the original run reports an error:
             // restoring it would enqueue a second Vanilla move on the next tick.
-            return RunOriginalOnce(mpFrameSkip, ref originalEntered);
+            return RunOriginalOnce(engineRunOriginal, mpFrameSkip, ref originalEntered);
         }
 
-        private int RunOriginalOnce(bool mpFrameSkip, ref bool originalEntered)
+        private int RunOriginalOnce(Func<bool, int> engineRunOriginal, bool mpFrameSkip, ref bool originalEntered)
         {
             if (originalEntered)
                 throw new InvalidOperationException(
@@ -287,7 +296,28 @@ namespace Pathfinding.UnitCommands
             }
         }
 
-        private void CameraUpdateHook(CameraControls2D self)
+        // KeyManager and EditorDirector run in either order. Allow a complete intervening
+        // Update before retiring a key-up with no remaining engine edge. Vanilla may have
+        // read it already, so never synthesize another command or clear newer input.
+        private void RetireMissingRelease(ActiveDrag state)
+        {
+            lock (stateSync)
+            {
+                if (!ReferenceEquals(drag, state) || !state.InputReleaseFrame.HasValue ||
+                    unchecked(Time.frameCount - state.InputReleaseFrame.Value) < 2 ||
+                    state.ReleaseDeferred || state.ReleaseGate.VanillaReleaseClaimed) return;
+                var director = EditorDirector.instance;
+                if (director == null) return;
+                var mouse = CaptureMouseState(director);
+                if (FormationReleaseStateModel.HasCommandRelease(mouse, state.CommandButton) ||
+                    (state.CommandButton == 0 && mouse.UpPending)) return;
+                drag = null;
+                RefreshNativeObserverDemand();
+            }
+            ClearPreview();
+        }
+
+        private void CameraUpdateHook(Action<CameraControls2D> cameraUpdateOriginal, CameraControls2D self)
         {
             ActiveDrag state;
             lock (stateSync)
@@ -299,6 +329,7 @@ namespace Pathfinding.UnitCommands
             lock (stateSync) cameraAttempt++;
             try
             {
+                if (state != null && state.ReleaseGate.ReleaseEventSeen) RetireMissingRelease(state);
                 menuViewModel.RefreshHostState();
                 menuViewModel.RefreshPreview();
                 lock (stateSync) cameraFailures.RecordSuccess(cameraAttempt);

@@ -368,3 +368,7 @@ Vanilla instruction boundaries that mods hook or that carry separate meaning (al
 - [WORKSHOP_IDLE_DELAY.md](../WORKSHOP_IDLE_DELAY.md): Poleturner/Tanner idle sequences; BugfixesAndQoL fix.
 - [TRAPPED_UNIT_RESCUE_AUDIT.md](../TRAPPED_UNIT_RESCUE_AUDIT.md) (topic pathing): worker/production Vanilla facts (Apple, Miller, Baker, iron workshops, Mine, Hunter hide, wood selector, farms, stockpile constructor).
 - function-claims.jsonl (`0xC7D50`, `0xCEB10`, `0xCEB90`) and [BUILDING_SLEEP_SELECTION.md](../BUILDING_SLEEP_SELECTION.md).
+
+### Multiplayer fairness and taxes
+
+- Multiplayer preinitialization sets fairness to 3. StartGame subsequently applies the chosen setup, while StartSave omits that transfer before loading the map. This matters for tax scaling even when the tax rate, population and weekly schedule match. [confirmed, managed IL and native disassembly] ([initialization](../TAX_DONATION_SETTLEMENT.md#multiplayer-fairness-initialization-on-load-2026-12-30))

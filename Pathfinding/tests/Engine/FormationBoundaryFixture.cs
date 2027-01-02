@@ -17,7 +17,7 @@ namespace EngineHarness
         public void ClearRepairPreview() { }
         public void CompleteDeferredFormation(TribeIssueOrderMoveHereEventArgs args, int count) { }
         public void OnTribeIssueOrderMoveHere(TribeIssueOrderMoveHereEventArgs args) { }
-        public void OnUnitMoveHere(UnitMoveHereEventArgs args) { }
+        public void OnUnitMoveHere(UnitMoveHereEventArgs args, (int X, int Y)? eventTile = null) { }
         public long CommonGroupMoveHook(IntPtr manager, int tribeId, short x, short y, short patrol, int newOrder, Func<long> original) => original();
         public bool TryChooseStandardFormationSlot(IntPtr manager, int spacing, int x, int y) =>
             !Disabled && Standard != null && Standard(manager, spacing, x, y);

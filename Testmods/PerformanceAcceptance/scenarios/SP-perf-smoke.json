@@ -1,0 +1,10 @@
+{"enabled":true,"series":"SP-perf-smoke","role":"sp","quitWhenDone":true,"steps":[
+  {"id":"s1","do":"WaitMainMenu","args":[],"timeoutMs":60000,"stopOnFail":true,"allowErrors":true},
+  {"id":"s2","do":"Perf.Install","args":[],"timeoutMs":60000,"stopOnFail":true},
+  {"id":"s3","do":"LoadSave","args":["test_stresstest5.sav","paused"],"timeoutMs":150000,"stopOnFail":true},
+  {"id":"s4","do":"Speed","args":["90"],"timeoutMs":60000,"stopOnFail":true},
+  {"id":"s5","do":"Perf.Configure","args":["15"],"timeoutMs":60000,"stopOnFail":true},
+  {"id":"s6","do":"Pause","args":["off"],"timeoutMs":60000,"stopOnFail":true},
+  {"id":"s7","do":"Perf.Measure","args":["15","135"],"timeoutMs":120000,"stopOnFail":true},
+  {"id":"s8","do":"QuitToMenu","args":[],"timeoutMs":60000,"stopOnFail":true}
+]}

@@ -149,7 +149,7 @@ namespace ConstructionCostsTest
                 if (args.Phase == EventHookPhase.Post && args.PlayerId == owner && args.TileX == x && args.TileY == y && args.ReturnValue > 0)
                     built = checked((int)args.ReturnValue);
             }))
-                GameBuildingManagerAPI.Instance.CreatePrefab(owner, x, y, eMappers.MAPPER_WELL, scale, 0, false);
+                GameBuildingManagerAPI.Instance.CreatePrefab(owner, x, y, eMappers.MAPPER_WELL, scale, 0x0F, false);
             return built;
         }
     }

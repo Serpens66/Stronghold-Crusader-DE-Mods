@@ -33,9 +33,11 @@ try {
         if($ref.Name -notin $allowed){throw "Unexpected dependency $ref"}
     }
     $attrs=$mod.MainModule.GetType('VanillaQoL.Plugin').CustomAttributes
+    if ($attrs.AttributeType.Name -contains 'BepInDependency') {throw 'VanillaQoL must not require another plugin'}
     $conflicts=@($attrs | Where-Object {$_.AttributeType.Name -eq 'BepInIncompatibility'} | ForEach-Object {$_.ConstructorArguments[0].Value})
     if(Compare-Object @('000shcdese','APIShared_Serp','SerpsMods_Serp') $conflicts){throw 'Conflict declaration mismatch'}
     $meta=Get-Content info.json -Raw | ConvertFrom-Json
+    if ($meta.Dependencies -or $meta.SoftDependencies) {throw 'VanillaQoL must have an independent manifest'}
     $id=($attrs | Where-Object {$_.AttributeType.Name -eq 'BepInPlugin'}).ConstructorArguments
     if($id[0].Value -ne $meta.GUID -or $id[2].Value -ne $meta.Version -or $meta.NetworkMode -ne 0){throw 'Manifest mismatch'}
 } finally {$mod.Dispose()}

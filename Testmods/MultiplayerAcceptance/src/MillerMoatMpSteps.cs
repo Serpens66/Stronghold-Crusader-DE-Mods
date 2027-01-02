@@ -144,7 +144,7 @@ namespace InGameTestFramework
                 Runner.Require(position.HasValue, "the fixed mill needs a clear route to the stockpile");
                 var site = position.GetValueOrDefault();
                 var mapper = eMappers.MAPPER_MILL;
-                buildings.CreatePrefab(Owner, site.X, site.Y, mapper, BuildingScales.GetScale(mapper), 0, true);
+                buildings.CreatePrefab(Owner, site.X, site.Y, mapper, BuildingScales.GetScale(mapper), WorldActions.AutomaticSpriteVariation, true);
                 mill = tiles.GetTileBuildingId(tiles.GetTileId(site.X, site.Y));
                 Runner.Require(BuildingAccess.TryGetById(mill, out GameBuilding* created, out _) &&
                     created->r_BuildingType == eStructs.STRUCT_MILL && created->r_PlayerIdOwner == Owner,

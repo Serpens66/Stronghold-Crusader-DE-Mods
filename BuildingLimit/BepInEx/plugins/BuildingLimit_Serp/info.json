@@ -3,13 +3,20 @@
   "Author": "Serpens66",
   "Name": "Building Limit",
   "Description": "Limits the number of active buildings per kind for human players in Stronghold Crusader Definitive Edition.",
-  "Version": "1.0.41",
+  "Version": "1.0.42",
   "Website": "https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/tree/main",
   "MinimumScriptExtenderVersion": "2.14.0",
   "MaximumScriptExtenderVersion": "",
   "Manifest": 1,
   "NetworkMode": 1,
   "SerpChangelog": [
+    {
+      "Version": "1.0.42",
+      "Changes": [
+        "Apply siege limits through the shared placement handler.",
+        "Requires APIShared 0.127.0 or later."
+      ]
+    },
     {
       "Version": "1.0.41",
       "Changes": [
@@ -247,7 +254,7 @@
   "Dependencies": [
     {
       "GUID": "APIShared_Serp",
-      "MinimumVersion": "0.100.0"
+      "MinimumVersion": "0.127.0"
     }
   ]
 }

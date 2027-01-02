@@ -4,6 +4,26 @@
   "guid": "ConstructionCostsTest_Serp",
   "tests": [
     {
+      "id": "ConstructionCostsTest.costs-ai-unknown",
+      "scenario": "costs-ai-unknown",
+      "role": "sp"
+    },
+    {
+      "id": "ConstructionCostsTest.costs-ai-no-offer",
+      "scenario": "costs-ai-no-offer",
+      "role": "sp"
+    },
+    {
+      "id": "ConstructionCostsTest.costs-autonomous-control",
+      "scenario": "costs-autonomous-control",
+      "role": "sp"
+    },
+    {
+      "id": "ConstructionCostsTest.costs-autonomous",
+      "scenario": "costs-autonomous",
+      "role": "sp"
+    },
+    {
       "id": "ConstructionCostsTest.costs",
       "scenario": "costs",
       "role": "sp"

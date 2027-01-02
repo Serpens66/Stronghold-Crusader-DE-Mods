@@ -10,6 +10,14 @@ Reference native SHA-256:
 No pattern fallback is authorized: an unknown image needs a fresh producer,
 consumer, layout and control-flow audit, not a hash-only update.
 
+## Additional demand from customized costs
+
+The separate host option EnableAiProcurement enables APIShared.Costs.AiProcurement.
+As of APIShared 0.118.1 customized payments use market quotes and reserve the cost of
+missing materials for the current purchase. They never write the pending cells or
+publish a correction record. The native market decision and all independent requests
+remain under their existing owners. See APIShared/docs/PURCHASE_COSTS.md.
+
 ## Owners, data and publication
 
 `APIShared.Economy.AiMarketEvents` owns the native purchase-decision boundary

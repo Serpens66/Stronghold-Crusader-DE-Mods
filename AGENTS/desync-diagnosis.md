@@ -4,6 +4,38 @@ Allgemeine Richtlinie: [Diagnose und Messungen](<D:/CDesktopLink/Unterlagen/AI A
 
 **Lesen, wenn:** ein Desync oder Resync untersucht, ein divergierender Simulationszustand eingegrenzt oder eine entsprechende Diagnose gebaut wird. Zusätzlich gelten [multiplayer-network.md](multiplayer-network.md) und bei nativen Daten [native-analysis.md](native-analysis.md).
 
+## Spielstandfortsetzung und KI-Rekrutierung
+
+**Entscheidung vom 02.01.2027.** Eine andere zufällige Tierbewegung nach dem Laden allein rechtfertigt keine weitere Korrektur. Das gilt auch, wenn ein anderes Tier eine Messstelle besetzt. Erneut untersuchen, wenn Host und Client derselben Partie im selben Tick und derselben Phase auseinanderlaufen, ein Ladevorgang scheitert, eine unerwartete Reparatur auftritt oder ein konkreter Spielschaden erkennbar ist. Beispiele sind verlorene Aufträge, doppelte Abbuchungen, falsche Quoten oder eine reproduzierbar blockierte Jagd. Die früheste betroffene Entscheidung und die Identität des Objekts sichern.
+
+### Was die Vergleiche aussagen
+
+- **Fortsetzung gegen ununterbrochenes Spiel.** Eine Abweichung zwischen zwei Verläufen (etwa Lauf 729, Tick 465) belegt für sich keinen MP-Desync. In [ContinuationAcceptance](../Testmods/ContinuationAcceptance/src/TestModule.cs) entspricht der Speicherzustand nach Tick N dem Eintritt in Tick N+1 der Referenz. Bei Goldabweichungen zuerst Bestände und offene Käufe an der Ladegrenze vergleichen, danach die erste abweichende KI-Aktion. Die Auswahl des aktiven Spielers hängt von der Kalenderphase ab. Aus dem Kartentick modulo 50 lässt sie sich nicht zuverlässig ableiten.
+- **Host gegen Client.** Nur gemeinsame Messpunkte derselben geladenen Partie vergleichen. Eine absichtlich ausgelöste Reparatur prüft die Wiederherstellung. Sie ist kein Beleg für einen spontanen Desync. Den Zustand unmittelbar vor und nach der Reparatur getrennt vom späteren Spielverlauf auswerten.
+- **Hühnerfarbe.** Automatische Prüfpunkte lassen das Aussehen aus. Spielstände und vollständiger Resync behalten es. Beim MP-Laden liefert APIShared seit 0.127.11 für bekannte, validierte Datensätze von `simulation-continuation` (Versionen 2 bis 4) einen zusätzlichen Vergleichswert. Nur die beiden bekannten Hühnerfarben gelten als gleich. Der Originalvergleich bleibt erhalten. Unbekannte Kennzeichen, Geschwindigkeit, Identität, Sektordaten und fremde Einträge dürfen dadurch keine Gleichheit vortäuschen. Gegenproben in `LobbyAcceptsOnlyKnownChickenColourDifferences` im APIShared-Repository. Bei neuen Formaten oder geänderter Bedeutung der Materialwerte die Ausnahme neu prüfen.
+
+### KI-Aufträge und scheinbar untätige Truppen
+
+- **Outpost und Raid getrennt prüfen.** Bei `spawner_test.map` gehören die vorgelagerten Mauern dem Verbündeten des Ziels. Den Besitzer der Sperre und die Zielwahl prüfen. Ein äußerer Holzfäller kann ein erreichbares Ziel liefern. Das erklärt allein weder den Fall aus `9.0.msv` noch einen fehlenden Raid-Befehl. Für den ursprünglichen Koop-Spielstand fehlt die Partnerdatei. Die unten genannten MP-Läufe verwenden eigene Speicherpaare.
+- **Bezahlter Auftrag und fertige Truppe.** Die Reservierung schützt den bezahlten Platz während der Ausbildung. Sie darf weder einen weiteren Kauf auslösen noch vorzeitig als einsatzfähiges Gruppenmitglied gelten. Nach Abschluss auch die Übernahme des laufenden Raid-Befehls prüfen. Ein temporärer Gruppenwechsel beim Laden allein belegt keinen Verlust.
+- **Identität und Phase gemeinsam prüfen.** Slot, globale ID, Besitzer, Typ, Zieltyp, Rolle, Lebens- und KI-Zustand, Fortschritt, Umwandlungsmerkmale und Auswählbarkeit vergleichen. `AliveState.Unknown` kann die kurze Umwandlung markieren. Ein Filter nur auf `IsAlive` übersieht sie. Zustand 109 kommt auch bei zivilen Arbeitsaufträgen vor. Ein Holzfäller mit Rollenwert 17 ist dadurch allein kein Soldat. Während eines Resyncs kann Vanilla einen neuen zivilen Auftrag vergeben. Vorhandene bezahlte Aufträge separat verfolgen und vor jedem Eingriff des Tests messen.
+
+Die [Outpost-Analyse](../_inspect/CrusaderDE-Native-Baseline/sem/FBCB9319/knowledge/OUTPOST_ATTACK_RETARGET.md) und die [Analyse zu Rekrutierung, Zeitgebern und zivilen Aufträgen](../_inspect/CrusaderDE-Native-Baseline/sem/FBCB9319/knowledge/RECRUIT_TRANSFORMATION.md) dokumentieren die nativen Befunde für FBCB9319.
+
+### Geprüfte Fälle vom 02.01.2027
+
+APIShared 0.127.11 (`5ddd2646cbf08d91c2f6843a1b58abb4e9bd99c9`), Tests im Hauptrepository (`619df5fa4b0dd6f43d6fa2518dd0da1da29a31c6`). Die Laufnummern, Ticks und Zähler sind historische Messwerte. Für Wiederholungen die Szenarionamen über `Tests.ps1` verwenden.
+
+| Lauf | Szenario | Beobachtung |
+|---|---|---|
+| 776 | `RaidJoinProbe.raid-load` | 50 Gold bezahlt. Ausbildung und Umwandlung separat geladen. Gold und Auftrag an beiden Grenzen erhalten. Raid erst nach Abschluss von drei auf vier Mitglieder gewachsen. |
+| 777 | `SP-continuation` | Zweimal 2.253 Einheiten erhalten. Keine offenen Aufträge an den Messpunkten. |
+| 778 / Paar 666 | `MP-continuation-clean-host` | In den Fortsetzungsdaten unterschieden sich neun Farbbytes und die Prüfsumme. Laden ohne Resync, 23 von 23 gemeinsamen Messpunkten gleich. Bei Wiederholung den tatsächlichen Farbunterschied in beiden Archiven nachweisen. |
+| 779 / Paar 667 | `MP-raid-recovery-host` | Beide PCs verbuchten 50 Gold. Der Test hielt den Auftrag künstlich offen. Fortschritt 2 nach dem Laden und beidseits der Reparatur. Danach derselbe Kamelreiter in derselben Raid-Gruppe. |
+| 780 / Paar 668 | `MP-continuation-host` | Erzwungener Resync bei Tick 608, 286 Einheiten erhalten, 26 von 26 gemeinsamen Messpunkten gleich. Keine offenen Aufträge an der Reparaturgrenze. |
+
+Die allgemeinen Fortsetzungsläufe ohne offene Aufträge ersetzen die gezielten Rekrutentests nicht. Die Messpunkte belegen jeweils die erfassten Felder und Zeiträume.
+
 ## Aufnahmen vergleichen
 
 1. Host- und Clientaufnahme derselben Partie anhand von Karte, Missions-/Ladeart, Teilnehmern und geladenen Binärversionen zuordnen. Lokale Sitzungs-IDs, absolute Installationspfade und Wanduhren können abweichen. Den Spieltick, die Phase und die geplante Ausführung für Prüfpunkte verwenden. Fehlende Daten, doppelte Prüfpunkte und Aufzeichnungsverluste ausdrücklich angeben.

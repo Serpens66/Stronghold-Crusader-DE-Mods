@@ -56,6 +56,7 @@ namespace InGameTestFramework
             Runner.Register("PathfindingManualMass.Ladders", MassLadders);
             Runner.Register("PathfindingManualMass.Tower", MassTower);
             Runner.Register("PathfindingManualMass.Move", MassMove);
+            Runner.Register("PathfindingManualMass.Melee", MassMelee);
             Runner.Register("PathfindingManualMass.AttackBuilding", MassAttackBuilding);
             Runner.Register("PathfindingManualMass.ClimberMoves", MassClimberMoves);
             Runner.Register("PathfindingManualMass.ClimbGroup", MassClimbGroup);
@@ -1246,10 +1247,98 @@ namespace InGameTestFramework
             return reached;
         }
 
+        private static IEnumerable<Wait> MassMelee(Step step)
+        {
+            var args = PerfArgs(step);
+            int count = PerfInt(args, "count", 100);
+            bool direct = PerfInt(args, "direct", 1) != 0;
+            bool behind = args.TryGetValue("crest", out string crest);
+            var center = behind ? MassTile(crest) : massTiles[massTiles.Count / 2];
+            int region = RegressionRegion(center);
+            if (behind) Runner.Require(region > 0 && region != massRegion, "target must be across the wall");
+            var site = GroupSquare(center, 45).OrderBy(tile => Chebyshev(tile, center)).First(tile =>
+                GroupSquare(tile, 3).All(c => IsFreeGround(c.X, c.Y) && RegressionRegion(c) == region));
+            var spawn = behind ? massTiles.Take(count).ToArray() : GroupSquare(site, 65).Where(c => Chebyshev(c, site) >= 15 && IsFreeGround(c.X,c.Y) &&
+                RegressionRegion(c) == massRegion).OrderBy(c => Chebyshev(c, site)).Take(count).ToArray();
+            Runner.Require(spawn.Length == count, "not enough dry start positions");
+            int victim = SpawnRegressionActor(enemy, site, eChimps.CHIMP_TYPE_SWORDSMAN);
+            uint identity = ReadRegressionActorIdentity(victim);
+            var actors = new List<(int Id, uint Global)>();
+            var strikes = new HashSet<int>();
+            try
+            {
+                foreach (var wait in HoldRegressionDefender(victim, site)) yield return wait;
+                lock (WorldActions.Engine()) SetGroupDefenderHealth(victim, identity, 10000000);
+                actors = PerfSpawn(spawn, behind ? eChimps.CHIMP_TYPE_ARAB_ASSASIN : eChimps.CHIMP_TYPE_MACEMAN);
+                var ids = new HashSet<int>(actors.Select(a => a.Id));
+                // Let the camera and the previous selection settle before starting SE's three-frame gesture.
+                GamePlayerManagerAPI.Instance.SetScreenCenterToTilePosition(new System.Numerics.Vector2(site.X, site.Y));
+                lock (WorldActions.Engine()) InputSteps.ClearMapHover();
+                var ready = new RegressionTickWindow();
+                yield return new Until("mass selection setup", () => ready.Ticks >= 12 && ready.Frames >= 4);
+                var selection = actors.Select(a => a.Id).ToArray();
+                if (args.ContainsKey("reverse")) Array.Reverse(selection);
+                foreach (var wait in SelectRegressionActors(selection)) yield return wait;
+                int tribe = RegressionTribe(actors[0].Id);
+                int hits = 0, accepted = 0, contacts = 0, unique = 0, min = 0, max = 0;
+                using var damage = UnitR3EventHooks.OnUnitTakeMeleeDamage.Observable.Subscribe(e =>
+                {
+                    if (e.Phase != EventHookPhase.Post || e.DamagedUnitId != victim || !ids.Contains(e.AttackingUnitId)) return;
+                    if (strikes.Add(e.AttackingUnitId)) Interlocked.Increment(ref hits);
+                });
+                long clicked = 0, delivered = 0;
+                using var post = TribeR3EventHooks.OnTribeIssueOrderWithTarget.Observable.Subscribe(e =>
+                {
+                    if (e.Phase != EventHookPhase.Post || e.TribeId != tribe || e.AICommand != TribeAICommand.AttackUnit ||
+                        e.TargetValue1 != victim || unchecked((uint)e.TargetValue2) != identity || accepted != 0) return;
+                    delivered = System.Diagnostics.Stopwatch.GetTimestamp();
+                    var loads = new Dictionary<(int X,int Y),int>();
+                    foreach (var a in actors)
+                    {
+                        var order = ReadRegressionOrder(a.Id,a.Global);
+                        var marker = ReadMassMember(a.Id,a.Global,default).Marker;
+                        if (marker == default || Chebyshev(marker,site) > 40) continue;
+                        if (order.AIOrder == (int)TribeAICommand.AttackUnit && order.ContextTarget == identity) contacts++;
+                        loads.TryGetValue(marker, out int used);
+                        loads[marker] = used + 1;
+                        accepted++;
+                    }
+                    unique = loads.Count;
+                    if (unique != 0) { min = loads.Values.Min(); max = loads.Values.Max(); }
+                });
+                GamePlayerManagerAPI.Instance.SetScreenCenterToTilePosition(new System.Numerics.Vector2(site.X, site.Y));
+                lock (WorldActions.Engine()) InputSteps.HoverMapUnit(site.X,site.Y,victim);
+                yield return new Until("target selected by cursor", () => GamePlayerManagerAPI.Instance.GetHoveredUnitId() == victim);
+                clicked = System.Diagnostics.Stopwatch.GetTimestamp();
+                foreach (var wait in InputSteps.ClickTile(site.X, site.Y, !ConfigSettings.Settings_SH1RTSControls)) yield return wait;
+                if (behind)
+                {
+                    yield return new Until("attack dispatched", () => delivered > clicked);
+                    double ms = (delivered - clicked) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+                    AcceptLog.Info($"ASSASSIN_UNIT case={step.Id} clickMs={ms:F3} assigned={accepted} contacts={contacts} unique={unique}");
+                    Runner.Require(accepted == count && contacts == count && unique > 1, "unit attack assignments missing");
+                    if (args.ContainsKey("dispatchOnly")) yield break;
+                }
+                int tick = Volatile.Read(ref FrameworkPlugin.Ticks);
+                yield return new Until("melee contact", () => Volatile.Read(ref hits) >= (direct ? count : 1) ||
+                    Volatile.Read(ref FrameworkPlugin.Ticks) - tick >= 3000);
+                AcceptLog.Info($"MELEE case={step.Id} assigned={accepted} contacts={contacts} unique={unique} loads={min}-{max} attackers={hits}");
+                Runner.Require(accepted == count && unique > 1 && (direct ? contacts == count && max-min <= 1 && hits == count :
+                    contacts > 0 && contacts < count && unique == count && hits > 0), "unexpected melee distribution or hits");
+            }
+            finally
+            {
+                lock (WorldActions.Engine()) InputSteps.ClearMapHover();
+                foreach (var a in actors) RemoveRegressionActor(a.Id,a.Global);
+                RemoveRegressionActor(victim,identity);
+            }
+        }
+
         private static IEnumerable<Wait> MassAttackBuilding(Step step)
         {
             var args = PerfArgs(step);
-            Runner.Require(args.TryGetValue("crest", out string crestText) && massLadders.Count > 0 && massMode == "mod",
+            bool climb = args.ContainsKey("assassins");
+            Runner.Require(args.TryGetValue("crest", out string crestText) && (climb ? massLadders.Count == 0 : massLadders.Count > 0) && massMode == "mod",
                 "PathfindingManualMass.AttackBuilding needs the mod group and newly installed ladders to crest=x,y");
             var crest = MassTile(crestText);
             int count = PerfInt(args, "count", 750), hoverFrames = PerfInt(args, "hover", 60);
@@ -1262,7 +1351,7 @@ namespace InGameTestFramework
             {
                 Runner.Require(APIShared.Pathfinding.PathComponentRefresh.TryRefresh(force: true, out _, out string why), why);
                 targetRegion = RegressionRegion(crest);
-                Runner.Require(MassLadderHops(targetRegion) == 1, $"crest {crest} needs one newly installed ladder transition");
+                Runner.Require((climb ? targetRegion > 0 && targetRegion != massRegion : MassLadderHops(targetRegion) == 1), $"crest {crest} needs one newly installed ladder transition");
                 if (massAttackBuilding == default)
                 {
                     var tiles = GameTileManagerAPI.Instance;
@@ -1288,7 +1377,7 @@ namespace InGameTestFramework
                 targetRegion = RegressionRegion(crest);
                 building = BuildingIdAtRegressionTile(massAttackBuilding);
                 buildingGlobal = RegressionBuildingGlobal(massAttackBuilding);
-                Runner.Require(buildingGlobal != 0 && MassLadderHops(targetRegion) == 1 &&
+                Runner.Require(buildingGlobal != 0 && (climb ? targetRegion > 0 && targetRegion != massRegion : MassLadderHops(targetRegion) == 1) &&
                     GroupSquare(massAttackBuilding, 4).Any(tile => IsFreeGround(tile.X, tile.Y) &&
                         RegressionRegion(tile) == targetRegion),
                     $"the hostile Hovel at {massAttackBuilding} needs a free approach in the ladder destination component");
@@ -1300,12 +1389,20 @@ namespace InGameTestFramework
                 Runner.Require(start.Count == count, $"found {start.Count} of {count} spawn tiles on the other side of the ladder");
             }
 
-            var actors = PerfSpawn(start, eChimps.CHIMP_TYPE_MACEMAN);
-            int assigned = 0, health = fixtureHealth;
+            var actors = PerfSpawn(start, climb ? eChimps.CHIMP_TYPE_ARAB_ASSASIN : eChimps.CHIMP_TYPE_MACEMAN);
+            int assigned = 0, health = fixtureHealth, distinctPlaces = 0, imbalance = 0;
             var click = new PerfClick
             {
-                CaptureOuterPost = () => assigned = actors.Count(actor =>
-                    SlotlessLadderState.TryGetApproachGlobal(actor.Id, actor.Global, out _, includeNative: false))
+                CaptureOuterPost = () =>
+                {
+                    assigned = climb ? actors.Count(actor => ClimbBuildingTarget(actor.Id, building))
+                        : actors.Count(actor =>
+                        SlotlessLadderState.TryGetApproachGlobal(actor.Id, actor.Global, out _, includeNative: false));
+                    var markers = actors.Select(actor => ReadMassMember(actor.Id, actor.Global, default).Marker).GroupBy(tile => tile).ToArray();
+                    distinctPlaces = markers.Length;
+                    imbalance = markers.Max(group => group.Count()) - markers.Min(group => group.Count());
+                    AcceptLog.Info($"MASS_BUILDING_PLACES case={step.Id} unique={markers.Length} min={markers.Min(g => g.Count())} max={markers.Max(g => g.Count())}");
+                }
             };
             var time = GameTimeManagerAPI.Instance;
             Action<int> onTick = _ => perfWindow?.Tick();
@@ -1318,6 +1415,11 @@ namespace InGameTestFramework
                     () => GamePlayerManagerAPI.Instance.GetHoveredBuildingId() == building, RegressionTribe(actors[0].Id),
                     hoverFrames, clickTicks, click, building: building, buildingGlobal: buildingGlobal)) yield return wait;
                 UnpatchMassMethods();
+                if (args.ContainsKey("dispatchOnly"))
+                {
+                    Runner.Require(click.Delivered && assigned == count, "benchmark needs a complete building attack");
+                    yield break;
+                }
                 yield return new Until("the selected group damaged the Hovel after crossing the ladder or the observation window ended", () =>
                 {
                     lock (WorldActions.Engine())
@@ -1337,6 +1439,10 @@ namespace InGameTestFramework
                 foreach (var actor in actors) RemoveRegressionActor(actor.Id, actor.Global);
             }
             foreach (Wait wait in PerfRemove(actors)) yield return wait;
+            if (args.ContainsKey("spread"))
+                Runner.Require(distinctPlaces > 1 && distinctPlaces >= PerfInt(args, "minimum", 1), "building rally positions missing");
+            if (args.ContainsKey("direct"))
+                Runner.Require(distinctPlaces > 1 && imbalance <= 1, "building contacts are unbalanced");
             Runner.Require(click.Delivered && health > 0 && health < fixtureHealth && assigned >= PerfInt(args, "assigned", 1),
                 $"expected a delivered ladder attack, assigned={assigned}/{actors.Count}, Hovel health={fixtureHealth}->{health}");
         }

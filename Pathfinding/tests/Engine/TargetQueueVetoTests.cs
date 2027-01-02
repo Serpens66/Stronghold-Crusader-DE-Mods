@@ -49,18 +49,28 @@ namespace Pathfinding {
   private bool manualBuildingAttackReady=true, nativeManualProbe, ManualCommandsEnabled;
   private int mapEpoch;
   private readonly AttackCommandScope activeAttackCommand=new();
-  // Ordinary Vanilla receipts must never enter the outpost branch.
+  private bool IsRallyReceipt(AttackCommandScope command,int id,GameUnit* unit)=>false;
+  private int* AdvanceBuildingPair(AttackCommandScope command,int* pair,int approach)=>throw new Exception("unexpected manual advancement");
+  private void AssignBuildingPlace(AttackCommandScope command,int unitId,GameUnit* unit,int nativeApproach,int nativeFootprint,
+      ref int approach,ref int footprint,ref SlotlessLadderApproach route)=>throw new Exception("unexpected manual placement");
+  // This fixture observes ordinary Vanilla receipts. Entering the outpost branch is a test failure.
   private static (int Tribe, int Target) CurrentOutpost => default;
   private static bool CanClimbSlotlessLadders(GameUnit* unit)=>throw new Exception("unexpected outpost check");
   private static bool CanUseAssassinClimb(GameUnit* unit)=>throw new Exception("unexpected assassin check");
   private static bool TryResolveSlotlessBuildingAttack(AttackCommandScope command,GameUnit* unit,int id,
       out int approach,out int footprint,out SlotlessLadderApproach route)=>throw new Exception("unexpected ladder route");
+  private struct BuildingApproachCandidate { internal int ApproachTileId; }
+  private sealed class MeleePlacement {
+   internal void OrderByLoad<T>(Span<T> items, Func<T,int> tile)=>throw new Exception("unexpected ladder placement");
+  }
   private sealed class AttackCommandScope {
    internal bool OutpostBuildingLadder;
+   internal MeleePlacement Placement;
+   internal BuildingApproachCandidate[] ManualBuildingAttackApproaches;
    internal int MapEpoch;
    internal int TribeId=1;
    internal TribeAICommand Command=TribeAICommand.AttackBuilding;
-   internal bool QueueBuildingConsumerWasEmpty;
+   internal bool QueueBuildingConsumerWasEmpty, BuildingPairsConsumed;
    internal Dictionary<QueueUnitIdentity,int> QueueBuildingAssignments;
    internal int SlotlessBuildingAttackMember;
    internal SlotlessLadderApproach SlotlessBuildingAttackRoute;

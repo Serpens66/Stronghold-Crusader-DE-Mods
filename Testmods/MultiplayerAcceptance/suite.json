@@ -5,6 +5,12 @@
     "EconomyAcceptance"
   ],
   "actions": [
+    "KnightRepair.Arm",
+    "KnightRepair.HostSettings",
+    "KnightRepair.Observe",
+    "Purchases.Configure",
+    "Purchases.Check",
+    "Paired.Effects",
     "AiWallIsolated.Arm",
     "AiWallIsolated.Observe",
     "AiWallIsolated.Prepare",
@@ -179,6 +185,7 @@
     "PendingRescue.ReadArchive",
     "PendingRescue.WaitSaveWindow",
     "PooledWorkshop.Build",
+    "PooledWorkshop.Drift",
     "PooledWorkshop.ExpectDelivery",
     "PooledWorkshop.ExpectRestored",
     "PooledWorkshop.ExpectRestoredDelivery",
@@ -189,6 +196,10 @@
     "Raid.BuildTarget",
     "Raid.Contribution",
     "Raid.ExpectRecruit",
+    "Raid.ArmTraining",
+    "Raid.ArmHold",
+    "Raid.WaitHold",
+    "Raid.ExpectConversion",
     "Raid.FarmDamage",
     "Raid.World",
     "Savegame.SelectSingleplayer",
@@ -232,6 +243,8 @@
     "WallRepro.Replay"
   ],
   "tests": [
+    { "id": "MP-effects-client", "role": "client" },
+    { "id": "MP-effects-host", "role": "host", "client": "MP-effects-client.json" },
     {
       "id": "manual-observe-client",
       "role": "client",
@@ -536,6 +549,20 @@
       "client": "MP-mixed-repair-client.json"
     },
     {
+      "id": "MP-knight-repair-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-knight-repair-host",
+      "testPlugins": ["MakeDesync"],
+      "role": "host",
+      "client": "MP-knight-repair-client.json",
+      "mods": [
+        "ExtraFeatures",
+        "UnitLimit"
+      ]
+    },
+    {
       "id": "MP-moat-escape-resync-client",
       "role": "client"
     },
@@ -551,6 +578,16 @@
     {
       "id": "MP-mod-drift-client",
       "role": "client"
+    },
+    {
+      "id": "MP-player-costs-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-player-costs-host",
+      "role": "host",
+      "client": "MP-player-costs-client.json",
+      "mods": ["BuildingCosts", "UnitCosts"]
     },
     {
       "id": "MP-mod-drift-host",
@@ -664,6 +701,25 @@
       "id": "MP-raid-observe-host",
       "role": "host",
       "client": "MP-raid-observe-client.json"
+    },
+    {
+      "id": "MP-raid-recovery-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-raid-recovery-host",
+      "testPlugins": ["MakeDesync"],
+      "role": "host",
+      "client": "MP-raid-recovery-client.json"
+    },
+    {
+      "id": "MP-raid-training-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-raid-training-host",
+      "role": "host",
+      "client": "MP-raid-training-client.json"
     },
     {
       "id": "MP-resync-exit-client",

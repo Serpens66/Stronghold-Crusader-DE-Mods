@@ -98,7 +98,11 @@ namespace InGameTestFramework
             if (fixture.Gate != 0)
             {
                 yield return new Until("native small gatehouse endpoints are initialized", () => LadderBarrierGateGeometryReady(fixture));
-                lock (WorldActions.Engine()) WithLadderBarrierBuildRange(() => BuildLadderBarrierGateEnclosure(fixture, owner));
+                lock (WorldActions.Engine())
+                {
+                    WithLadderBarrierBuildRange(() => BuildLadderBarrierGateEnclosure(fixture, owner));
+                    KeepLadderGateOpen(fixture);
+                }
             }
             int tick = Volatile.Read(ref FrameworkPlugin.Ticks);
             yield return new Until("the separate gate or moat enclosure is published", () =>
@@ -145,7 +149,8 @@ namespace InGameTestFramework
             int range = buildings.KeepProximityOverride.GetValue();
             if (range <= 0) range = buildings.GetKeepProximityRange(tiles.GetCurrentMapSize());
             int radius = moat ? 6 : 12;
-            for (int distance = radius + 10; distance <= 52 + minimumFriendlyKeepDistance; distance++)
+            // Leave room for the native no-build margin around the ladder fortress.
+            for (int distance = radius + (moat ? 18 : 10); distance <= 52 + minimumFriendlyKeepDistance; distance++)
             foreach (var direction in new[] { (X: -1, Y: 0), (X: 0, Y: -1), (X: 0, Y: 1), (X: 1, Y: 0) })
             foreach (int side in new[] { 0, -6, 6, -12, 12 })
             {
@@ -211,6 +216,7 @@ namespace InGameTestFramework
         {
             const eMappers mapper = eMappers.MAPPER_GATE_STONE1A;
             var buildings = GameBuildingManagerAPI.Instance;
+            // variation: this type may read the value as its direction, so the tested 0 stays.
             buildings.CreatePrefab(gateOwner, site.X, site.Y, mapper, BuildingScales.GetScale(mapper), 0, true, true);
             for (int dy = -2; dy <= 2; dy++)
             for (int dx = -2; dx <= 2; dx++)
@@ -223,6 +229,22 @@ namespace InGameTestFramework
                 return;
             }
             throw new StepFailure("gate fixture not placed on the verified vacant site");
+        }
+
+        private static IDisposable openLadderGate;
+
+        // In this skirmish the game closed the gate for a hostile chicken 24 tiles away, so strolling civilians would end
+        // the test. This gate must stay open.
+        private static unsafe void KeepLadderGateOpen(LadderBarrierFixture fixture)
+        {
+            openLadderGate?.Dispose();
+            int gateId = fixture.Gate;
+            uint global = fixture.GateGlobal;
+            openLadderGate = BuildingR3EventHooks.OnGatehouseQuery.Observable.Subscribe(args =>
+            {
+                if (args != null && args.BuildingId == gateId && BuildingAccess.TryGetById(gateId, out GameBuilding* gate, out _) &&
+                    gate != null && gate->r_GlobalId == global) args.ShouldClose = false;
+            });
         }
 
         internal static unsafe bool LadderBarrierGateGeometryReady(LadderBarrierFixture fixture)

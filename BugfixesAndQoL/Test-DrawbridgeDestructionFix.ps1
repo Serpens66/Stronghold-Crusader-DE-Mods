@@ -9,13 +9,13 @@ $runtime = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'src\DrawbridgeDestru
 foreach ($required in @('private bool enableDrawbridgeDestructionFix = true;', "[SyncHostOnly]`r`n        public bool EnableDrawbridgeDestructionFix", 'EnableDrawbridgeDestructionFix = true;', 'SetSetting(ref enableDrawbridgeDestructionFix, value, nameof(EnableDrawbridgeDestructionFix))')) {
     if (-not $view.Contains($required)) { throw "Missing host/default/reset/preset contract: $required" }
 }
-foreach ($required in @('private static DrawbridgeDestructionFix.FixRuntime processDrawbridgeDestructionFixRuntime;', 'drawbridgeDestructionFixInitializationAttempted = true;', 'processDrawbridgeDestructionFixRuntime.Install(context, settings.EnableMod, settings.EnableDrawbridgeDestructionFix);', 'processDrawbridgeDestructionFixRuntime?.SetEnabled(settings.EnableMod, settings.EnableDrawbridgeDestructionFix);')) {
+foreach ($required in @('private static DrawbridgeDestructionFix.FixRuntime processDrawbridgeDestructionFixRuntime;', 'drawbridgeDestructionFixInitializationAttempted = true;', 'processDrawbridgeDestructionFixRuntime.Install(settings.EnableMod, settings.EnableDrawbridgeDestructionFix);', 'processDrawbridgeDestructionFixRuntime?.SetEnabled(settings.EnableMod, settings.EnableDrawbridgeDestructionFix);')) {
     if (-not $main.Contains($required)) { throw "Missing permanent integration: $required" }
 }
-foreach ($required in @('if (!published)', 'NativeContract.IsEnabled(enableMod, enableFix)', 'Volatile.Write(ref *(int*)state', 'Volatile.Read(ref confirmed) != 0', 'DRAWBRIDGE_FIX_CONFIRMED', 'DisplacedByteCount != NativeContract.SpanLength')) {
+foreach ($required in @('if (!published)', 'BridgePolicy.IsEnabled(enableMod, enableFix)', 'protection.SetEnabled(enabled)', 'Volatile.Read(ref confirmed) != 0', 'DRAWBRIDGE_FIX_CONFIRMED', 'DrawbridgeProtection.TryRegister')) {
     if (-not $runtime.Contains($required)) { throw "Missing native/activation/minimal-diagnostic contract: $required" }
 }
-if ($runtime -match 'OnDestroy|OnDisable|OnApplicationQuit|CodePatch|\.Disable\(|\.Undo\(|Snapshot\[|DAMAGE_PRE|NEXT_TICK|MAP_END') { throw 'Unsafe teardown or verbose test diagnostics returned.' }
+if ($runtime -match 'OnDestroy|OnDisable|OnApplicationQuit|CodePatch|X64InlineHook|AddInline|\.Disable\(|\.Undo\(|Snapshot\[|DAMAGE_PRE|NEXT_TICK|MAP_END') { throw 'Unsafe teardown or verbose test diagnostics returned.' }
 $plugin = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'src\BugfixesAndQoLPlugin.cs'))
 if (-not $plugin.Contains('[BepInIncompatibility("DrawbridgeDestructionFixTest_Serp")]')) { throw 'Old testmod overlap guard missing.' }
 [xml]$xaml = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'Override\ScriptExtenderUI\BugfixesAndQoLSettings.xaml'))
@@ -43,7 +43,7 @@ try {
         if (-not @($api.Methods | Where-Object { $_.Name -eq $name -and $_.IsPublic }).Count) { throw "Installed public building API missing: $name" }
     }
 } finally { $assembly.Dispose() }
-$targets = @('src\DrawbridgeDestructionFix\FixRuntime.cs','src\DrawbridgeDestructionFix\NativeContract.cs','src\Core\Bootstrap\BugfixesAndQoLRuntime.cs','src\Settings\BugfixesAndQoLViewModel.cs','src\BugfixesAndQoLPlugin.cs','BugfixesAndQoL.csproj','Override\ScriptExtenderUI\BugfixesAndQoLSettings.xaml','Test-DrawbridgeDestructionFix.ps1')
+$targets = @('src\DrawbridgeDestructionFix\FixRuntime.cs','src\DrawbridgeDestructionFix\BridgePolicy.cs','src\Core\Bootstrap\BugfixesAndQoLRuntime.cs','src\Settings\BugfixesAndQoLViewModel.cs','src\BugfixesAndQoLPlugin.cs','BugfixesAndQoL.csproj','Override\ScriptExtenderUI\BugfixesAndQoLSettings.xaml','Test-DrawbridgeDestructionFix.ps1')
 foreach ($relative in $targets) { if ([IO.File]::ReadAllText((Join-Path $PSScriptRoot $relative)) -match '(?<!\r)\n|\r(?!\n)') { throw "Invalid CRLF: $relative" } }
 & 'D:\CDesktopLink\Portable\Python\WinPy64\python\python.exe' (Join-Path $PSScriptRoot 'tests\DrawbridgeDestructionFix.Tests\audit_native.py') $workspace
 if ($LASTEXITCODE -ne 0) { throw 'Native static audit failed.' }
@@ -52,6 +52,6 @@ if ($RunTests) {
     $testRoot = Join-Path $PSScriptRoot 'tests\DrawbridgeDestructionFix.Tests'
     & 'C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\MSBuild\Current\Bin\MSBuild.exe' (Join-Path $testRoot 'DrawbridgeDestructionFix.Tests.csproj') /p:Configuration=Debug /nologo /v:minimal
     if ($LASTEXITCODE -ne 0) { throw 'Drawbridge native fixture build failed.' }
-    & (Join-Path $testRoot 'bin\DrawbridgeDestructionFix.Tests.exe') (Join-Path $game 'Stronghold Crusader Definitive Edition_Data\Plugins\x86_64\CrusaderDE.dll')
-    if ($LASTEXITCODE -ne 0) { throw 'Drawbridge native/activation machine tests failed.' }
+    & (Join-Path $testRoot 'bin\DrawbridgeDestructionFix.Tests.exe')
+    if ($LASTEXITCODE -ne 0) { throw 'Drawbridge activation tests failed.' }
 }

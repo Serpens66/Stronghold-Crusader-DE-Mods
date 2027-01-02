@@ -8,8 +8,8 @@
     <OutputType>Library</OutputType>
     <RootNamespace>BugfixesAndQoL</RootNamespace>
     <AssemblyName>BugfixesAndQoL</AssemblyName>
-    <AssemblyVersion>1.0.283.0</AssemblyVersion>
-    <FileVersion>1.0.283.0</FileVersion>
+    <AssemblyVersion>1.0.289.0</AssemblyVersion>
+    <FileVersion>1.0.289.0</FileVersion>
     <TargetFrameworkVersion>v4.8.1</TargetFrameworkVersion>
     <LangVersion>latest</LangVersion>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
@@ -68,6 +68,7 @@
     <Compile Include="src\GateRouting\GatehouseTargetMarkerHeightPolicy.cs" />
     <Compile Include="src\GateRouting\GatehouseTargetMarkerHeightHook.cs" />
     <Compile Include="src\VanillaPerformance\VanillaPerformanceFeature.cs" />
+    <Compile Include="src\VanillaPerformance\SelectionStorage.cs" />
     <Compile Include="src\ProjectileTrails\*.cs" />
     <Compile Include="src\VanillaPerformance\RadarRebindOptimization.cs" />
     <Compile Include="src\VanillaPerformance\MeritDataLockOptimization.cs" />
@@ -97,7 +98,7 @@
     <Compile Include="src\Crenels\CrenelRuntime.cs" />
     <Compile Include="src\WallDeposits\DepositHooks.cs" />
     <Compile Include="src\WallDeposits\DepositRestoration.cs" />
-    <Compile Include="src\DrawbridgeDestructionFix\NativeContract.cs" />
+    <Compile Include="src\DrawbridgeDestructionFix\BridgePolicy.cs" />
     <Compile Include="src\DrawbridgeDestructionFix\FixRuntime.cs" />
     <Compile Include="src\SiegeCrew\NativeContract.cs" />
     <Compile Include="src\SiegeCrew\AiCrewReadinessPatch.cs" />
@@ -197,6 +198,7 @@
     <Compile Include="src\Lobby\AiCastleSettingsListEnhancementHook.cs" />
     <Compile Include="src\AI\Fixes\AiDefensePatrolFix.cs" />
     <Compile Include="src\AI\Fixes\AiOutpostRetargetFix.cs" />
+    <Compile Include="src\AI\Fixes\AiOutpostDefenseTargetFix.cs" />
     <Compile Include="src\AI\Fixes\AiOutpostRetargetNative.cs" />
     <Compile Include="src\AI\Fixes\AiDefensePatrolNativeDefinition.cs" />
     <Compile Include="src\AI\Fixes\AiDefensePatrolPolicy.cs" />

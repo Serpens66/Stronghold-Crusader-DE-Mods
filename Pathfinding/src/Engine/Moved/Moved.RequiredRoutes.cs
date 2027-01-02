@@ -155,9 +155,7 @@ namespace Pathfinding.Engine
                         continue;
 
                     int candidateTileId = GameTileManagerAPI.Instance.GetTileId(candidateX, candidateY);
-                    if (!IsValidTileId(candidateTileId) ||
-                        (runtime.tileFlags[candidateTileId] & OrdinaryWalkableTileFlag) == 0 ||
-                        (runtime.tileFlags[candidateTileId] & CursorSpecialStructureTileFlagMask) != 0)
+                    if (!IsValidTileId(candidateTileId) || !runtime.IsOrdinaryGroundCandidate(candidateTileId))
                     {
                         continue;
                     }

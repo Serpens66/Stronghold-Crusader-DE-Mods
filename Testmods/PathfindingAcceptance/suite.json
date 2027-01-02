@@ -40,10 +40,22 @@
     "GateCapture.Arm",
     "GateCapture.Expect",
     "GateCapture.ExpectReload",
+    "LadderInfantry.Climb",
+    "LadderInfantry.Fall",
+    "LadderInfantry.ChangedOrders",
+    "LadderInfantry.PairedClicks",
+    "LadderInfantry.LaddermanClick",
+    "LadderInfantry.Refused",
+    "LadderInfantry.RegisterVariants",
+    "LadderInfantry.ReloadClimb",
+    "LadderInfantry.SaveClimb",
+    "LadderInfantry.SecondWall",
+    "LadderInfantry.Variants",
     "PathfindingAttackMatrix.BlockedGroundControl",
     "PathfindingAttackMatrix.FortificationPriority",
     "PathfindingAttackMatrix.PrepareEnemyMoatIsland",
     "PathfindingAttackMatrix.RangedOverMoat",
+    "PathfindingAttackMatrix.GroupDecisions",
     "PathfindingAttackMatrix.Reset",
     "PathfindingAttackMatrix.RoofDefenderLog",
     "PathfindingAttackMatrix.TargetLifecycle",
@@ -130,6 +142,7 @@
     "PathfindingManualAssassin.Compare",
     "PathfindingManualAssassin.KeepOrder",
     "PathfindingManualAssassin.ParkLord",
+    "PathfindingManualMass.Melee",
     "PathfindingManualMass.AttackBuilding",
     "PathfindingManualMass.ClimbGroup",
     "PathfindingManualMass.ClimberMoves",
@@ -293,16 +306,18 @@
       "client": "MP-gatehouse-automation-client.json"
     },
     {
-      "id": "MP-large-formation-client",
+      "id": "MP-ladder-clicks-client",
       "role": "client"
     },
     {
-      "id": "MP-large-formation-host",
+      "id": "MP-ladder-clicks-host",
       "role": "host",
-      "client": "MP-large-formation-client.json",
+      "client": "MP-ladder-clicks-client.json",
       "mods": [
-        "BugfixesAndQoL",
         "Pathfinding"
+      ],
+      "testPlugins": [
+        "LadderInfantry"
       ]
     },
     {
@@ -348,6 +363,46 @@
       "client": "MP-ladder-ai-building-client.json",
       "mods": ["Pathfinding"],
       "testPlugins": ["SlotlessLadder"]
+    },
+    {
+      "id": "MP-ladder-infantry-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-ladder-infantry-host",
+      "role": "host",
+      "client": "MP-ladder-infantry-client.json",
+      "mods": [
+        "Pathfinding"
+      ],
+      "testPlugins": [
+        "LadderInfantry"
+      ]
+    },
+    {
+      "id": "MP-large-formation-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-large-formation-host",
+      "role": "host",
+      "client": "MP-large-formation-client.json",
+      "mods": [
+        "BugfixesAndQoL",
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "MP-pathfinding-assassins-client",
+      "role": "client"
+    },
+    {
+      "id": "MP-pathfinding-assassins-host",
+      "role": "host",
+      "client": "MP-pathfinding-assassins-client.json",
+      "mods": [
+        "Pathfinding"
+      ]
     },
     {
       "id": "MP-pathfinding-target-ladder-client",
@@ -424,9 +479,6 @@
         "BugfixesAndQoL",
         "Pathfinding"
       ]
-    },
-    {
-      "id": "SP-pathfinding-assassin-slots", "role": "sp", "mods": ["Pathfinding"]
     },
     {
       "id": "SP-active-economy",
@@ -532,6 +584,9 @@
       ]
     },
     {
+      "id": "SP-pathfinding-climb-resave-placed", "role": "sp", "mods": ["Pathfinding"]
+    },
+    {
       "id": "SP-pathfinding-climb-resave",
       "role": "sp",
       "mods": [
@@ -596,6 +651,72 @@
       "mods": [
         "Pathfinding"
       ]
+    },
+    {
+      "id": "SP-pathfinding-assassin-slots", "role": "sp", "mods": ["Pathfinding"]
+    },
+    {
+      "id": "SP-pathfinding-group-decisions-111", "role": "sp", "mods": ["Pathfinding"]
+    },
+    {
+      "id": "SP-pathfinding-group-decisions-100", "role": "sp", "mods": ["Pathfinding"]
+    },
+    {
+      "id": "SP-pathfinding-group-decisions-101", "role": "sp", "mods": ["Pathfinding"]
+    },
+    {
+      "id": "SP-pathfinding-group-decisions-000", "role": "sp", "mods": ["Pathfinding"]
+    },
+    {
+      "id": "SP-pathfinding-group-decisions-001", "role": "sp", "mods": ["Pathfinding"]
+    },
+    {
+      "id": "SP-pathfinding-group-decisions-010", "role": "sp", "mods": ["Pathfinding"]
+    },
+    {
+      "id": "SP-pathfinding-group-decisions-011", "role": "sp", "mods": ["Pathfinding"]
+    },
+    {
+      "id": "SP-pathfinding-group-contact-110", "role": "sp", "mods": ["Pathfinding"]
+    },
+    {
+      "id": "SP-pathfinding-group-contact-100", "role": "sp", "mods": ["Pathfinding"]
+    },
+    {
+      "id": "SP-pathfinding-group-contact-111", "role": "sp", "mods": ["Pathfinding"]
+    },
+    {
+      "id": "SP-pathfinding-group-contact-101", "role": "sp", "mods": ["Pathfinding"]
+    },
+    {
+      "id": "SP-pathfinding-group-decisions", "role": "sp", "mods": ["Pathfinding"]
+    },
+    {
+      "id": "SP-pathfinding-melee-building-spread", "role": "sp", "mods": ["Pathfinding"]
+    },
+    {
+      "id": "SP-pathfinding-melee-direct-repeat", "role": "sp", "mods": ["Pathfinding"]
+    },
+    {
+      "id": "SP-pathfinding-melee-direct", "role": "sp", "mods": ["Pathfinding"]
+    },
+    {
+      "id": "SP-pathfinding-melee-spread-repeat", "role": "sp", "mods": ["Pathfinding"]
+    },
+    {
+      "id": "SP-pathfinding-melee-spread", "role": "sp", "mods": ["Pathfinding"]
+    },
+    {
+      "id": "SP-pathfinding-placement-perf-assassins", "role": "sp", "mods": ["Pathfinding"]
+    },
+    {
+      "id": "SP-pathfinding-assassin-unit-perf", "role": "sp", "mods": ["Pathfinding"]
+    },
+    {
+      "id": "SP-pathfinding-assassin-attack-perf", "role": "sp", "mods": ["Pathfinding"]
+    },
+    {
+      "id": "SP-pathfinding-placement-perf-building", "role": "sp", "mods": ["Pathfinding"]
     },
     {
       "id": "SP-pathfinding-editor-placement",
@@ -877,6 +998,11 @@
       ]
     },
     {
+      "id": "SP-pathfinding-formation-repeat",
+      "role": "sp",
+      "mods": ["Pathfinding"]
+    },
+    {
       "id": "SP-pathfinding-queue-formation",
       "role": "sp",
       "mods": [
@@ -990,6 +1116,11 @@
       ]
     },
     {
+      "id": "SP-formation-selection",
+      "role": "sp",
+      "mods": ["Pathfinding", "Spectator", "CastlePlanner", "BugfixesAndQoL"]
+    },
+    {
       "id": "SP-shared-presentation-formation",
       "role": "sp",
       "mods": [
@@ -1002,6 +1133,33 @@
     },
     {
       "id": "SP-unit-orders-modpack",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ]
+    },
+    {
+      "id": "SP-ladder-infantry",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ],
+      "testPlugins": [
+        "LadderInfantry"
+      ]
+    },
+    {
+      "id": "SP-ladder-second-wall",
+      "role": "sp",
+      "mods": [
+        "Pathfinding"
+      ],
+      "testPlugins": [
+        "LadderInfantry"
+      ]
+    },
+    {
+      "id": "SP-ladder-variants",
       "role": "sp",
       "mods": [
         "Pathfinding"

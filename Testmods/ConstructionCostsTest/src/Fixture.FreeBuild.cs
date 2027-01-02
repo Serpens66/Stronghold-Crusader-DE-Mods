@@ -270,6 +270,11 @@ namespace ConstructionCostsTest
 
         private static int ReadAuditedUndoField(UndoNativeField fieldName)
         {
+            return System.Runtime.InteropServices.Marshal.ReadInt32(ConstructionImage() + (int)fieldName);
+        }
+
+        private static IntPtr ConstructionImage()
+        {
             // ConstructionCosts initialization validates the loaded native hash before exposing
             // IsAvailable. Recheck its pinned contract so a future SDK cannot broaden this read.
             var hash = typeof(ConstructionCosts).GetField("NativeHash", BindingFlags.Static | BindingFlags.NonPublic);
@@ -279,7 +284,7 @@ namespace ConstructionCostsTest
             Require(field != null && field.FieldType == typeof(IntPtr), "Extender library handle contract changed");
             var module = (IntPtr)field.GetValue(CrusaderLibrary.Instance);
             Require(module != IntPtr.Zero, "Native library is not loaded");
-            return System.Runtime.InteropServices.Marshal.ReadInt32(module + (int)fieldName);
+            return module;
         }
     }
 }

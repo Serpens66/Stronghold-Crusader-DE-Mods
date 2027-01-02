@@ -227,3 +227,16 @@ offset 2167 in the same `GM_NEW_SEA` table as `tile_sea_new_01`. The tile paint
 method also remaps lighting variants of each of those groups inside its own
 slot range. `anim_windmill` uses dash-format names `anim_windmill-<slot>`,
 with an optional `x` suffix for the alternate row.
+
+## 2026-12-25 — Quarry and signpost variation in play [Runtime facts]
+
+Test `SP-area-quarry`, images read per tile at camera West/South/East/North:
+
+| Structure | Variation 0 | Variation 15 |
+|---|---|---|
+| Quarry (6x6) | 245, 317, 389, 173 (first image) | 173..208 in all four |
+| Signpost (2x2) | 324, 332, 340, 316 (first image) | 316..319 in all four |
+
+The steps equal footprint size squared per camera direction, as derived for
+0x6E620. Only North looks right with variation 0, so a check from one camera
+direction cannot prove a correct value.

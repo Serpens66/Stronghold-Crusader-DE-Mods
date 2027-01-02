@@ -208,6 +208,7 @@ namespace InGameTestFramework
                     }
                 }
                 var mapper = eMappers.MAPPER_DRAWBRIDGE;
+                // variation: this type may read the value as its direction, so the tested 0 stays.
                 GameBuildingManagerAPI.Instance.CreatePrefab(Owner, bridgeX, bridgeY, mapper, BuildingScales.GetScale(mapper), 0, true, true);
                 bridgeId = tiles.GetTileBuildingId(tiles.GetTileId(bridgeX, bridgeY));
                 Runner.Require(bridgeId != 0, "the original native drawbridge writer placed no building");

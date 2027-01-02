@@ -87,6 +87,7 @@ Managed facts refer to Assembly-CSharp SHA-256 `BC8B6A39…` unless stated. Func
 | 0x87350 | DLL_SetExtendedLordConfig | Preserves signed lordjson values | confirmed, static | [AI_SELL_THRESHOLDS.md](../AI_SELL_THRESHOLDS.md) |
 | 0x182B00 | Unit pass / role counters | Roles 1 and 4 share counter `+0x30E8`; roles 10..20 count `+0x30F0`; rebuilds Lord lookup | confirmed, static | [AIDefensePatrol](../../../../../../Findings/AIDefensePatrol.md), [AI_SIEGE_START.md](../AI_SIEGE_START.md) |
 | 0x40740 | Combat recruitment | Size 1645; DefWalls branch 0x40C97..0x40CB8; returns in siege-recruit mode while siege state != 0 | confirmed, static | [AIDefensePatrol](../../../../../../Findings/AIDefensePatrol.md), [AI_MILITARY_ADMISSION.md](../AI_MILITARY_ADMISSION.md) |
+| 0x183780 | Role counts during death | Selectability alone still admits dying records. The native death marker at raw +0x8F8 is shared by melee, ranged and environmental paths. Role 22 uses separate physical limits. | confirmed, static | [Death before the role count](../AI_MILITARY_ADMISSION.md#death-before-the-role-count-vanilla-facts) |
 | 0x291F0 / 0x29430 / 0x2BAE0 | Role 1 wall assignment / role 4 patrol assignment / patrol group choice | 0x2BAE0 respects defense_patrols, smallest group | confirmed, static | [AIDefensePatrol](../../../../../../Findings/AIDefensePatrol.md) |
 | 0x2D760 / 0x2BC40 / 0x2BF10 / 0x2DB60 | Defense class / window group / fallback storage / slot-0 type set | See [castle defense](#castle-defense-and-patrols) | confirmed, static | [AI_MILITARY_ADMISSION.md](../AI_MILITARY_ADMISSION.md#castle-defense-recruit-allocation-role-1) |
 | 0x119D60 / 0x119C00 | Tribe allocators | 0x119D60: from 4500-owner step -8; 0x119C00 (public Create at 0x11E17C): 1..4499, Alive 2 | confirmed, static | [Findings/Outposts.md](../../../../../../Findings/Outposts.md) |
@@ -389,3 +390,37 @@ Player-record bases: Extender `GamePlayerResources` pointer = `0x379ADD0 + p*0x5
 - [PREBUILT_WORKSHOP_BOTH.md](../PREBUILT_WORKSHOP_BOTH.md): workshop Both production at completed start; diagnostic correction.
 - [RAID_RETARGET.md](../RAID_RETARGET.md): raid target selection and attack access; BugfixesAndQoL raid fix.
 - Secondary: [Findings/Outposts.md](../../../../../../Findings/Outposts.md), [Findings/AIDefensePatrol.md](../../../../../../Findings/AIDefensePatrol.md), [AI_PreplacedBuildings report](../../../../../AI_PreplacedBuildings_AIV_Vanilla_Report.md).
+
+### Mounted melee outpost groups
+
+- Role 184 includes Knight and Camel Lancer. Both can receive explicit wall command 35 before the building branch. Both select the restricted 0xDB650 approach search via 0x1208A3 and 0x123090, while ordinary foot uses 0xDA590. For building command 9 only Knight of these two increments that count (except type 0x44). Empty approach lists can leave a group without movement. A closed perimeter alone does not establish that result. [confirmed, static] ([OUTPOST_ATTACK_RETARGET.md](../OUTPOST_ATTACK_RETARGET.md#mounted-melee-outpost-groups))
+- On a closed 104-cell wall with a granary inside, Knights, Camel Lancers and European Swordsmen switched from unsuccessful building orders to command 35 and reached wall attack state 107. With a closed moat outside, the riders left their outpost but stopped near the moat after command 7. Spearmen entered state 125. [confirmed, local SP] ([observations](../OUTPOST_ATTACK_RETARGET.md#closed-perimeter-observations-2026-12-28))
+
+### Outpost movement and ladders
+
+- The Keep-door fallback in 0x30620 requires 0x3E650 (leader to target, 0xE2610 mode 0). A ladder alone cannot release this move. Failure returns without selecting another player. [confirmed, disassembly] ([evidence](../OUTPOST_ATTACK_RETARGET.md#outpost-movement-and-ladders-2026-12-28))
+
+### Outposts facing allied defenses
+
+- The target player's ally can own every wall and moat on the approach. The defense search then has no matching owner. In a three-player SP fixture seven groups of 174 idle Knights and Camel Lancers all acquired the same newly built outside woodcutter and moved. The targeted player had no granary. [confirmed, static and local SP] ([allied perimeter](../OUTPOST_ATTACK_RETARGET.md#allied-perimeter-and-an-outside-hut-2026-12-29))
+
+### Raid members during recruitment
+
+- A pending Camel Lancer can occupy a raid slot while the selection gate still excludes it from the role quota. A later join does not propagate an existing attack. [confirmed, disassembly and controlled SP] ([evidence](../RECRUIT_TRANSFORMATION.md#ai-raid-membership-during-recruitment-2026-12-29))
+- A paid peasant can receive a group move, become eligible for another job and keep the old role. Normal workers skip role quotas, but economy and bodyguard refill scans accept them. [confirmed, disassembly and controlled SP] ([evidence](../RECRUIT_TRANSFORMATION.md#civilian-roles-after-interrupted-recruitment-2026-12-29))
+
+### Economy protection demand
+
+- The role 6 buyer at 0x40430 compares the selected count against the nonnegative AIC base plus half of a changing per-player value (+0x3940, signed division toward zero). Even a zero base allows recruitment. A negative base disables this buyer. [confirmed, disassembly] ([evidence](../RECRUIT_TRANSFORMATION.md#dynamic-economy-protection-demand-2026-12-30))
+
+- The recruitment gate at 0x2AE93 uses a player selector incremented at 0xCE330 and reset from a separate 200-step counter every 50 updates. It also gates other AI calls at 0x57538. [confirmed, disassembly] ([evidence](../RECRUIT_TRANSFORMATION.md#player-recruitment-clock-2026-12-30))
+
+### Player scheduling windows
+
+- In ordinary play the 50-step selector gates guard and combat recruitment, engineering, group classification, trade and raids, plus AIV work and shortage probes. The weekly selector gates defense, siege progression, popularity/tax decisions, food requests and strategy. The monthly selector gates protection, intervention, strategy and target choice. Individual gates including peace still apply. [confirmed, disassembly] ([dispatch sites](../RECRUIT_TRANSFORMATION.md#three-player-selectors-and-calendar-phase-2026-12-30))
+
+### Peasant availability at the scheduling boundary
+
+- The role 6 buyer checks player +0x2B6C at 0x4049D after the demand test. Peasant states 7 and 8 contribute to that counter. State 5 has a different count and must leave its animation first. [confirmed, disassembly] ([readiness](../RECRUIT_TRANSFORMATION.md#peasant-readiness-for-the-role-6-buyer-2026-12-30))
+
+- On population arrival, the animation timer is initialized using the low four bits of the spawn RNG sample. State 4 resets the timer upon entering state 5. [confirmed, disassembly] ([spawn timing](../RECRUIT_TRANSFORMATION.md#initial-animation-timer-of-a-newly-arriving-peasant))

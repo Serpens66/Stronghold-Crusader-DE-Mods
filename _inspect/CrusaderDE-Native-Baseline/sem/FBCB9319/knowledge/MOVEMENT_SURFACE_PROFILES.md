@@ -141,3 +141,41 @@ and an available target. Run 034 (trp02) had shown the mod's per-member admissio
 Knight as unreachable through this probe. The installed RedBird backend's relocation of the
 displaced JNE rel8 is executed offline in `Pathfinding/tests/Movement.Tests`. In-game acceptance
 is separate.
+
+## Mounted melee contact selection [Scope: Vanilla]
+
+Verified 2026-12-28 on the hash above using Binary Ninja, the installed switch
+tables and isolated calls of the original routines. See also
+[Outpost attack retarget](OUTPOST_ATTACK_RETARGET.md) for the group dispatcher.
+For ordinary single-type melee groups, building order 9 (non-pitch) counts
+Knight at 0x11FE95 but both camels enter 0x11FEAC. The wall count at 0x1208A3
+includes Knight and Camel Lancer, while Heavy Camel enters 0x1208A6 directly.
+The count selects one common scoring search from the leader at 0x11FFA7 or
+0x1206DF (0x120912 also distinguishes the variants). It does not change the
+member's movement profile. Neither 0x1202B9 nor 0x120B3B tests the return of
+0x196280 to try a second contact for that member in that assignment.
+
+Isolated differential fixture, synthetic graph in one region, no full game
+or map-generation claim. Coordinates relative to the leader. Bidirectional
+edges EEE to A and SSEEE to B, both beside the west face of a building at
+(4,0). Height 100, synthetic step flags 0x900 at height 116. Feed 0xDA020
+pairs to 0x123090 with 0 and 1 separately, resetting the list. Only pairs
+with a target count. Force each endpoint through 0x196280 separately and
+check the returned packed steps with 0xDCD60.
+
+- Flat ground gives A then B (scores 4,6) for both. With a step at A, type
+  20 (6x6 quarry) admits A under the 32 height threshold, ordinary ranks A
+  first, Large retains only B. Type 19 (4x4 granary) already excludes A
+  at difference 16. Publishing A fails for types 28,78,83 and succeeds for
+  type 27. B works for both camels.
+- Move the step to (2,0) before A. Granary now admits both. Ordinary picks
+  A, Large keeps B. Forcing A publishes three steps for both camels, but
+  entry two fails physical validation. All five steps to B pass.
+- Wall variant: extend B by EN to (4,1), replace the building with a wall
+  at (4,0) with outgoing W and S edges. 0x18E1E0 returns 3 and 7, direction
+  2. 0xDC3C0 yields two contacts of that same wall. Ordinary scores 4,8,
+  Large retains only the latter. The same second step fails for Heavy Camel
+  on the first route and all seven entries pass on the second.
+- On flat ground replace EEE by NE,NE,E,SE to (4,-1) by the granary.
+  Ordinary orders B before this contact (6 vs 8), Large reverses it (5 vs 6).
+  Changing the shared selector can reorder valid contacts even without walls.

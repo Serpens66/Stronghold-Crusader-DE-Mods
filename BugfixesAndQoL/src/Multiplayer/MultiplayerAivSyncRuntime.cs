@@ -29,7 +29,6 @@ namespace BugfixesAndQoL
         private delegate EngineInterface.LoadMapReturnData LoadMultiplayerMapDelegate(
             string mapName,
             bool multiplayerSave);
-        private delegate void FrontendUpdateDelegate(FRONT_Multiplayer self);
 
         private const int TimeoutSeconds = 60;
         private const string ChannelId = "multiplayer-aiv-sync";
@@ -38,15 +37,15 @@ namespace BugfixesAndQoL
         private readonly Dictionary<ulong, byte[]> incomingChunks = new Dictionary<ulong, byte[]>();
         private readonly HashSet<ulong> expectedAcks = new HashSet<ulong>();
         private readonly HashSet<ulong> receivedAcks = new HashSet<ulong>();
+        private readonly List<Platform_Multiplayer.MPLobbyMember> transferPeers =
+            new List<Platform_Multiplayer.MPLobbyMember>();
         private StableMessageChannel<MultiplayerAivSyncPacket> channel;
         private Hook hostStartHook;
         private Hook startGameHook;
         private Hook loadMapHook;
-        private Hook updateHook;
         private HostStartGameDelegate hostStartTrampoline;
         private StartGameDelegate startGameTrampoline;
         private LoadMultiplayerMapDelegate loadMapTrampoline;
-        private FrontendUpdateDelegate updateTrampoline;
         private MultiplayerAivManifest confirmedManifest;
         private MultiplayerAivManifest activeStartManifest;
         private readonly MultiplayerAivMissionManifest missionManifest = new MultiplayerAivMissionManifest();
@@ -65,7 +64,9 @@ namespace BugfixesAndQoL
         private ulong extendedTransferLobbyId;
         private string syncStatusText = string.Empty;
         private bool transferInProgress;
-        private bool bypassHostStartHook;
+        private bool continuingHostStart;
+        private Platform_Multiplayer.MPLobby confirmedHostLobby;
+        private MultiplayerAivManifest pendingHostManifest;
         private bool initialized;
         private Platform_Multiplayer.MPLobby statusLobby;
         private string statusFailure;
@@ -130,7 +131,6 @@ namespace BugfixesAndQoL
             Hook installedHostStart = null;
             Hook installedStartGame = null;
             Hook installedLoadMap = null;
-            Hook installedUpdate = null;
             try
             {
                 MethodInfo hostStart = FindMethod(
@@ -149,7 +149,6 @@ namespace BugfixesAndQoL
                     "loadMultiplayerMap",
                     typeof(string),
                     typeof(bool));
-                MethodInfo update = FindMethod(typeof(FRONT_Multiplayer), "Update", Type.EmptyTypes);
 
                 installedHostStart = new Hook(hostStart, (HostStartGameDelegate)HostStartGameHook);
                 hostStartTrampoline = installedHostStart.GenerateTrampoline<HostStartGameDelegate>();
@@ -157,12 +156,11 @@ namespace BugfixesAndQoL
                 startGameTrampoline = installedStartGame.GenerateTrampoline<StartGameDelegate>();
                 installedLoadMap = new Hook(loadMap, (LoadMultiplayerMapDelegate)LoadMultiplayerMapHook);
                 loadMapTrampoline = installedLoadMap.GenerateTrampoline<LoadMultiplayerMapDelegate>();
-                installedUpdate = new Hook(update, (FrontendUpdateDelegate)FrontendUpdateHook);
-                updateTrampoline = installedUpdate.GenerateTrampoline<FrontendUpdateDelegate>();
+                APIShared.Events.LobbyHooks.RegisterUpdate(BugfixesAndQoLPlugin.PluginGuid,
+                    "aiv-sync", FrontendUpdateHook, 100);
                 hostStartHook = installedHostStart;
                 startGameHook = installedStartGame;
                 loadMapHook = installedLoadMap;
-                updateHook = installedUpdate;
                 initialized = true;
                 // Coop start previews ask whether the host start transfers the complete candidate lists.
                 CoopCustomLordSelectionFeature.HostStartSynchronizesCandidates =
@@ -170,7 +168,6 @@ namespace BugfixesAndQoL
             }
             catch
             {
-                installedUpdate?.Dispose();
                 installedLoadMap?.Dispose();
                 installedStartGame?.Dispose();
                 installedHostStart?.Dispose();
@@ -186,7 +183,13 @@ namespace BugfixesAndQoL
 
         private void HostStartGameHook(Platform_Multiplayer self)
         {
-            if (!transferInProgress && ClearLaunchStatus()) LobbyLaunchStatus.RequestRefresh();
+            if (continuingHostStart || transferInProgress) return;
+            // HostStartGame only publishes GO. The frontend calls StartGame asynchronously.
+            // Never replace an approved manifest during that handoff.
+            if (confirmedHostLobby != null && ReferenceEquals(confirmedHostLobby, self?.activeLobby) &&
+                confirmedManifest != null && self.activeLobby.isHost &&
+                self.activeLobby.startGame?.StartsWith("GO!", StringComparison.Ordinal) == true) return;
+            if (ClearLaunchStatus()) LobbyLaunchStatus.RequestRefresh();
             FRONT_Multiplayer selectionFrontend = MainViewModel.viewModelLoaded
                 ? MainViewModel.Instance?.FRONTMultiplayer : null;
             if (self?.activeLobby?.isHost == true &&
@@ -206,14 +209,11 @@ namespace BugfixesAndQoL
                     return;
                 }
             }
-            if (bypassHostStartHook || !IsFeatureActive() || !IsEligibleLobby(self))
+            if (!IsFeatureActive() || !IsEligibleLobby(self))
             {
                 hostStartTrampoline(self);
                 return;
             }
-            if (transferInProgress)
-                return;
-
             try
             {
                 FRONT_Multiplayer frontend = MainViewModel.viewModelLoaded
@@ -226,6 +226,7 @@ namespace BugfixesAndQoL
                         extendedTransferLobbyId))
                 {
                     // A fresh Vanilla-sized selection needs no custom traffic or import context.
+                    ClearHostTransfer();
                     confirmedManifest = null;
                     extendedTransferLobbyId = 0UL;
                     SyncStatusText = string.Empty;
@@ -249,20 +250,40 @@ namespace BugfixesAndQoL
             MultiplayerAivManifest manifest)
         {
             byte[] encoded = MultiplayerAivSyncProtocol.Encode(manifest);
+            string hash = MultiplayerAivSyncProtocol.ToHex(MultiplayerAivSyncProtocol.HashBytes(encoded));
+            string roster = BuildRosterFingerprint(platform.activeLobby);
+            string selection = BuildSelectionFingerprint(frontend, platform.activeLobby);
+            // APIShared can still be preparing the map, or have rejected it. Let its own
+            // coordinator handle an identical retry without sending a second AIV Begin.
+            if (MultiplayerAivSyncPolicy.CanReuseHostApproval(
+                ReferenceEquals(confirmedHostLobby, platform.activeLobby) && confirmedManifest != null &&
+                    StillJoined(platform.activeLobby),
+                activeManifestHash, hash, rosterFingerprint, roster, sourceFingerprint, selection))
+            {
+                continuingHostStart = true;
+                try { hostStartTrampoline(platform); }
+                finally { continuingHostStart = false; }
+                return;
+            }
+            confirmedHostLobby = null;
+            confirmedManifest = null;
             byte[] compressed = MultiplayerAivSyncProtocol.Compress(encoded);
             List<byte[]> chunks = MultiplayerAivSyncProtocol.Split(compressed);
-            string hash = MultiplayerAivSyncProtocol.ToHex(MultiplayerAivSyncProtocol.HashBytes(encoded));
             activeManifestHash = hash;
 
             generation = generation == int.MaxValue ? 1 : generation + 1;
-            confirmedManifest = MultiplayerAivSyncProtocol.Decode(encoded);
+            pendingHostManifest = MultiplayerAivSyncProtocol.Decode(encoded);
             expectedAcks.Clear();
             receivedAcks.Clear();
-            foreach (CSteamID member in GetHumanPeers(platform.activeLobby))
-                expectedAcks.Add(member.m_SteamID);
+            transferPeers.Clear();
+            foreach (var member in GetHumanPeers(platform.activeLobby))
+            {
+                transferPeers.Add(member);
+                expectedAcks.Add(member.id.m_SteamID);
+            }
             transferStartedTimestamp = Stopwatch.GetTimestamp();
-            rosterFingerprint = BuildRosterFingerprint(platform.activeLobby);
-            sourceFingerprint = BuildSelectionFingerprint(frontend, platform.activeLobby);
+            rosterFingerprint = roster;
+            sourceFingerprint = selection;
             transferInProgress = expectedAcks.Count > 0;
             if (transferInProgress)
             {
@@ -530,11 +551,12 @@ namespace BugfixesAndQoL
 
         private void ContinueVanillaStart(Platform_Multiplayer platform)
         {
-            ValidateManifestAgainstLobby(platform, confirmedManifest);
+            ValidateManifestAgainstLobby(platform, pendingHostManifest);
             FRONT_Multiplayer frontend = MainViewModel.viewModelLoaded
                 ? MainViewModel.Instance?.FRONTMultiplayer
                 : null;
-            if (!string.Equals(rosterFingerprint, BuildRosterFingerprint(platform.activeLobby), StringComparison.Ordinal) ||
+            if (!StillJoined(platform.activeLobby) ||
+                !string.Equals(rosterFingerprint, BuildRosterFingerprint(platform.activeLobby), StringComparison.Ordinal) ||
                 !string.Equals(sourceFingerprint, BuildSelectionFingerprint(frontend, platform.activeLobby), StringComparison.Ordinal))
                 throw new InvalidOperationException("AIV selection or lobby roster changed during synchronization.");
             MultiplayerAivManifest currentManifest = BuildHostManifest(platform, frontend);
@@ -543,11 +565,14 @@ namespace BugfixesAndQoL
             if (!string.Equals(activeManifestHash, currentManifestHash, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("AIV binary data changed during synchronization.");
 
+            continuingHostStart = true;
             transferInProgress = false;
-            SyncStatusText = SerpLocalization.Get("BugfixesAndQoL.AivSyncReady");
-            bypassHostStartHook = true;
+            confirmedManifest = pendingHostManifest;
+            pendingHostManifest = null;
+            confirmedHostLobby = platform.activeLobby;
             try
             {
+                SyncStatusText = SerpLocalization.Get("BugfixesAndQoL.AivSyncReady");
                 FRONT_Multiplayer selectionFrontend = MainViewModel.viewModelLoaded
                     ? MainViewModel.Instance?.FRONTMultiplayer : null;
                 if (!AiSelectionSafety.TryPrepareLobby(selectionFrontend, log, settings,
@@ -562,7 +587,7 @@ namespace BugfixesAndQoL
             }
             finally
             {
-                bypassHostStartHook = false;
+                continuingHostStart = false;
                 if (statusFailure == null && ClearLaunchStatus()) LobbyLaunchStatus.RequestRefresh();
             }
         }
@@ -611,6 +636,7 @@ namespace BugfixesAndQoL
             }
             finally
             {
+                ClearHostTransfer();
                 CoopCustomLordSelectionFeature.EndCoopStart();
                 activeStartManifest = null;
                 loadingManifestPayload = null;
@@ -621,6 +647,7 @@ namespace BugfixesAndQoL
                 ClearPendingClientManifest(clearConfirmed: false);
                 extendedTransferLobbyId = 0UL;
                 SyncStatusText = string.Empty;
+                if (ClearLaunchStatus()) LobbyLaunchStatus.RequestRefresh();
             }
         }
 
@@ -756,7 +783,7 @@ namespace BugfixesAndQoL
             return loadMapTrampoline(mapName, multiplayerSave);
         }
 
-        private void FrontendUpdateHook(FRONT_Multiplayer self)
+        private void FrontendUpdateHook(Action<FRONT_Multiplayer> updateTrampoline, FRONT_Multiplayer self)
         {
             updateTrampoline(self);
             if (pendingClientManifest != null)
@@ -785,7 +812,7 @@ namespace BugfixesAndQoL
                 Platform_Multiplayer platform = Platform_Multiplayer.Instance;
                 bool timedOut = Stopwatch.GetTimestamp() - transferStartedTimestamp >
                     TimeoutSeconds * Stopwatch.Frequency;
-                if (platform?.activeLobby == null ||
+                if (platform?.activeLobby == null || !StillJoined(platform.activeLobby) ||
                     MultiplayerAivSyncPolicy.HasContextChanged(
                         rosterFingerprint,
                         BuildRosterFingerprint(platform.activeLobby),
@@ -917,7 +944,16 @@ namespace BugfixesAndQoL
               platform.activeLobby.id.m_SteamID != 0 &&
               GetHumanPeers(platform.activeLobby).Any()));
 
-        private static IEnumerable<CSteamID> GetHumanPeers(Platform_Multiplayer.MPLobby lobby)
+        // The regular roster fingerprint detects added or removed IDs. Vanilla keeps
+        // each member object across refreshes but replaces it on a same-ID rejoin.
+        private bool StillJoined(Platform_Multiplayer.MPLobby lobby)
+        {
+            foreach (var peer in transferPeers)
+                if (!lobby.members.Contains(peer)) return false;
+            return true;
+        }
+
+        private static IEnumerable<Platform_Multiplayer.MPLobbyMember> GetHumanPeers(Platform_Multiplayer.MPLobby lobby)
         {
             CSteamID local = SteamUser.GetSteamID();
             foreach (Platform_Multiplayer.MPLobbyMember member in lobby.members)
@@ -925,14 +961,14 @@ namespace BugfixesAndQoL
                 if (member == null || member.dummyToBeKicked ||
                     (member.SkirmishMember && !member.SkirmishHumanMember) || member.id == local)
                     continue;
-                yield return member.id;
+                yield return member;
             }
         }
 
         private static string BuildRosterFingerprint(Platform_Multiplayer.MPLobby lobby) =>
             lobby == null
                 ? string.Empty
-                : string.Join(",", GetHumanPeers(lobby).Select(id => id.m_SteamID).OrderBy(id => id));
+                : string.Join(",", GetHumanPeers(lobby).Select(member => member.id.m_SteamID).OrderBy(id => id));
 
         private static string BuildSelectionFingerprint(
             FRONT_Multiplayer frontend,
@@ -996,13 +1032,21 @@ namespace BugfixesAndQoL
                 LobbyLaunchStatus.RequestRefresh();
             }
             else if (ClearLaunchStatus()) LobbyLaunchStatus.RequestRefresh();
-            transferInProgress = false;
+            ClearHostTransfer();
             confirmedManifest = null;
+            SyncStatusText = SerpLocalization.Get(localeKey, "Reason", reason ?? string.Empty);
+            Shared.DebugLogHelper.LogError(log, "AIV_LAUNCH_FAILED " + detail);
+        }
+
+        private void ClearHostTransfer()
+        {
+            transferInProgress = false;
+            pendingHostManifest = null;
+            confirmedHostLobby = null;
+            transferPeers.Clear();
             expectedAcks.Clear();
             receivedAcks.Clear();
             activeManifestHash = string.Empty;
-            SyncStatusText = SerpLocalization.Get(localeKey, "Reason", reason ?? string.Empty);
-            Shared.DebugLogHelper.LogError(log, "AIV_LAUNCH_FAILED " + detail);
         }
 
         private IEnumerable<LobbyLaunchStatusItem> ProvideLaunchStatus(LobbyLaunchStatusQuery query)

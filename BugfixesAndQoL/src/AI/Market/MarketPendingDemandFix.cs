@@ -97,6 +97,7 @@ namespace BugfixesAndQoL.AI.Market
                     hooks = candidates; // Root the complete prepared set before the first publication.
                     for (int i = 0; i < candidates.Length; i++) candidates[i].Publish();
                     MarketFixesDemandSource.SealBodyAfterInstallation();
+                    APIShared.Modifiers.SiegeAmmo.RequestingStone += CaptureAdaptedAmmo;
                     Volatile.Write(ref installed, 1);
                     DebugLogHelper.LogInfo(log, "AI_MARKET_DEMAND_READY: nativeDemandStores=22 stockMarkers=3 hooks=" + candidates.Length +
                         " method=reference-rva; gate=session; fixedBatch=permanent-credit; material=current-cost; AUTOammo=atomic-unit-goal; manualAmmo=unowned; untrackedOrders=unchanged.");
@@ -269,10 +270,26 @@ namespace BugfixesAndQoL.AI.Market
             catch (Exception failure) { FailCorrection(failure); }
         }
 
+        private static void CaptureAdaptedAmmo(int player, int unit, int amount, bool automatic)
+        {
+            // Same pre-write point as D5791, including invalidation by manual requests.
+            try
+            {
+                lock (gate)
+                {
+                    if (sessionActive == 0 || !GamePlayerManagerAPI.Instance.IsAIPlayer(player)) return;
+                    if (GamePlayerManagerAPI.Instance.TryGetPlayerResourcesById(player, out GamePlayerResources* resources) && resources != null)
+                        CaptureStore(player, (int)eGoods.STORED_STONE_BLOCKS, amount, 0xD5791, resources,
+                            false, IntPtr.Zero, automatic ? unit : -1);
+                }
+            }
+            catch (Exception failure) { FailCorrection(failure); }
+        }
+
         private static void CaptureFixesStore(int player, int good, int sourceStock, int amount, int sourceRva) =>
             ObserveExternalStore(player, good, amount, sourceRva);
 
-        private static void CaptureStore(int player, int good, int amount, int sourceRva, GamePlayerResources* resources, bool paired, IntPtr sourceFrame)
+        private static void CaptureStore(int player, int good, int amount, int sourceRva, GamePlayerResources* resources, bool paired, IntPtr sourceFrame, int adaptedUnit = 0)
         {
             int index = player * Goods + good, stock = ((int*)&resources->r_TotalGoodsNull)[good];
             int aicId = unchecked((int)resources->r_AILordMinusOne);
@@ -282,8 +299,10 @@ namespace BugfixesAndQoL.AI.Market
             { requests[index] = default; return; }
             var ammoOrigin = default(MarketAmmoDemandSource.Origin);
             bool autoAmmo = family == MarketDemandSourceFamily.Ammo;
-            if (autoAmmo && (good != (int)eGoods.STORED_STONE_BLOCKS || amount != MarketAmmoDemandSource.RequiredStone ||
-                !MarketAmmoDemandSource.TryCapture(sourceFrame, player, stock, unchecked((ulong)module), out ammoOrigin)))
+            if (autoAmmo && (good != (int)eGoods.STORED_STONE_BLOCKS || (adaptedUnit != 0
+                    ? !MarketAmmoDemandSource.TryAdapted(player, adaptedUnit, stock, amount, out ammoOrigin)
+                    : amount != MarketAmmoDemandSource.RequiredStone ||
+                        !MarketAmmoDemandSource.TryCapture(sourceFrame, player, stock, unchecked((ulong)module), out ammoOrigin))))
             { requests[index] = default; return; } // Manual/unknown replaces old provenance but remains Vanilla.
             Request request = requests[index];
             if (request.GoalSession != session) request = default;

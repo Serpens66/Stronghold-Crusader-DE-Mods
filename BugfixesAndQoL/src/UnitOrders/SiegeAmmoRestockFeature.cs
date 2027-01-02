@@ -151,6 +151,22 @@ namespace BugfixesAndQoL
                 return;
             }
 
+            lock (EngineThreadLock.Gate)
+            {
+                int player = GetControlledPlayerId();
+                if (TryCaptureSelectedGlobalIds(player, out int[] ids) &&
+                    TryResolveTargets(player, ids, out var selection))
+                {
+                    TryPlan(player, selection, baseCost, baseAmount, CaptureModifier(), int.MaxValue,
+                        out var preview, out bool changed);
+                    if (changed)
+                    {
+                        displayedCost = preview?.StoneCost ?? 0;
+                        displayedAmount = preview?.AmmunitionAdded ?? 0;
+                    }
+                }
+            }
+
             if (!force && displayedTooltipCost == displayedCost && displayedTooltipAmount == displayedAmount)
                 return;
 
@@ -295,12 +311,8 @@ namespace BugfixesAndQoL
 
             GamePlayerManagerAPI players = GamePlayerManagerAPI.Instance;
             int availableStone = Math.Max(0, players.GetGoodAmount(playerId, eGoods.STORED_STONE_BLOCKS));
-            var snapshots = new SiegeAmmoRestockTarget[resolved.Count];
-            for (int index = 0; index < resolved.Count; index++)
-                snapshots[index] = new SiegeAmmoRestockTarget(resolved[index].GlobalUnitId, resolved[index].Ammunition);
-
-            if (!SiegeAmmoRestockPolicy.TryCreatePlan(
-                    baseStoneCost, baseAmmunitionAmount, modifier, availableStone, snapshots, out SiegeAmmoRestockPlan plan))
+            if (!TryPlan(playerId, resolved, baseStoneCost, baseAmmunitionAmount, modifier, availableStone,
+                    out SiegeAmmoRestockPlan plan, out _))
             {
                 return;
             }
@@ -323,12 +335,43 @@ namespace BugfixesAndQoL
             if (players.GetGoodAmount(playerId, eGoods.STORED_STONE_BLOCKS) < plan.StoneCost)
                 return;
 
-            players.RemoveGood(playerId, eGoods.STORED_STONE_BLOCKS, plan.StoneCost);
+            if (plan.StoneCost > 0)
+            {
+                players.RemoveGood(playerId, eGoods.STORED_STONE_BLOCKS, plan.StoneCost);
+                if (players.GetGoodAmount(playerId, eGoods.STORED_STONE_BLOCKS) != availableStone - plan.StoneCost)
+                {
+                    LogError("fair siege-ammunition stone debit failed verification.");
+                    return;
+                }
+            }
             for (int index = 0; index < resolved.Count; index++)
                 WriteAmmunition(resolved[index].Unit, finalById[resolved[index].GlobalUnitId]);
 
             if (Shared.DebugLogHelper.DiagnosticsEnabled)
                 LogInfo($"fair siege-ammunition {source} applied: playerId={playerId}, targets={resolved.Count}, ammunitionAdded={plan.AmmunitionAdded}, stoneUsed={plan.StoneCost}, modifier={modifier}.");
+        }
+
+        // The packet carries only the agreed permanent package. Both peers resolve current
+        // identities and active multipliers again when executing the authenticated chore.
+        private static bool TryPlan(int player, List<ResolvedTarget> resolved, int cost, int amount,
+            SiegeAmmoRestockModifier modifier, int stock, out SiegeAmmoRestockPlan plan, out bool changed)
+        {
+            plan = null;
+            changed = false;
+            var snapshots = new SiegeAmmoRestockTarget[resolved.Count];
+            var prices = new int[resolved.Count];
+            var amounts = new int[resolved.Count];
+            for (int i = 0; i < resolved.Count; i++)
+            {
+                var target = resolved[i];
+                snapshots[i] = new SiegeAmmoRestockTarget(target.GlobalUnitId, target.Ammunition);
+                if (!APIShared.Modifiers.SiegeAmmo.TryQuote(player, target.UnitId, cost, amount,
+                        out prices[i], out amounts[i])) return false;
+                changed |= prices[i] != cost || amounts[i] != amount;
+            }
+            return changed
+                ? SiegeAmmoRestockPolicy.TryPlanQuoted(snapshots, prices, amounts, modifier, stock, out plan)
+                : SiegeAmmoRestockPolicy.TryCreatePlan(cost, amount, modifier, stock, snapshots, out plan);
         }
 
         private bool TryCaptureSelectedGlobalIds(int playerId, out int[] globalIds)
@@ -372,7 +415,7 @@ namespace BugfixesAndQoL
                 if (!APIShared.UnitAccess.TryGetById(alive[index], out GameUnit* unit, out _)) continue;
                 int globalId = (int)unit->r_GlobalId;
                 if (requested.Contains(globalId) && IsEligible(unit, playerId))
-                    resolved.Add(new ResolvedTarget(globalId, unit, ReadAmmunition(unit)));
+                    resolved.Add(new ResolvedTarget(alive[index], globalId, unit, ReadAmmunition(unit)));
             }
             return resolved.Count == requested.Count;
         }
@@ -429,8 +472,10 @@ namespace BugfixesAndQoL
 
         private readonly struct ResolvedTarget
         {
-            internal ResolvedTarget(int globalUnitId, GameUnit* unit, ushort ammunition)
+            internal int UnitId { get; }
+            internal ResolvedTarget(int unitId, int globalUnitId, GameUnit* unit, ushort ammunition)
             {
+                UnitId = unitId;
                 GlobalUnitId = globalUnitId;
                 Unit = unit;
                 Ammunition = ammunition;

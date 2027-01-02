@@ -42,7 +42,6 @@ These kernel32 calls add no game hook, event, startup registration or host-wide 
 | Pathfinding | PathfindingPlugin.Migration and FormationFeature read or append configuration. AssassinNativeSearch and AnchorRouting load native libraries through Unicode LoadLibraryEx. SlotlessLadderSave compares normalized save paths. |
 | ExtraFeatures, ExtremePowers, RandomEvents, Spectator | EnemyProximity reads legacy settings. NativeBuildGuard, RandomEventsDiagnostics and SpectatorRuntime.Native inspect binary contents, versions or hashes. |
 | Other shipped mods | BuildingCosts, BuildingLimit, CheatMod, ImprovedHunters, StartConditions, UnitCosts and UnitLimit use linked helpers or framework storage. No independent direct file access identified in their runtime sources. |
-| BugfixesAndQoL on main | DrawbridgeDestructionFix/NativeContract reads the installed native image. |
 | VanillaQoL | Lobby map memory, invite blacklist and LordChoices use PersonalDataFile. LordProfiles checks the BFQoL preset file. Autosave, map reading and deletion mirror the save and map boundaries above. Blueprint and PlacementReader load AIVs. WorldView reads files directly. |
 
 ## External boundaries

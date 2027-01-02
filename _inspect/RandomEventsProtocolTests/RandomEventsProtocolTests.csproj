@@ -23,6 +23,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Program.cs" />
+    <Compile Include="..\..\RandomEvents\src\EventSpawnCapacity.cs"><Link>EventSpawnCapacity.cs</Link></Compile>
     <Compile Include="RandomEventsChatAnnouncementTests.cs" />
     <Compile Include="..\..\RandomEvents\src\RandomEventsChatAnnouncements.cs"><Link>RandomEventsChatAnnouncements.cs</Link></Compile>
     <Compile Include="..\..\Shared\Runtime\Diagnostics\DebugLogHelper.cs"><Link>DebugLogHelper.cs</Link></Compile>

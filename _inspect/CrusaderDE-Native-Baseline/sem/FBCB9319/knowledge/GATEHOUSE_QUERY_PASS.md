@@ -51,6 +51,11 @@ Closing condition after the query: `max(|8*X - unitX|, |8*Y - unitY|) < 200`, or
 with the flag from `0xB7AB2`. A query for a unit at distance 200 or more can never close
 the gate, whatever its answer.
 
+The flag is not a plain human/AI test: `0xB7AB2` first reads the dword at RVA `0x8574B90`, and 0
+selects the 200 limit for every owner. *(observed, 2026-12-25, runs ingame/176 and 177)* In a
+single-player skirmish the human player's gate closed for a hostile chicken 24 tiles from the
+footprint center (192 fine units), with a configured human distance of 17.5 tiles.
+
 ## Consequence for consumers
 
 Inside one managed `EngineInterface.run` (which calls `DLL_RunTick` once), every gatehouse

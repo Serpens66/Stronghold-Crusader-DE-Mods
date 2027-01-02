@@ -42,11 +42,12 @@ internal static class DemandTransitionTests
             ex.Message.Contains("player=2, good=4") && ex.Message.Contains("pending=" + amount)) { }
         origin.UnitId++;
         request.SourceRva = request.PolicySourceRva = 0xD5791;
-        request.GoalAmount = 10;
-        if (!request.ObserveDemand(0, amount, 10, 1, 1, MarketDemandSourceFamily.Ammo, false, 0, origin, out retained) || retained)
+        request.GoalAmount = completed ? 12 : 8;
+        if (!request.ObserveDemand(0, amount, request.GoalAmount, 1, 1, MarketDemandSourceFamily.Ammo, false, 0, origin, out retained) || retained)
             throw new Exception("New ammunition demand rejected.");
         bytes = MarketDemandSaveCodec.Encode(new[] { request.ToSaveRow(2, 4) });
-        if (MarketDemandSaveCodec.Decode(bytes)[0].UnitId != origin.UnitId)
+        var restored = MarketDemandSaveCodec.Decode(bytes)[0];
+        if (restored.UnitId != origin.UnitId || restored.Target.MaterialCost != request.GoalAmount)
             throw new Exception("New ammunition identity lost.");
     }
 }

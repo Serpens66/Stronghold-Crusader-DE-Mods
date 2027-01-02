@@ -16,7 +16,6 @@ namespace BugfixesAndQoL
     internal sealed class CustomLordListEnhancementHook : INotifyPropertyChanged
     {
         private delegate void SkirmishAiAddClickDelegate(FRONT_Multiplayer self, string param);
-        private delegate void FrontMultiplayerUpdateDelegate(FRONT_Multiplayer self);
 
         private const double KeyboardRepeatMilliseconds = 150.0;
 
@@ -33,9 +32,7 @@ namespace BugfixesAndQoL
         private readonly ObservableCollection<FileRow> rows = new ObservableCollection<FileRow>();
         private readonly Random random = new Random();
         private readonly Hook addClickHook;
-        private readonly Hook updateHook;
         private readonly SkirmishAiAddClickDelegate addClickTrampoline;
-        private readonly FrontMultiplayerUpdateDelegate updateTrampoline;
         private readonly FieldInfo lastScrollTestField;
         private FRONT_Multiplayer activeView;
         private ListView activeList;
@@ -80,14 +77,6 @@ namespace BugfixesAndQoL
             if (addClickMethod == null)
                 throw new MissingMethodException(typeof(FRONT_Multiplayer).FullName, "SkirmishAIAddClick(string)");
 
-            MethodInfo updateMethod = typeof(FRONT_Multiplayer).GetMethod(
-                "Update",
-                BindingFlags.Instance | BindingFlags.Public,
-                null,
-                Type.EmptyTypes,
-                null);
-            if (updateMethod == null)
-                throw new MissingMethodException(typeof(FRONT_Multiplayer).FullName, "Update()");
 
             lastScrollTestField = typeof(FRONT_Multiplayer).GetField(
                 "lastScrollTest",
@@ -96,7 +85,6 @@ namespace BugfixesAndQoL
                 throw new MissingFieldException(typeof(FRONT_Multiplayer).FullName, "lastScrollTest");
 
             Hook installedAddClickHook = null;
-            Hook installedUpdateHook = null;
             try
             {
                 installedAddClickHook = new Hook(
@@ -105,15 +93,11 @@ namespace BugfixesAndQoL
                 addClickTrampoline = installedAddClickHook.GenerateTrampoline<SkirmishAiAddClickDelegate>();
                 addClickHook = installedAddClickHook;
 
-                installedUpdateHook = new Hook(
-                    updateMethod,
-                    (FrontMultiplayerUpdateDelegate)FrontMultiplayerUpdateHook);
-                updateTrampoline = installedUpdateHook.GenerateTrampoline<FrontMultiplayerUpdateDelegate>();
-                updateHook = installedUpdateHook;
+                APIShared.Events.LobbyHooks.RegisterUpdate(BugfixesAndQoLPlugin.PluginGuid,
+                    "custom-lords", FrontMultiplayerUpdateHook);
             }
             catch
             {
-                installedUpdateHook?.Dispose();
                 installedAddClickHook?.Dispose();
                 throw;
             }
@@ -188,7 +172,7 @@ namespace BugfixesAndQoL
             }
         }
 
-        private void FrontMultiplayerUpdateHook(FRONT_Multiplayer self)
+        private void FrontMultiplayerUpdateHook(Action<FRONT_Multiplayer> updateTrampoline, FRONT_Multiplayer self)
         {
             int direction = 0;
             try

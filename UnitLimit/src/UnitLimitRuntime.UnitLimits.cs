@@ -71,6 +71,20 @@ namespace UnitLimit
             }
         }
 
+        private readonly struct ExpiredPendingRecruitment
+        {
+            public readonly PendingRecruitmentKey Key;
+            public readonly int Expired;
+            public readonly int Remaining;
+
+            public ExpiredPendingRecruitment(PendingRecruitmentKey key, int expired, int remaining)
+            {
+                Key = key;
+                Expired = expired;
+                Remaining = remaining;
+            }
+        }
+
         internal MakeTroopGameActionDecision DecideMakeTroopGameAction(
             int amount,
             eChimps unitType,
@@ -356,7 +370,16 @@ namespace UnitLimit
             ShowUnitLimitReachedMessage(unitType, limit);
         }
 
+        // pendingRecruitments is written by recruit clicks, tooltips and GUI checks on Unity and read or consumed by
+        // unit events and Chore refreshes on the engine thread; every access holds externalReservationSyncRoot.
+        // Nothing under that lock takes the engine monitor, notifies, logs or touches UI.
         private int GetPendingRecruitmentCount(int playerId, eChimps unitType)
+        {
+            lock (externalReservationSyncRoot)
+                return GetPendingRecruitmentCountLocked(playerId, unitType);
+        }
+
+        private int GetPendingRecruitmentCountLocked(int playerId, eChimps unitType)
         {
             PendingRecruitmentKey key = new PendingRecruitmentKey(playerId, unitType);
             if (!pendingRecruitments.TryGetValue(key, out PendingRecruitmentQueue pending))
@@ -371,14 +394,18 @@ namespace UnitLimit
                 return;
 
             PendingRecruitmentKey key = new PendingRecruitmentKey(playerId, unitType);
-            if (!pendingRecruitments.TryGetValue(key, out PendingRecruitmentQueue pending))
+            DateTime expiration = DateTime.UtcNow + PendingRecruitmentLifetime;
+            lock (externalReservationSyncRoot)
             {
-                pending = new PendingRecruitmentQueue();
-                pendingRecruitments[key] = pending;
+                if (!pendingRecruitments.TryGetValue(key, out PendingRecruitmentQueue pending))
+                {
+                    pending = new PendingRecruitmentQueue();
+                    pendingRecruitments[key] = pending;
+                }
+
+                pending.Add(expiration, amount);
             }
 
-            DateTime expiration = DateTime.UtcNow + PendingRecruitmentLifetime;
-            pending.Add(expiration, amount);
             UnitLimitIntegration.NotifyStateChanged();
         }
 
@@ -386,50 +413,68 @@ namespace UnitLimit
         {
             RemoveExpiredPendingRecruitments();
             PendingRecruitmentKey key = new PendingRecruitmentKey(playerId, unitType);
-            if (!pendingRecruitments.TryGetValue(key, out PendingRecruitmentQueue pending) || !pending.ConsumeOne())
-                return false;
+            lock (externalReservationSyncRoot)
+            {
+                if (!pendingRecruitments.TryGetValue(key, out PendingRecruitmentQueue pending) || !pending.ConsumeOne())
+                    return false;
 
-            int remaining = pending.Count;
-            if (remaining == 0)
-                pendingRecruitments.Remove(key);
+                int remaining = pending.Count;
+                if (remaining == 0)
+                    pendingRecruitments.Remove(key);
+            }
 
             return true;
         }
 
         private void RemoveExpiredPendingRecruitments()
         {
-            if (pendingRecruitments.Count == 0)
-                return;
-
             DateTime now = DateTime.UtcNow;
             List<PendingRecruitmentKey> emptyKeys = null;
+            List<ExpiredPendingRecruitment> expiredForLog = null;
             bool changed = false;
-            foreach (KeyValuePair<PendingRecruitmentKey, PendingRecruitmentQueue> entry in pendingRecruitments)
+            lock (externalReservationSyncRoot)
             {
-                int expired = entry.Value.RemoveExpired(now);
-                if (expired > 0)
+                if (pendingRecruitments.Count == 0)
+                    return;
+
+                foreach (KeyValuePair<PendingRecruitmentKey, PendingRecruitmentQueue> entry in pendingRecruitments)
                 {
-                    changed = true;
-                    if (ShouldLogHumanPlayer(entry.Key.PlayerId))
+                    int expired = entry.Value.RemoveExpired(now);
+                    if (expired > 0)
+                    {
+                        changed = true;
+                        if (Shared.DebugLogHelper.DiagnosticsEnabled)
                         {
-                            if (Shared.DebugLogHelper.DiagnosticsEnabled)
-                                LogDebug("UnitLimit/UnitLimitRuntime.UnitLimits/RemoveExpiredPendingRecruitments", "Pending recruit expired:", entry.Key.UnitType, "player", entry.Key.PlayerId, "expired", expired, "remaining", entry.Value.Count);
+                            if (expiredForLog == null)
+                                expiredForLog = new List<ExpiredPendingRecruitment>();
+
+                            expiredForLog.Add(new ExpiredPendingRecruitment(entry.Key, expired, entry.Value.Count));
                         }
+                    }
+
+                    if (entry.Value.Count == 0)
+                    {
+                        if (emptyKeys == null)
+                            emptyKeys = new List<PendingRecruitmentKey>();
+
+                        emptyKeys.Add(entry.Key);
+                    }
                 }
 
-                if (entry.Value.Count == 0)
+                if (emptyKeys != null)
                 {
-                    if (emptyKeys == null)
-                        emptyKeys = new List<PendingRecruitmentKey>();
-
-                    emptyKeys.Add(entry.Key);
+                    foreach (PendingRecruitmentKey key in emptyKeys)
+                        pendingRecruitments.Remove(key);
                 }
             }
 
-            if (emptyKeys != null)
+            if (expiredForLog != null)
             {
-                foreach (PendingRecruitmentKey key in emptyKeys)
-                    pendingRecruitments.Remove(key);
+                foreach (ExpiredPendingRecruitment entry in expiredForLog)
+                {
+                    if (ShouldLogHumanPlayer(entry.Key.PlayerId))
+                        LogDebug("UnitLimit/UnitLimitRuntime.UnitLimits/RemoveExpiredPendingRecruitments", "Pending recruit expired:", entry.Key.UnitType, "player", entry.Key.PlayerId, "expired", entry.Expired, "remaining", entry.Remaining);
+                }
             }
 
             if (changed)
@@ -438,7 +483,13 @@ namespace UnitLimit
 
         private void ClearPendingRecruitments(string reason)
         {
-            int count = pendingRecruitments.Count;
+            int count;
+            lock (externalReservationSyncRoot)
+            {
+                count = pendingRecruitments.Count;
+                pendingRecruitments.Clear();
+            }
+
             if (count == 0)
                 return;
 
@@ -446,7 +497,6 @@ namespace UnitLimit
                 if (Shared.DebugLogHelper.DiagnosticsEnabled)
                     LogDebug("UnitLimit/UnitLimitRuntime.UnitLimits/ClearPendingRecruitments", "Clearing pending recruitments:", reason, "keys", count);
             }
-            pendingRecruitments.Clear();
             UnitLimitIntegration.NotifyStateChanged();
         }
 
@@ -514,7 +564,24 @@ namespace UnitLimit
             ShowUnitLimitReachedMessage(unitType, limit);
         }
 
+        // Show raises PropertyChanged on Noesis-bound view models; simulation callers (external reservations from
+        // a Chore) post it to Unity, where a message from an ended mission or after deactivation is dropped.
         private void ShowUnitLimitReachedMessage(eChimps unitType, int limit)
+        {
+            if (IsUnityThread)
+            {
+                ShowUnitLimitReachedMessageOnUnity(unitType, limit);
+                return;
+            }
+
+            RunPresentationOnUnity(() =>
+            {
+                if (IsEffectsActive)
+                    ShowUnitLimitReachedMessageOnUnity(unitType, limit);
+            });
+        }
+
+        private void ShowUnitLimitReachedMessageOnUnity(eChimps unitType, int limit)
         {
             string message = SerpLocalization.Get(SerpLocalization.Max) + " " + limit + " " + GetLocalizedUnitName(unitType);
             {

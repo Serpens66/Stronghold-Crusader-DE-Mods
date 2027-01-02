@@ -43,8 +43,8 @@ namespace BugfixesAndQoL.VanillaPerformance
                 ValidateOriginal(typeof(EngineInterface).GetMethod(nameof(EngineInterface.SaveSaveGame)));
                 var transpiler = new HarmonyMethod(typeof(EnginePresentationBridge), nameof(Transpile))
                 { priority = Priority.First, before = new[] { "PerfProbe_Serp.Timing" } };
-                harmony.Patch(typeof(EngineInterface).GetMethod(nameof(EngineInterface.run), new[] { typeof(bool) }), transpiler: transpiler);
-                harmony.Patch(typeof(EngineInterface).GetMethod(nameof(EngineInterface.SaveSaveGame)), transpiler: transpiler);
+                APIShared.Patching.GameEdits.Install(BugfixesAndQoLPlugin.PluginGuid, "engine-presentation", typeof(EngineInterface).GetMethod(nameof(EngineInterface.run), new[] { typeof(bool) }), transpiler: transpiler);
+                APIShared.Patching.GameEdits.Install(BugfixesAndQoLPlugin.PluginGuid, "engine-presentation", typeof(EngineInterface).GetMethod(nameof(EngineInterface.SaveSaveGame)), transpiler: transpiler);
                 AchievementDataOptimization.Install(harmony);
                 Shared.MissionEvents.Loading.Subscribe(_ => Retire());
                 Shared.MissionEvents.Ended.Subscribe(_ => Retire());

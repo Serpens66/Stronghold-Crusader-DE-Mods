@@ -14,6 +14,7 @@ namespace Pathfinding.UnitCommands
 {
     internal sealed unsafe partial class UnitCommandPathRuntime
     {
+        private const int RallyReplacement = 1 << 29;
         private const int MovingAttackReplacement = 1 << 30;
         private const int MovingAttackIteratorOffset = 0x78;
         private const int MovingAttackIteratorMarkerOffset = 0x44; // Zero high dword of the tribe byte offset.
@@ -152,6 +153,20 @@ namespace Pathfinding.UnitCommands
             asm.mov(__qword_ptr[rsp + CommandChoiceFrameSize + MovingAttackIteratorOffset], r15);
             asm.mov(__dword_ptr[rsp + CommandChoiceFrameSize + MovingAttackIteratorMarkerOffset], 1);
             asm.Label(ref convert);
+            var contact = asm.CreateLabel();
+            asm.test(ebp, RallyReplacement);
+            asm.jz(contact);
+            asm.and(ebp, ~RallyReplacement);
+            EmitLeaveCommandChoiceFrame(asm);
+            // Reuse the audited native zero-action branch (11EFE1) with a synthetic tile.
+            for (int i = 3; i < original.Length - 2; i++)
+            {
+                Instruction reused = original[i];
+                reused.IP = 0;
+                asm.AddInstruction(reused);
+            }
+            asm.jmp(original[original.Length - 1].NearBranchTarget);
+            asm.Label(ref contact);
             EmitLeaveCommandChoiceFrame(asm);
             // Native tile to XY conversion and per-member setup. A proved alternative takes the score-1 fallthrough.
             for (int i = 3; i < original.Length - 2; i++)
@@ -219,7 +234,7 @@ namespace Pathfinding.UnitCommands
         {
             AttackCommandScope command = activeAttackCommand;
             if (!manualUnitAttackReady || nativeManualProbe || command == null ||
-                (command.ManualUnitAttackRoutes == null && !command.UnitAttackByRule) ||
+                (command.ManualUnitAttackRoutes == null && !command.SpreadAttack) ||
                 command.TargetValue1 != unchecked((int)targetIdentity) ||
                 command.TargetValue2 != unchecked((int)(targetIdentity >> 32))) return 0;
             try
@@ -227,13 +242,39 @@ namespace Pathfinding.UnitCommands
                 if (command.MapEpoch != mapEpoch) return 0;
                 if (command.ManualUnitAttackRoutes?.TryGetValue(unitId, out ManualUnitAttackRoute route) != true)
                 {
-                    // A native member past the end of DBC60's list shares an existing slot.
-                    if (operation != 1 || !command.UnitAttackByRule || nativeCandidate[-1] != 0 ||
-                        !TryReadManualAttackMember(unitId, command.TribeId, out _)) return 0;
-                    int shared = ShareExhaustedUnitAttackSlot(command);
-                    return shared == 0 ? 0 : shared | MovingAttackReplacement;
+                    if (operation != 1 || !command.SpreadAttack ||
+                        !TryReadManualAttackMember(unitId, command.TribeId, out var nativeUnit)) return 0;
+                    return ChooseNativeMeleePlace(command, unitId, nativeUnit, nativeCandidate);
                 }
                 if (!TryReadManualAttackMember(unitId, command.TribeId, out GameUnit* unit) || route.GlobalId != unit->r_GlobalId) return 0;
+                if (operation == 1 && route.PreferNative && nativeCandidate[-1] != 0)
+                    return ChooseNativeMeleePlace(command, unitId, unit, nativeCandidate);
+                if (operation == 1 && route.Tile > 0 && command.SpreadAttack)
+                {
+                    var places = command.Placement ??= new MeleePlacement();
+                    if (!settings.EnableAllMeleeAttack && places.Load(route.Tile) > 0)
+                    {
+                        int rally = NextRallyTile(places, unit, route.Tile);
+                        var wet = route.MoatPlan;
+                        if (rally > 0 && BindRallyPlan(unit, rally, ref wet))
+                        {
+                            if (wet != null)
+                                command.ManualUnitAttackRoutes[unitId] = new ManualUnitAttackRoute(route.GlobalId, rally, false, wet);
+                            if (route.SlotlessRoute != null)
+                            {
+                                if (!IsCurrentSlotlessUnitAttack(command)) return 0;
+                                var point = SHCDESE.API.GameTileManagerAPI.Instance.GetTileVectorFromId(rally);
+                                command.ManualUnitAttackRoutes[unitId] = new ManualUnitAttackRoute(route.GlobalId,
+                                    rally, route.SlotlessRoute.WithTarget(point.X, point.Y));
+                                (command.SlotlessUnitAttackChosen ??= new HashSet<int>()).Add(unitId);
+                            }
+                            places.Take(rally);
+                            places.Rally[unitId] = rally;
+                            return rally | MovingAttackReplacement | RallyReplacement;
+                        }
+                    }
+                    places.Take(route.Tile);
+                }
                 // A slotless ladder contact: only this member's first move goes to the ladder entry
                 // (TryApplySlotlessAttackDestination); the attack itself stays native.
                 if (operation == 1 && route.SlotlessRoute != null)

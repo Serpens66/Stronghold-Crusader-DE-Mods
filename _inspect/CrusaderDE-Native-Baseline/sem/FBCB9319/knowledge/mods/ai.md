@@ -86,3 +86,45 @@ Short links: [EMERG](../AI_EMERGENCY_DEMOLITION.md), [RANGE](../AIV_BUILD_RANGE.
 - **Fixes**: patches `0xE49D0` internals (`0xE4AA3/0xE4B61/0xE4DF4`), `0x10F1B3..0x10F1CE`, `0x2C5E1..0x2C5EF` component counter (kept in 1.25.x; 1.25.1 removes a push/pop at 10F150), inline `0x3C30F` (18 bytes) and `0x3C3D9` (36 bytes) in `0x3C2E0`; 1.26.0 SmarterSiegeLaddermen owns `0x111C00`; expanded-guarding owner in `0x2BC40`; `ModularGoodsyardPlacement` may replace the `0x76E80` tail with per-player `PlaceGoodsyardData`; can relocate the ordered AIV tile buffer; custom Keep rotation for humans; `FixPlacementSelectionNotAccountingForFarmland` (1.25.1, default on) inline at `0x58B12` (needs 0x1C bytes) rejecting any farm flag in a 9x9 square: also rejects all five proven-good Canari sites, no PCL/route test, unmeasured for nonwood callers; missing-horse validation and custom purchase routines are separate writers of Pending; no patch on the Keep link-cleanup chain; does not write Keep range. ([WOOD](../AI_WOODCUTTER_BUILD.md#current-external-fixes-farmland-filter-7-october-2026), [BRIDGE](../DRAWBRIDGE_AI_DECISIONS.md), [LOBBY](../AIV_LOBBY_SELECTION.md))
 - **AIFramework v1.13** (obsolete third-party framework for game 1.043; original in `..\AIFramework_v1.13_for_SHCDEv1.043`): AIC/AIV loaders, start troops/gold, spawn/balance and Trail editors are covered by the Script Extender and our mods (VanillaAICExporter, AIVPlacement, StartConditions, ExtendedData). Its panic-demolition patch (whole function replaced by RET) is superseded by ExtraFeatures' narrower skip of only the emergency-demolition block; its attack-target and attack-wave patches by Vanilla global siege options plus Lord parameters. Only open idea: its gatehouse close/reopen tweak (writes 180 at GatehouseCloseDistance anchor+3 and 100 at anchor+10), a candidate only after observed misbehaviour and runtime evidence. Never port its code (absolute 1.043 RVAs, unvalidated runtime patches, forbidden JSON libraries). ([AIFramework-v1.13-Audit.md](../../../../../../Findings/AIFramework-v1.13-Audit.md))
 - **Fixes 1.26.4 siege guard** (`AIDetours.cs` 126-132) is a possible but unattributed caller of invalid resource-player IDs seen in bridge runs. ([BRIDGE](../DRAWBRIDGE_AI_DECISIONS.md))
+
+### Recruitment across MP load, 2026-12-30
+
+APIShared 756ea48d with BugfixesAndQoL 1.0.289, Pathfinding 0.1.50
+and Fixes. In paired run 578 the same five paid trainees finished at
+the same ticks with and without reloading save 13016. Player selector
+15 at 13017 on both paths reset at 13052 vs 13067. The next ten reset
+points stayed 15 ticks apart. In run 577 on save 13072 the Sultan's
+two role 6 purchases at 13126 and 13176 matched active/required counts
+1/2 and 2/3 (base zero, variable input 4 then 6). No duplicate charge
+observed. These are measurements of the combined setup.
+[Clock](../RECRUIT_TRANSFORMATION.md#player-recruitment-clock-2026-12-30)
+and [demand](../RECRUIT_TRANSFORMATION.md#dynamic-economy-protection-demand-2026-12-30).
+
+### Load phase experiment 2026-12-30
+
+Isolated MP test module on APIShared 756ea48d. Restoring phase 15
+once at mission start on both peers in pair 579 moved the calendar
+week boundary from 13217 (control 580) to 13202 and month boundary
+from 13617 to 13602. Compared with uninterrupted pair 578, 91 of
+3120 sampled AI player vectors still differed versus 1482 without
+restoration. World hashes did not remain identical. Pair 581 restored
+phase 71 for the save from 572 and reproduced that uninterrupted
+OBSERVE sample at tick 13200 including Sultan gold and unit counts.
+These are fixture-specific phase choices, not a legacy import rule.
+[Native dispatch](../RECRUIT_TRANSFORMATION.md#three-player-selectors-and-calendar-phase-2026-12-30).
+
+### Multiplayer gold comparison, 2026-12-30
+
+Two-PC comparisons 587/588/589 used APIShared 0.127.6 with scheduling
+phase restoration and six AI players. In 588 and 589 the measured
+native fairness code fell from 5 to 3 while mode, registration and
+lineup for player 3 stayed unchanged. Restoring only this setting in
+the isolated test at tick 450 eliminated player 3's full gold difference
+through tick 1780. Correction at tick 835 affected subsequent samples
+but did not undo the six lost gold. The first different paid troop
+order in all three trials was player 4, role 6, Arab bow (70) at the
+1105 pass. A peasant became ready too late after load, so the loaded
+run placed the order 50 ticks later. The source of the earlier unit
+timing drift is still open. See Goldvergleich.md in .work/t/postsave/002,
+[setup](../TAX_DONATION_SETTLEMENT.md#multiplayer-fairness-initialization-on-load-2026-12-30)
+and [buyer](../RECRUIT_TRANSFORMATION.md#peasant-readiness-for-the-role-6-buyer-2026-12-30).

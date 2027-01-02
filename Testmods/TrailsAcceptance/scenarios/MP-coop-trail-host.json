@@ -23,8 +23,10 @@
     { "id": "ticks", "do": "WaitTicks", "args": ["180"], "timeoutMs": 60000, "stopOnFail": true },
     { "id": "mission-checked", "do": "Coop.ExpectMission", "args": ["1", "2"], "stopOnFail": true },
     { "id": "settings-in-mission", "do": "ExpectGameState", "args": ["MP_AllowAutoTrading", "False"], "stopOnFail": true },
-    { "id": "trail-confirmation", "do": "ExpectSince", "args": ["start", "COOP_TRAIL_LAUNCH_RETIRED.*reason=partner-confirmed", "1", "1"], "stopOnFail": true },
+    { "id": "trail-confirmation", "do": "ExpectSince", "args": ["start", "Mission started session=.*kind=CoopTrail, launchVariant=Customized,.*customizedMissionId=1,", "1", "1"], "stopOnFail": true },
+    { "id": "aiv-waiting", "do": "ExpectSince", "args": ["start", "AIV_LAUNCH_WAITING", "1", "1"], "stopOnFail": true },
     { "id": "aiv-confirmation", "do": "ExpectSince", "args": ["start", "AIV_LAUNCH_ACK", "1", "1"], "stopOnFail": true },
+    { "id": "aiv-continued", "do": "ExpectSince", "args": ["start", "AIV_LAUNCH_CONTINUED", "1", "1"], "stopOnFail": true },
     { "id": "one-start", "do": "ExpectSince", "args": ["start", "Mission started session=", "1", "1"], "stopOnFail": true },
     { "id": "client-tested", "do": "Paired.WaitCheckpoint", "args": ["client-tested"], "timeoutMs": 90000, "stopOnFail": true },
     { "id": "leave", "do": "QuitToMenu", "args": ["frontend"], "timeoutMs": 50000, "stopOnFail": true }

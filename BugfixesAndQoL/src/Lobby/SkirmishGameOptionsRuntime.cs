@@ -12,9 +12,7 @@ namespace BugfixesAndQoL
 {
     internal sealed class SkirmishGameOptionsRuntime
     {
-        private delegate void MultiplayerButtonClickedDelegate(FRONT_Multiplayer self, string command);
         private delegate void MainViewModelObjectCommandDelegate(MainViewModel self, object parameter);
-        private delegate void SetUpInbuildingDelegate(MainViewModel self, int overridePanel, int overrideType);
         private delegate void ShowAmmoOrdersDelegate(HUD_Troops self);
 
         private static readonly FieldInfo AuthoritativeSetupDataField = RequireField(
@@ -117,15 +115,9 @@ namespace BugfixesAndQoL
 
         // The plugin roots this runtime for the complete process lifetime. Dispose is used only
         // to roll back hook candidates that were not published after failed initialization.
-        private Hook multiplayerButtonHook;
         private Hook launchCowHook;
-        private Hook buySellHook;
-        private Hook setUpInbuildingHook;
         private Hook showAmmoOrdersHook;
-        private MultiplayerButtonClickedDelegate multiplayerButtonOriginal;
         private MainViewModelObjectCommandDelegate launchCowOriginal;
-        private MainViewModelObjectCommandDelegate buySellOriginal;
-        private SetUpInbuildingDelegate setUpInbuildingOriginal;
         private ShowAmmoOrdersDelegate showAmmoOrdersOriginal;
         private bool noDogsNativeAvailable;
         private bool peaceTimeNativeAvailable;
@@ -159,36 +151,23 @@ namespace BugfixesAndQoL
             if (initialized)
                 return;
 
-            Hook pendingMultiplayer = null;
             Hook pendingCow = null;
-            Hook pendingTrade = null;
-            Hook pendingBuilding = null;
             Hook pendingAmmo = null;
             try
             {
-                pendingMultiplayer = new Hook(
-                    RequireMethod(typeof(FRONT_Multiplayer), "ButtonClicked", typeof(string)),
-                    (MultiplayerButtonClickedDelegate)MultiplayerButtonClickedHook);
-                MultiplayerButtonClickedDelegate multiplayerOriginal =
-                    pendingMultiplayer.GenerateTrampoline<MultiplayerButtonClickedDelegate>();
-
                 pendingCow = new Hook(
                     RequireMethod(typeof(MainViewModel), "ButtonUnitLaunchCow", typeof(object)),
                     (MainViewModelObjectCommandDelegate)ButtonUnitLaunchCowHook);
                 MainViewModelObjectCommandDelegate cowOriginal =
                     pendingCow.GenerateTrampoline<MainViewModelObjectCommandDelegate>();
 
-                pendingTrade = new Hook(
-                    RequireMethod(typeof(MainViewModel), "ButtonBuySell", typeof(object)),
-                    (MainViewModelObjectCommandDelegate)ButtonBuySellHook);
-                MainViewModelObjectCommandDelegate tradeOriginal =
-                    pendingTrade.GenerateTrampoline<MainViewModelObjectCommandDelegate>();
+                if (!APIShared.Presentation.PresentationEvents.TryRegisterViewInputGuard(
+                    APIShared.Presentation.PresentationOperation.MarketBuySell, BugfixesAndQoLPlugin.PluginGuid,
+                    "skirmish-trading", AllowBuySell, out string tradeReason))
+                    throw new InvalidOperationException(tradeReason);
 
-                pendingBuilding = new Hook(
-                    RequireMethod(typeof(MainViewModel), "setUpInbuilding", typeof(int), typeof(int)),
-                    (SetUpInbuildingDelegate)SetUpInbuildingHook);
-                SetUpInbuildingDelegate buildingOriginal =
-                    pendingBuilding.GenerateTrampoline<SetUpInbuildingDelegate>();
+                APIShared.Events.GameHooks.RegisterBuildingPanel(BugfixesAndQoLPlugin.PluginGuid,
+                    "skirmish-options", SetUpInbuildingHook);
 
                 pendingAmmo = new Hook(
                     RequireMethod(typeof(HUD_Troops), "ShowAmmoOrders"),
@@ -196,14 +175,10 @@ namespace BugfixesAndQoL
                 ShowAmmoOrdersDelegate ammoOriginal =
                     pendingAmmo.GenerateTrampoline<ShowAmmoOrdersDelegate>();
 
-                multiplayerButtonHook = pendingMultiplayer;
-                multiplayerButtonOriginal = multiplayerOriginal;
+                APIShared.Events.LobbyHooks.RegisterButton(BugfixesAndQoLPlugin.PluginGuid,
+                    "skirmish-options", MultiplayerButtonClickedHook, 200);
                 launchCowHook = pendingCow;
                 launchCowOriginal = cowOriginal;
-                buySellHook = pendingTrade;
-                buySellOriginal = tradeOriginal;
-                setUpInbuildingHook = pendingBuilding;
-                setUpInbuildingOriginal = buildingOriginal;
                 showAmmoOrdersHook = pendingAmmo;
                 showAmmoOrdersOriginal = ammoOriginal;
                 initialized = true;
@@ -211,10 +186,7 @@ namespace BugfixesAndQoL
             catch
             {
                 pendingAmmo?.Dispose();
-                pendingBuilding?.Dispose();
-                pendingTrade?.Dispose();
                 pendingCow?.Dispose();
-                pendingMultiplayer?.Dispose();
                 throw;
             }
 
@@ -244,7 +216,7 @@ namespace BugfixesAndQoL
             }
         }
 
-        private void MultiplayerButtonClickedHook(FRONT_Multiplayer self, string command)
+        private void MultiplayerButtonClickedHook(Action<FRONT_Multiplayer, string> multiplayerButtonOriginal, FRONT_Multiplayer self, string command)
         {
             if (self == null || !FRONT_Multiplayer.skirmishGame || !Enabled)
             {
@@ -254,7 +226,7 @@ namespace BugfixesAndQoL
 
             if (string.Equals(command, "Setup", StringComparison.Ordinal))
             {
-                Open(self);
+                Open(multiplayerButtonOriginal, self);
                 return;
             }
 
@@ -286,7 +258,7 @@ namespace BugfixesAndQoL
 
             if (string.Equals(command, "ApplySettings", StringComparison.Ordinal))
             {
-                Apply(self);
+                Apply(multiplayerButtonOriginal, self);
                 return;
             }
 
@@ -317,14 +289,14 @@ namespace BugfixesAndQoL
             if (MainViewModel.Instance.Show_MPSettings &&
                 SkirmishGameOptionsPolicy.IsPresetSaveCommand(command))
             {
-                SaveSharedPreset(self, command);
+                SaveSharedPreset(multiplayerButtonOriginal, self, command);
                 return;
             }
 
             if (MainViewModel.Instance.Show_MPSettings &&
                 SkirmishGameOptionsPolicy.IsWorkingCopyCommand(command))
             {
-                RouteToWorkingCopy(self, command);
+                RouteToWorkingCopy(multiplayerButtonOriginal, self, command);
                 if (SkirmishGameOptionsPolicy.IsPresetLoadCommand(command))
                     NormalizeLoadedPreset(self, command);
                 return;
@@ -333,7 +305,7 @@ namespace BugfixesAndQoL
             multiplayerButtonOriginal(self, command);
         }
 
-        private void Open(FRONT_Multiplayer self)
+        private void Open(Action<FRONT_Multiplayer, string> multiplayerButtonOriginal, FRONT_Multiplayer self)
         {
             EngineInterface.MultiplayerSetupData committed = GetAuthoritative(self);
             if (committed == null)
@@ -377,7 +349,7 @@ namespace BugfixesAndQoL
                 Shared.DebugLogHelper.LogDebugLimited(log, "BugfixesAndQoL/SkirmishGameOptionsRuntime/Open", $"BUGFIXES_AND_QOL_SKIRMISH_GAME_OPTIONS_OPEN: peace={working.peacetime}, advancedSkirmish={working.advanced_skirmish_options}, noDogsAvailable={noDogsNativeAvailable}.");
         }
 
-        private void RouteToWorkingCopy(FRONT_Multiplayer self, string command)
+        private void RouteToWorkingCopy(Action<FRONT_Multiplayer, string> multiplayerButtonOriginal, FRONT_Multiplayer self, string command)
         {
             EngineInterface.MultiplayerSetupData committed = GetAuthoritative(self);
             EngineInterface.MultiplayerSetupData working = GetActiveWorkingCopy(self);
@@ -407,7 +379,7 @@ namespace BugfixesAndQoL
             }
         }
 
-        private void Apply(FRONT_Multiplayer self)
+        private void Apply(Action<FRONT_Multiplayer, string> multiplayerButtonOriginal, FRONT_Multiplayer self)
         {
             EngineInterface.MultiplayerSetupData working = GetActiveWorkingCopy(self);
             if (working == null)
@@ -470,7 +442,7 @@ namespace BugfixesAndQoL
                 Shared.DebugLogHelper.LogDebugLimited(log, "BugfixesAndQoL/SkirmishGameOptionsRuntime/NormalizeLoadedPreset", $"BUGFIXES_AND_QOL_SKIRMISH_GAME_OPTIONS_PRESET_LOADED: command={command}, peace={working.peacetime}, advanced={working.advanced_options}.");
         }
 
-        private void SaveSharedPreset(FRONT_Multiplayer self, string command)
+        private void SaveSharedPreset(Action<FRONT_Multiplayer, string> multiplayerButtonOriginal, FRONT_Multiplayer self, string command)
         {
             EngineInterface.MultiplayerSetupData working = GetActiveWorkingCopy(self);
             if (working == null)
@@ -550,22 +522,14 @@ namespace BugfixesAndQoL
                 fireCow.Visibility = Visibility.Hidden;
         }
 
-        private void ButtonBuySellHook(MainViewModel self, object parameter)
-        {
-            if (ShouldBlockAutoTrading() &&
-                int.TryParse(Convert.ToString(parameter), out int command) &&
-                (command == 100 || command == 101))
-            {
-                if (Shared.DebugLogHelper.DiagnosticsEnabled)
-                    Shared.DebugLogHelper.LogDebugLimited(log, "BugfixesAndQoL/SkirmishGameOptionsRuntime/ButtonBuySellHook", $"BUGFIXES_AND_QOL_SKIRMISH_GAME_OPTIONS_AUTOTRADE_ACTION_BLOCKED: command={command}.");
-                return;
-            }
-            buySellOriginal(self, parameter);
-        }
+        private bool AllowBuySell(MainViewModel self, object parameter) =>
+            !ShouldBlockAutoTrading() ||
+            !int.TryParse(Convert.ToString(parameter), out int command) ||
+            (command != 100 && command != 101);
 
-        private void SetUpInbuildingHook(MainViewModel self, int overridePanel, int overrideType)
+        private void SetUpInbuildingHook(Action<MainViewModel, int, int> next, MainViewModel self, int overridePanel, int overrideType)
         {
-            setUpInbuildingOriginal(self, overridePanel, overrideType);
+            next(self, overridePanel, overrideType);
             if (!ShouldBlockAutoTrading() || self?.HUDBuildingPanel == null)
                 return;
             self.HUDBuildingPanel.RefTrade_GoTo_Auto.Visibility = Visibility.Hidden;
@@ -579,7 +543,9 @@ namespace BugfixesAndQoL
                 GameData.Instance?.lastGameState?.MP_No_Cows == true);
 
         private bool ShouldBlockAutoTrading() =>
-            Enabled && SkirmishGameOptionsPolicy.ShouldBlockAutoTrading(
+            // Shared UI registrations outlive a later failure in the hook group.
+            // Keep the command guard and panel in sync until the whole runtime is ready.
+            initialized && Enabled && SkirmishGameOptionsPolicy.ShouldBlockAutoTrading(
                 Director.instance != null && Director.instance.SkirmishModeGame,
                 GameData.Instance?.lastGameState?.MP_AllowAutoTrading == true);
 

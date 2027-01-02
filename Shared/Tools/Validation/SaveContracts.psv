@@ -3,14 +3,19 @@ APIShared/src/Buildings/ConstructionCosts/HumanConstructionCosts.cs|versioned|Ma
 APIShared/src/Buildings/State/BuildingStates.cs|versioned|Validate owner and building lifetime|Shared/Tests/SaveContracts.Tests/Program.cs#Building state replacement
 APIShared/src/Buildings/Variants/BuildingVariants.cs|versioned|Rebind variants to matching buildings|APIShared/tests/APISharedTests/BuildingVariantTests.cs
 APIShared/src/Economy/AutoTradeArchive.cs|versioned|Keep trading policy per player|APIShared/tests/APISharedTests/AutoTradeArchiveTests.cs
+APIShared/src/Economy/Costs/PurchaseHistory.cs|versioned|Retain purchase lines for surviving buildings across reload|Testmods/ConstructionCostsTest/src/Fixture.RegisteredBase.cs
 APIShared/src/Economy/FoodRations/FoodRationsRuntime.cs|versioned|Restore ration accounting by player|APIShared/tests/Core.Tests/FoodRationsStateTests.cs
 APIShared/src/Economy/MarketPriceModifiers.cs|extender|Restore price modifiers once per owner|APIShared/tests/APISharedTests/MarketPriceModifiersTests.cs
 APIShared/src/Economy/Storage/NativeStorageRuntime.cs|versioned|Reconcile stock and cargo exactly once|APIShared/tests/Core.Tests/NativeStorageStateTests.cs
 APIShared/src/Economy/WeaponProduction/WeaponProductionSave.cs|versioned|Preserve workshop input, output and pending work|APIShared/tests/APISharedTests/WeaponProductionTests.cs
 APIShared/src/Economy/WorkerProductionStateRuntime.cs|versioned|Preserve fractional production across reload|Testmods/EconomyAcceptance/scenarios/SP-extra-features-production-save.json
+APIShared/src/Health/GameEffects.cs|versioned|Save effects together with health and resume suspended providers only once|Testmods/EffectAcceptance/src/Persistence.cs
 APIShared/src/Health/HealthRuntime.cs|extender|Restore health basis without cumulative scaling|Shared/Tests/SaveContracts.Tests/Program.cs#Health empty replacement
 APIShared/src/Savegames/SavegameModSettings.cs|extender|Apply archived settings before gameplay|APIShared/tests/APISharedTests/SavegameModSettingsTests.cs
 APIShared/src/Savegames/VersionedSaveDataRuntime.cs|extender|Deliver each required record exactly once|APIShared/tests/Core.Tests/VersionedSaveDataTests.cs
+APIShared/src/Simulation/AdvantageRuntime.cs|versioned|Restore validated human or computer advantage for the same save tick|APIShared/tests/APISharedTests/AutoTradeArchiveTests.cs
+APIShared/src/Simulation/ContinuationRuntime.cs|versioned|Preserve matching lord identities, keep entrances, herd growth and the primary random stream|APIShared/tests/APISharedTests/ContinuationTests.cs
+APIShared/src/Simulation/SimulationPhaseRuntime.cs|versioned|Restore the scheduling phase only for matching player selectors|APIShared/tests/Core.Tests/SimulationPhaseTests.cs
 APIShared/src/Trails/ExtendedDataLaunchOriginApi.cs|extender|Bind launch origin to loaded world|Shared/Tests/SaveContracts.Tests/Program.cs#ExtendedData legacy trail origin
 APIShared/src/Trails/LordDataSyncCoordinator.cs|extender|Restore synchronized lord data|Shared/Tests/SaveContracts.Tests/Program.cs#Lord record version
 APIShared/src/Trails/MapModSettingsCoordinator.cs|extender|Apply matching map settings only|Shared/Tests/SaveContracts.Tests/Program.cs#Map editor scope and immutable payload

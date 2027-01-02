@@ -5,11 +5,14 @@ using SHCDESE.API.LowLevel;
 using System;
 using System.Threading;
 
+[assembly: System.Reflection.AssemblyVersion(BuildingLimit.BuildingLimitPlugin.PluginVersion + ".0")]
+[assembly: System.Reflection.AssemblyFileVersion(BuildingLimit.BuildingLimitPlugin.PluginVersion + ".0")]
+
 namespace BuildingLimit
 {
     [BepInDependency(ScriptExtenderGuid, "2.14.0")]
     [BepInDependency("SerpsMods_Serp", BepInDependency.DependencyFlags.SoftDependency)]
-    [BepInDependency("APIShared_Serp", "0.100.0")]
+    [BepInDependency("APIShared_Serp", "0.127.0")]
     [BepInPlugin(PluginGuid, PluginName, PluginVersion)]
     public sealed class BuildingLimitPlugin : BaseUnityPlugin
     {
@@ -18,7 +21,7 @@ namespace BuildingLimit
 
         public const string PluginGuid = "BuildingLimit_Serp";
         public const string PluginName = "Building Limit";
-        public const string PluginVersion = "1.0.41";
+        public const string PluginVersion = "1.0.42";
 
         private static BuildingLimitRuntime runtime;
         private int libraryInitializationStarted;

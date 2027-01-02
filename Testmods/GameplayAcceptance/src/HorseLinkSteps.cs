@@ -69,12 +69,17 @@ namespace InGameTestFramework
             string row = "CHIMP_TYPE_SWORDSMAN=" + string.Concat(System.Linq.Enumerable.Repeat("0,", count)) + "1";
             try
             {
-                Put(settings, "HumanExtraUnitCosts", row);
-                Put(settings, "UnitCosts", "CHIMP_TYPE_SWORDSMAN=23,0");
-                Runner.Require((string)Get(settings, "HumanExtraUnitCosts") == row, "Gold refresh rewrote sparse extra costs");
+                // The setter migrates this legacy input. Put would require an unchanged round trip.
+                settings.GetType().GetProperty("HumanExtraUnitCosts").SetValue(settings, row);
+                string migrated = (string)Get(settings, "HumanExtraUnitCosts");
+                Runner.Require(migrated == "v2|H,CHIMP_TYPE_SWORDSMAN,HORSE,1", "Legacy horse cost did not migrate");
+                string changed = gold == "CHIMP_TYPE_SWORDSMAN=23,0" ? "CHIMP_TYPE_SWORDSMAN=24,0" : "CHIMP_TYPE_SWORDSMAN=23,0";
+                Put(settings, "UnitCosts", changed);
+                Runner.Require((string)Get(settings, "UnitCosts") == changed, "Gold change was ignored");
+                Runner.Require((string)Get(settings, "HumanExtraUnitCosts") == migrated, "Gold refresh rewrote migrated extra costs");
                 Put(settings, "UnitCosts", gold);
-                Runner.Require((string)Get(settings, "HumanExtraUnitCosts") == row, "Restoring gold rewrote extra costs");
-                Put(settings, "HumanExtraUnitCosts", row.Replace("SWORDSMAN", "ARCHER"));
+                Runner.Require((string)Get(settings, "UnitCosts") == gold, "Restoring gold failed");
+                Runner.Require((string)Get(settings, "HumanExtraUnitCosts") == migrated, "Restoring gold rewrote migrated extra costs");
             }
             finally
             {
@@ -97,7 +102,7 @@ namespace InGameTestFramework
             for (int i = 0; i < amounts.Length; i++) amounts[i] = "0";
             string row = "CHIMP_TYPE_SWORDSMAN=" + string.Join(",", amounts) + ",1";
             costs.GetType().GetProperty("HumanExtraUnitCosts").SetValue(costs, row);
-            Runner.Require(((string)Get(costs, "HumanExtraUnitCosts")).Contains(row), "swordsman horse requirement was rejected");
+            Runner.Require(((string)Get(costs, "HumanExtraUnitCosts")).Contains("H,CHIMP_TYPE_SWORDSMAN,HORSE,1"), "swordsman horse requirement was rejected");
 
             object extra = Get(Plugin("ExtraFeatures_Serp"), "Settings");
             Put(extra, "EnableMod", true);

@@ -150,7 +150,7 @@ namespace InGameTestFramework
                             IsClearPad((tile.X + scale / 2, tile.Y + scale / 2), false));
                         Runner.Require(pad.HasValue, "no checked home plot for the donor armoury");
                         GameBuildingManagerAPI.Instance.CreatePrefab(sender, pad.Value.X, pad.Value.Y,
-                            mapper, scale, 0, bIsFree: true);
+                            mapper, scale, WorldActions.AutomaticSpriteVariation, bIsFree: true);
                         var tiles = GameTileManagerAPI.Instance;
                         int armoury = tiles.GetTileBuildingId(tiles.GetTileId(pad.Value.X, pad.Value.Y));
                         Runner.Require(armoury > 0, "native placement did not register the donor armoury on its plot");

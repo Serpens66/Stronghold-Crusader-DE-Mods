@@ -1,5 +1,6 @@
 // Feature: Deterministic shared-pool calculation for siege-ammunition restocking.
 using System;
+using System.Numerics;
 using System.Collections.Generic;
 
 namespace BugfixesAndQoL
@@ -164,6 +165,70 @@ namespace BugfixesAndQoL
                 return false;
 
             plan = new SiegeAmmoRestockPlan((int)stoneCost, (int)verifiedAdded, results);
+            return true;
+        }
+
+        // One shared package, even when the engines have different exchange rates.
+        // Price and package fractions use the same exact denominator. Round only once.
+        internal static bool TryPlanQuoted(SiegeAmmoRestockTarget[] targets, int[] prices, int[] amounts,
+            SiegeAmmoRestockModifier modifier, int stock, out SiegeAmmoRestockPlan plan)
+        {
+            plan = null;
+            if (targets == null || targets.Length == 0 || targets.Length > MaximumTargetCount ||
+                prices?.Length != targets.Length || amounts?.Length != targets.Length ||
+                stock < 0 || !Enum.IsDefined(typeof(SiegeAmmoRestockModifier), modifier)) return false;
+
+            var order = new List<int>();
+            var ids = new HashSet<int>();
+            BigInteger denominator = 5;
+            for (int i = 0; i < targets.Length; i++)
+            {
+                if (targets[i].GlobalUnitId <= 0 || !ids.Add(targets[i].GlobalUnitId) ||
+                    targets[i].Ammunition > MaximumAmmunition || prices[i] < 0 || amounts[i] < 0) return false;
+                if (amounts[i] == 0 || targets[i].Ammunition == MaximumAmmunition) continue;
+                order.Add(i);
+                denominator = denominator / BigInteger.GreatestCommonDivisor(denominator, amounts[i]) * amounts[i];
+            }
+            if (order.Count == 0) return false;
+            order.Sort((a, b) => targets[a].GlobalUnitId.CompareTo(targets[b].GlobalUnitId));
+            var weights = new BigInteger[targets.Length];
+            foreach (int i in order) weights[i] = denominator / amounts[i];
+            BigInteger budget = modifier == SiegeAmmoRestockModifier.Shift ? denominator * 5 :
+                modifier == SiegeAmmoRestockModifier.Control ? denominator / 5 : denominator;
+            BigInteger funds = denominator * stock;
+            // Each pass reaches the next starting level or exhausts a budget.
+            var result = (SiegeAmmoRestockTarget[])targets.Clone();
+            int added = 0;
+            while (true)
+            {
+                int level = MaximumAmmunition;
+                foreach (int i in order) level = Math.Min(level, result[i].Ammunition);
+                if (level == MaximumAmmunition) break;
+                int next = MaximumAmmunition;
+                BigInteger volume = 0, cost = 0;
+                foreach (int i in order)
+                {
+                    if (result[i].Ammunition > level) next = Math.Min(next, result[i].Ammunition);
+                    else { volume += weights[i]; cost += weights[i] * prices[i]; }
+                }
+                int delta = (int)BigInteger.Min(next - level, budget / volume);
+                if (cost > 0) delta = (int)BigInteger.Min(delta, funds / cost);
+                foreach (int i in order)
+                {
+                    if (result[i].Ammunition != level) continue;
+                    int step = delta == 0 ? 1 : delta;
+                    BigInteger share = step * weights[i];
+                    if (share > budget || share * prices[i] > funds) continue;
+                    budget -= share;
+                    funds -= share * prices[i];
+                    added += step;
+                    result[i] = new SiegeAmmoRestockTarget(result[i].GlobalUnitId, (ushort)(level + step));
+                }
+                // Costs are nonnegative. An unaffordable shot cannot become affordable later.
+                if (delta == 0) order.RemoveAll(i => weights[i] > budget || weights[i] * prices[i] > funds);
+            }
+            if (added == 0) return false;
+            plan = new SiegeAmmoRestockPlan(stock - (int)(funds / denominator), added, result);
             return true;
         }
 

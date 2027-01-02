@@ -3,13 +3,20 @@
   "Author": "Serpens66",
   "Name": "Improved Hunters",
   "Description": "Adds configurable hunter prey and meat yield, and lets AI Hunter's huts follow available prey.",
-  "Version": "1.2.12",
+  "Version": "1.2.13",
   "Website": "https://github.com/Serpens66/Stronghold-Crusader-DE-Mods/tree/main",
   "MinimumScriptExtenderVersion": "2.14.0",
   "MaximumScriptExtenderVersion": "",
   "Manifest": 1,
   "NetworkMode": 1,
   "SerpChangelog": [
+    {
+      "Version": "1.2.13",
+      "Changes": [
+        "Route tannery deliveries through APIShared for both leather and meat.",
+        "Requires APIShared 0.127.0 or later."
+      ]
+    },
     {
       "Version": "1.2.12",
       "Changes": [
@@ -745,7 +752,7 @@
   "Dependencies": [
     {
       "GUID": "APIShared_Serp",
-      "MinimumVersion": "0.100.0"
+      "MinimumVersion": "0.127.0"
     }
   ]
 }

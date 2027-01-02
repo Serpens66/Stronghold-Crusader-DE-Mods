@@ -17,7 +17,7 @@ var names=new HashSet<string> {"nativeManualProbe","manualCommandContexts","Manu
     "RejectOrdinaryBuildingCursorPair",
     "NativeProbeManagerBytes","NativeProbeGridBytes","nativeProbeGrid","nativeProbeRectangle",
     "nativeProbeManagerBackup","nativeProbeGridBackup","nativeProbeRectangleBackup","nativeProbeMemoryHelperBackup",
-    "PushManualCommandContext","RestoreManualCommandContext","ProbeNativeManualPath","CanUseAssassinClimb","AssassinClimbingAllowed","AssassinCursorRuntime",
+    "PushManualCommandContext","RestoreManualCommandContext","ProbeNativeManualPath","ProbeManualAdmissionPath","CanUseAssassinClimb","AssassinClimbingAllowed","AssassinCursorRuntime",
     "nativeProbeBatchDepth","nativeProbeBatchSnapshot","BeginNativeProbeBatch","EndNativeProbeBatch",
     "PrepareNativeManualGroup","IsNativeManualGroupFlood","CaptureTargetCommandContext",
     "moveEventObservers","moveEventDepths","targetCommandParents","targetEventObservers",
@@ -50,6 +50,8 @@ admissionNames.Add("IsNativePatrolLeg");
 admissionNames.Add("FormationSlotSearchLimit");
 admissionNames.Add("ladderLoad"); admissionNames.Add("ladderLoadGeneration");
 names.Add("moveAdmissionParents");
+names.Add("LadderPlacementScope"); names.Add("ladderPlacement"); names.Add("SelectLadderPlaces"); names.Add("NearestLadderPlaces"); names.Add("StepsBetweenPlaces"); names.Add("LeaningWall");
+var ladderPlacement=CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/src/UnitCommands/Ladders/SlotlessLadderPlacement.cs")), options);
 names.Add("queueDefersMove");
 names.Add("CheckGroupFloodAgreement");
 // Frame of the 11B520 invocation in progress (Begin/EndManualGroupAdmission; SlotlessLadderGroupMove.cs).
@@ -58,7 +60,7 @@ var groupMoveNames=new HashSet<string>{"EnterTribeMoveFrame","LeaveTribeMoveFram
 var unitMovement=CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root,"Pathfinding/src/UnitCommands/Movement/UnitMovementContext.cs")), options);
 names.Add("ObserveFinalRegionPairReachability");
 names.Add("TransformScopedRegionPairReachability");
-var members=(diagnostic ? new[]{syntax,permanent,traversal,proof,proofDiag,region,ground,recovery,ladder,wallAttack,memberRule,routeGraph,groupMove} : new[]{syntax,permanent,traversal,proof,region,ground,recovery,ladder,wallAttack,memberRule,routeGraph,groupMove}).SelectMany(t=>t.GetRoot().DescendantNodes().OfType<ClassDeclarationSyntax>()
+var members=(diagnostic ? new[]{syntax,permanent,traversal,proof,proofDiag,region,ground,recovery,ladder,wallAttack,memberRule,routeGraph,groupMove,ladderPlacement} : new[]{syntax,permanent,traversal,proof,region,ground,recovery,ladder,wallAttack,memberRule,routeGraph,groupMove,ladderPlacement}).SelectMany(t=>t.GetRoot().DescendantNodes().OfType<ClassDeclarationSyntax>()
     .Single(c=>c.Identifier.Text=="UnitCommandPathRuntime").Members).Where(m=>m switch {
         _ when m.SyntaxTree==proof || m.SyntaxTree==proofDiag || m.SyntaxTree==ground || m.SyntaxTree==ladder || m.SyntaxTree==memberRule || m.SyntaxTree==routeGraph=>true,
         MethodDeclarationSyntax method when m.SyntaxTree==groupMove=>groupMoveNames.Contains(method.Identifier.Text),
@@ -93,7 +95,7 @@ foreach(var (name,count,guard) in new[] {
     fallbackPrefixes.Add(method.WithBody(method.Body.WithStatements(SyntaxFactory.List(
         method.Body.Statements.Take(count).Append(SyntaxFactory.ParseStatement("return vanillaResult;"))))));
 }
-string source="using Pathfinding;using Pathfinding.UnitCommands;using APIShared;using APIShared.Pathfinding;using SHCDESE.Interop;using SHCDESE.Interop.Enums;using System;using System.Collections.Generic;using System.Runtime.InteropServices;namespace CommandFixture { public unsafe partial class UnitCommandPathRuntime {"+
+string source="using Pathfinding;using Pathfinding.UnitCommands;using APIShared;using APIShared.Pathfinding;using SHCDESE.Interop;using SHCDESE.Interop.Enums;using System;using System.Collections.Generic;using System.Linq;using System.Runtime.InteropServices;namespace CommandFixture { public unsafe partial class UnitCommandPathRuntime {"+
     string.Join("\n",members.Select(m=>m.ToFullString()).Concat(fallbackPrefixes.Select(m=>m.ToFullString()))).Replace("SHCDESE.EventAPI.Units.","").Replace("SHCDESE.EventAPI.Tribes.","")
         .Replace("SHCDESE.EventAPI.","")+"}}";
 // DEVDIAG measurement calls compile to nothing in production; the fixture only needs the API shape.

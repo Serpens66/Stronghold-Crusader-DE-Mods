@@ -2,12 +2,12 @@
 
 ## Identity and scope
 
-- Created: 2026-09-01; Script Extender knowledge refreshed for 2.15.0 on 2026-12-02, Europe/Berlin
+- Created: 2026-09-01; Script Extender knowledge refreshed for 2.15.2 on 2026-12-25, Europe/Berlin
 - Current native DLL SHA-256: `FBCB93195FC7EFCA9BDAC5204852EFDD76F9818F59A6711750D77C9CEF2831E2`
 - Current `Assembly-CSharp.dll` SHA-256: `BC8B6A395F01D48557DB413600C8DD8D1FDFD3ABDF97BFBBB68A3C56B04FD789`
 - Historical native DLL SHA-256: `17F8DD4A92FF6125BD6A3A70ABC80C727682E489696C218D146A7EA6D2F88BF4`
-- Script Extender commit: `40cf03c117abe9f89b07afb2d9040fd5c365b522` (`v2.15.0`), Git tree `1fcb7c6353b27ba6109b930e86a6df56c2873561`
-- The installed official 2.15.0 build on 2026-12-02 identified source commit `2e92390b5a508a7fad8f2649e6f77cd6fbfe6689` and assembly SHA-256 `E4E4694D948EEE7B6704CF9ED7A45C52239D03B63FDDE5924E4A111279C5F132`. Only the changelog differs from the release tag. The generated Ghidra headers, game P/Invoke prototypes and labels were unchanged by this refresh.
+- Script Extender commit: `3c1455ecbdc97dabe75bfc05e1d0ddbe1bfa07ff` (`v2.15.2`), Git tree `36e7b371ce0b9ab2e2d202a73e8595a0b2f7588e`
+- The installed official 2.15.2 build on 2026-12-25 identified source commit `364356e1cd113f261770743847f7dcc4b0958b95` and assembly SHA-256 `56C2C172284DC8401298CB4BEE81CB7969C6970183CBB0D751B9CA5749BAB5B6`. Only the changelog differs from the release tag. The generated Ghidra headers, game P/Invoke prototypes and labels were unchanged by this refresh.
 - PE image base for both native DLLs: `0x180000000`
 - PDB GUID and missing Jenkins PDB path are documented in the parent `SCAN_INFO.md`.
 

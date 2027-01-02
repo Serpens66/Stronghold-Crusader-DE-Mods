@@ -4,6 +4,16 @@
   "guid": "RandomEventsFortificationTest_Serp",
   "tests": [
     {
+      "id": "RandomEventsFortificationTest.limits",
+      "scenario": "limits",
+      "role": "sp"
+    },
+    {
+      "id": "RandomEventsFortificationTest.limits-extreme",
+      "scenario": "limits-extreme",
+      "role": "sp"
+    },
+    {
       "id": "RandomEventsFortificationTest.closed-wall",
       "scenario": "closed-wall",
       "role": "sp"

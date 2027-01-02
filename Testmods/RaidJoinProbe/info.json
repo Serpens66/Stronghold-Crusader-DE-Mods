@@ -1,0 +1,1 @@
+{"GUID":"RaidJoinProbe_Serp","Name":"Raid Join Probe","Version":"0.1.0","NetworkMode":1,"Dependencies":[{"GUID":"APIShared_Serp","MinimumVersion":"0.87.0"}]}

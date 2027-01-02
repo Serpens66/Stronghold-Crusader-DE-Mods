@@ -2,6 +2,8 @@
 
 **Lesen, wenn:** Code auf Kartenstart, Save-Laden, Editor-Start, Missionsende reagiert, verzögerte Aktionen plant oder Timeline-/Szenarioereignisse berührt. Gilt zusätzlich zur Root-`AGENTS.md`. Vertrags- und Prüfnachweise: `knowledge/MISSION_LIFECYCLE.md` im aktuellen Semantic-Ordner (aus `_inspect/CrusaderDE-Native-Baseline/CURRENT.json`).
 
+Bei abweichenden Tierbewegungen, Goldbeständen oder KI-Aufträgen nach dem Laden siehe [Spielstandfortsetzung und KI-Rekrutierung](desync-diagnosis.md#spielstandfortsetzung-und-ki-rekrutierung). Dort stehen die Entscheidungskriterien und die geprüften SP- und MP-Szenarien.
+
 ## APIShared-Missionslifecycle
 
 - Alle eigenen Missionsstarts und -enden zentral über `APIShared.IMissionLifecycleCapability` beziehen; Registrierung mit Mod-GUID und stabiler Registrierungs-ID. `OnStart`, `OnEnd`, `OnInitialization` tragen unveränderliche Kontextdaten. Shared stellt nur den pro Assembly eingebundenen Adapter `MissionEvents` bzw. `GameplaySessionLifecycle` bereit. Keine direkten Start-/Load-/Unload-Abonnements außerhalb dieses Dienstes, keine künstlichen Extender-EventArgs, keine parallelen Startdetektoren.

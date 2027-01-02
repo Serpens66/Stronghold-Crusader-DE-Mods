@@ -5,12 +5,15 @@ using SHCDESE.API.LowLevel;
 using System;
 using System.Threading;
 
+[assembly: System.Reflection.AssemblyVersion(BuildingCosts.BuildingCostsPlugin.PluginVersion + ".0")]
+[assembly: System.Reflection.AssemblyFileVersion(BuildingCosts.BuildingCostsPlugin.PluginVersion + ".0")]
+
 namespace BuildingCosts
 {
     [BepInDependency(ScriptExtenderGuid, "2.3.0")]
     [BepInDependency(CrusaderDeTweakerGuid, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("SerpsMods_Serp", BepInDependency.DependencyFlags.SoftDependency)]
-    [BepInDependency("APIShared_Serp", "0.100.0")]
+    [BepInDependency("APIShared_Serp", "0.107.0")]
     [BepInPlugin(PluginGuid, PluginName, PluginVersion)]
     public sealed class BuildingCostsPlugin : BaseUnityPlugin
     {
@@ -19,7 +22,7 @@ namespace BuildingCosts
 
         public const string PluginGuid = "BuildingCosts_Serp";
         public const string PluginName = "Building Costs";
-        public const string PluginVersion = "1.0.127";
+        public const string PluginVersion = "1.0.130";
 
 
         private static BuildingCostsRuntime runtime;

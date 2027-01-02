@@ -29,6 +29,10 @@ namespace RandomEvents
         private const int LionSpawnRadius = 12;
         private const int BanditVisualPlayerId = 0;
         private const int MaximumBanditGroups = 5;
+        private const int UnitBoundRva = 0x3668E34;
+        private const int AiQuotaRva = 0x37EF950;
+        private const int HumanQuotaRva = 0x37EF954;
+        private IntPtr capacityModule;
         private const int ScaledStrengthTenthsPerUnit = 10;
         private const int ScaledStrengthMonthsPerPeriod = 3;
         private static int EventKindCount => RandomEventDefinitions.All.Length;
@@ -123,6 +127,13 @@ namespace RandomEvents
 
         public void InitializeNative(IntPtr libraryHandle, ReadOnlySpan<byte> memory, bool referenceHashMatches)
         {
+            capacityModule = referenceHashMatches && memory.Length >= HumanQuotaRva + sizeof(int)
+                ? libraryHandle : IntPtr.Zero;
+            if (capacityModule == IntPtr.Zero)
+                LogError("Random Events spawn limits unavailable (DLL identity or image bounds). Direct unit spawns disabled.");
+            else
+                LogSupportInfo($"Random Events spawn limits resolved by reference RVA: bound=0x{UnitBoundRva:X}, AI=0x{AiQuotaRva:X}, human=0x{HumanQuotaRva:X}.");
+
             // This byte is Vanilla's active state, not the configured number of minutes.
             if (referenceHashMatches && libraryHandle != IntPtr.Zero &&
                 memory.Length > PeaceTimeActiveFlagRva)
@@ -1511,6 +1522,30 @@ namespace RandomEvents
             return applied;
         }
 
+        private unsafe bool TryFitSpawn(RandomEventKind kind, int targetPlayerId, ref int strength, out int groups)
+        {
+            groups = 0;
+            if (capacityModule == IntPtr.Zero)
+                return false;
+            int quota = 0;
+            uint soldiers = 0, transitioning = 0;
+            if (kind == RandomEventKind.Archers)
+            {
+                var players = GamePlayerManagerAPI.Instance;
+                if (!players.TryGetPlayerResourcesById(targetPlayerId, out GamePlayerResources* resources) ||
+                    resources == null)
+                    return false;
+                quota = Marshal.ReadInt32(capacityModule, players.IsAIPlayer(targetPlayerId) ? AiQuotaRva : HumanQuotaRva);
+                soldiers = resources->r_SoldiersAmount;
+                transitioning = resources->r_UnitsTransitioningIntoSoldiers;
+            }
+            return EventSpawnCapacity.TryFit(kind, ref strength, Marshal.ReadInt32(capacityModule, UnitBoundRva),
+                GameUnitManagerAPI.Instance.GetUnitsAsSpan(),
+                kind == RandomEventKind.Fair ? Span<GameTribe>.Empty : GameTribeManagerAPI.Instance.GetTribeAsSpan(),
+                pendingBanditGroups.Count, targetPlayerId, quota, soldiers, transitioning,
+                unchecked((uint)GameTimeManagerAPI.Instance.GetElapsedMapTicks()), out groups);
+        }
+
         private bool DispatchDirectEventCore(
             RandomEventDefinition definition,
             int strength,
@@ -1560,6 +1595,11 @@ namespace RandomEvents
                     return false;
                 }
             }
+
+            int availableGroups = 0;
+            if (EventSpawnCapacity.RequiresUnits(definition.Kind) &&
+                !TryFitSpawn(definition.Kind, targetPlayerId, ref strength, out availableGroups))
+                return false;
 
             if (definition.DispatchKind == RandomEventDispatchKind.NativeWildlife)
             {
@@ -1613,7 +1653,7 @@ namespace RandomEvents
             }
 
             if (definition.DispatchKind == RandomEventDispatchKind.ManualBandits)
-                return SpawnBanditAttack(targetPlayerId, strength);
+                return SpawnBanditAttack(targetPlayerId, strength, availableGroups);
 
             if (definition.Kind == RandomEventKind.Marriage &&
                 !nativeEventDispatcher.IsEventSoundFilterAvailable)
@@ -1754,7 +1794,7 @@ namespace RandomEvents
             return descriptions.Count == 0 ? "[]" : "[" + string.Join(";", descriptions) + "]";
         }
 
-        private unsafe bool SpawnBanditAttack(int targetPlayerId, int strength)
+        private unsafe bool SpawnBanditAttack(int targetPlayerId, int strength, int availableGroups)
         {
             if (!banditEventsEnabled)
             {
@@ -1875,7 +1915,7 @@ namespace RandomEvents
                 SavedPrng movePrng = new SavedPrng(state.PrngState0, state.PrngState1);
                 int executeAtMapTick = checked(
                     GameTimeManagerAPI.Instance.GetElapsedMapTicks() + BanditGroupActivationDelayTicks);
-                int scheduledGroups = Math.Min(MaximumBanditGroups, spawnedUnits.Count);
+                int scheduledGroups = Math.Min(availableGroups, Math.Min(MaximumBanditGroups, spawnedUnits.Count));
                 // Spread the total as evenly as possible while never creating more than five independent orders.
                 int baseGroupSize = spawnedUnits.Count / scheduledGroups;
                 int largerGroups = spawnedUnits.Count % scheduledGroups;

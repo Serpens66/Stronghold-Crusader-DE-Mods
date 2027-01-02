@@ -794,6 +794,10 @@ namespace InGameTestFramework
                 for (int dx = -distance; dx <= distance && !found; dx += BrushSpacing)
                 {
                     if (Math.Max(Math.Abs(dx), Math.Abs(dy)) != distance || !ClearPatch(keep.X + dx, keep.Y + dy)) continue;
+                    // A clear patch near the local keep can still reject the far
+                    // player's brush. Reserve clearance for the whole moat ring.
+                    if (moatOwner != owner && !PathfindingHoverSteps.HasForeignMoatClearance(
+                        (keep.X + dx, keep.Y + dy), moatOwner, OuterHalfWidth, OuterHalfHeight)) continue;
                     island = (keep.X + dx, keep.Y + dy);
                     found = true;
                 }

@@ -127,10 +127,6 @@ namespace Pathfinding.UnitCommands
 
         private LargeMoveTargetMarkerRenderer markerRenderer;
         private APIShared.Internal.NativeTroopCommandModeReader commandModeReader;
-        private Hook engineRunHook;
-        private Hook cameraUpdateHook;
-        private EngineRunDelegate engineRunOriginal;
-        private CameraUpdateDelegate cameraUpdateOriginal;
         private IDisposable keyDownSubscription;
         private IDisposable keyHeldSubscription;
         private IDisposable keyUpSubscription;

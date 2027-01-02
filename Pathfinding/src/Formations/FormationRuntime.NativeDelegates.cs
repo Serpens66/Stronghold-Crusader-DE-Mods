@@ -26,8 +26,6 @@ namespace Pathfinding.UnitCommands
 {
     internal sealed unsafe partial class FormationRuntime
     {
-        private delegate int EngineRunDelegate(bool mpFrameSkip);
-        private delegate void CameraUpdateDelegate(CameraControls2D self);
 
         [UnmanagedFunctionPointer(CallingConvention.Winapi)]
         private delegate void FormationSlotDelegate(IntPtr manager, int spacing, int x, int y);

@@ -335,3 +335,28 @@ function Get-InGameTestResult([string]$Log, [string]$Run) {
     if ($markers.Count -ne 1) { throw "INVALID_RESULT: expected one terminal marker for run=$Run, found $($markers.Count)." }
     return $markers[0].Groups[1].Value
 }
+
+# Unity keeps the last window size and mode in the registry, so a run with its own window size would change the user's
+# next normal start. The values are saved before the start and restored exactly afterwards.
+$script:InGameTestScreenKey = 'HKCU:\Software\Firefly Studios\Stronghold Crusader Definitive Edition'
+function Save-InGameTestScreen([string]$Key = $script:InGameTestScreenKey) {
+    $values = @{}
+    if (Test-Path -LiteralPath $Key) {
+        $item = Get-Item -LiteralPath $Key
+        foreach ($name in $item.GetValueNames()) {
+            if ($name -like 'Screenmanager*') { $values[$name] = @($item.GetValue($name), $item.GetValueKind($name)) }
+        }
+    }
+    $values
+}
+function Restore-InGameTestScreen([hashtable]$Values, [string]$Key = $script:InGameTestScreenKey) {
+    if (Test-Path -LiteralPath $Key) {
+        $item = Get-Item -LiteralPath $Key
+        foreach ($name in @($item.GetValueNames() | Where-Object { $_ -like 'Screenmanager*' })) {
+            if (-not $Values.ContainsKey($name)) { Remove-ItemProperty -LiteralPath $Key -Name $name -ErrorAction Stop }
+        }
+        foreach ($entry in $Values.GetEnumerator()) {
+            Set-ItemProperty -LiteralPath $Key -Name $entry.Key -Value $entry.Value[0] -Type $entry.Value[1] -ErrorAction Stop
+        }
+    }
+}

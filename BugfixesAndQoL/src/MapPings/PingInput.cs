@@ -4,7 +4,9 @@ using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
 using APIShared.Input;
+#if !VANILLA_QOL_STANDALONE
 using APIShared.Patching;
+#endif
 using BepInEx.Logging;
 using HarmonyLib;
 using UnityEngine;
@@ -31,7 +33,12 @@ namespace BugfixesAndQoL.MapPings
             if (editor == null || keyboard == null) throw new MissingMethodException("Game mouse and keyboard boundaries");
             Edit(PatchProcessor.GetOriginalInstructions(editor));
             var harmony = new Harmony(BugfixesAndQoLPlugin.PluginGuid + ".MapPings.Input");
+#if VANILLA_QOL_STANDALONE
+            // VanillaQoL excludes APIShared and owns the editor patch in its standalone process.
             harmony.Patch(editor,
+#else
+            APIShared.Patching.GameEdits.Install(BugfixesAndQoLPlugin.PluginGuid, "map-pings", editor,
+#endif
                 prefix: new HarmonyMethod(typeof(PingInput), nameof(BeforeEditor)) { priority = Priority.First },
                 postfix: new HarmonyMethod(typeof(PingInput), nameof(AfterEditor)) { priority = Priority.Last },
                 transpiler: new HarmonyMethod(typeof(PingInput), nameof(Transpile)) { priority = Priority.First });

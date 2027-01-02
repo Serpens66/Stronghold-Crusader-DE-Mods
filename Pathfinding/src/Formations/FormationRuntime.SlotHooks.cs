@@ -114,7 +114,7 @@ namespace Pathfinding.UnitCommands
             }
         }
 
-        internal void OnUnitMoveHere(UnitMoveHereEventArgs args)
+        internal void OnUnitMoveHere(UnitMoveHereEventArgs args, (int X, int Y)? eventTile = null)
         {
             if (!Enabled || args == null)
                 return;
@@ -154,7 +154,8 @@ namespace Pathfinding.UnitCommands
                             destination,
                             originalX,
                             originalY,
-                            args.Unknown);
+                            args.Unknown,
+                            eventTile ?? (originalX, originalY));
                     }
                 }
                 catch (Exception exception)
@@ -191,8 +192,8 @@ namespace Pathfinding.UnitCommands
                                 out int entryX, out int entryY) == true)
                         { requestedX = entryX; requestedY = entryY; }
                         if (args.UnitId == frame.UnitId &&
-                            args.TileX == frame.OriginalX &&
-                            args.TileY == frame.OriginalY &&
+                            args.TileX == frame.EventTile.X &&
+                            args.TileY == frame.EventTile.Y &&
                             args.Unknown == frame.OriginalUnknown &&
                             !frame.PreArgs.SkipOriginalFunction &&
                             frame.PreArgs.UnitId == frame.UnitId &&
@@ -327,7 +328,8 @@ namespace Pathfinding.UnitCommands
                 NativeDestination destination,
                 int originalX,
                 int originalY,
-                int originalUnknown)
+                int originalUnknown,
+                (int X, int Y) eventTile)
             {
                 PreArgs = preArgs;
                 Parent = parent;
@@ -338,6 +340,7 @@ namespace Pathfinding.UnitCommands
                 OriginalX = originalX;
                 OriginalY = originalY;
                 OriginalUnknown = originalUnknown;
+                EventTile = eventTile;
             }
 
             internal UnitMoveHereEventArgs PreArgs { get; }
@@ -349,6 +352,8 @@ namespace Pathfinding.UnitCommands
             internal int OriginalX { get; }
             internal int OriginalY { get; }
             internal int OriginalUnknown { get; }
+            // OriginalX/Y restore the previous slot on failure. Only EventTile identifies Post.
+            internal (int X, int Y) EventTile { get; }
         }
     }
 }

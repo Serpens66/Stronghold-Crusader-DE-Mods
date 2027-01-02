@@ -42,6 +42,11 @@ if ($modRoot) {
 }
 $projects = @($projects) + @($activeProjects | ForEach-Object { Get-Item -LiteralPath (Get-BoundaryInventoryPath $_) })
 $projects = @($projects | Sort-Object FullName -Unique)
+$standaloneProject = Join-Path $Workspace 'VanillaQoL\VanillaQoL.csproj'
+$standaloneSources = @()
+if ($projects.FullName -contains $standaloneProject) {
+    $standaloneSources = @(& (Join-Path $PSScriptRoot 'Test-VanillaQoLBoundary.ps1') -Workspace $Workspace)
+}
 if ($ModDirectory) {
 
     $projects = @($projects | Where-Object {
@@ -62,6 +67,8 @@ if ($ModDirectory) {
         foreach ($project in $projects) {
             [xml]$independentXml = [IO.File]::ReadAllText($project.FullName)
             foreach ($entry in $independentXml.SelectNodes('//*[local-name()="Reference" or local-name()="ProjectReference" or local-name()="Compile"]')) {
+                # The standalone compile list (including globs and adapters) was evaluated above.
+                if ($project.FullName -eq $standaloneProject -and $entry.LocalName -eq 'Compile') { continue }
                 if ($entry.OuterXml -match '(?i)APIShared') { throw 'IndependentRuntime cannot exclude a declared APIShared dependency.' }
             }
         }
@@ -87,6 +94,7 @@ foreach ($project in $projects) {
         }
         if (-not $testProject -and -not $project.FullName.StartsWith($apiRoot + '\', [StringComparison]::OrdinalIgnoreCase) -and
             $target.StartsWith((Join-Path $apiRoot 'src') + '\', [StringComparison]::OrdinalIgnoreCase)) {
+            if ($project.FullName -eq $standaloneProject -and $entry.LocalName -eq 'Compile' -and $target -in $standaloneSources) { continue }
             throw "Production consumer compiles APIShared source instead of using its public assembly: $target"
         }
     }
@@ -220,6 +228,11 @@ if ($needsUnitChecks) {
 } else { Write-Host '[Preflight] No unit access in the scoped runtime sources; unit behavior suite not applicable.' }
 if (!$IndependentRuntime) {
     & (Join-Path $PSScriptRoot 'Test-SaveContracts.ps1') -Workspace $Workspace -ModDirectory $ModDirectory -ConsumerOnly:$ConsumerOnly
+}
+$hookChecks = Join-Path $PSScriptRoot 'HookOwnershipChecks\HookOwnershipChecks.csproj'
+if (!$IndependentRuntime -and (!$modRoot -or (Test-Path -LiteralPath (Join-Path $modRoot 'src')))) {
+    & dotnet run --project $hookChecks --configuration Release --no-launch-profile -- $Workspace $ModDirectory
+    if ($LASTEXITCODE -ne 0) { throw 'Hook ownership check failed.' }
 }
 $preflightWatch.Stop()
 Write-Host ('[Preflight] Completed in {0:N1}s.' -f $preflightWatch.Elapsed.TotalSeconds)

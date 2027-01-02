@@ -24,7 +24,6 @@ namespace CastlePlanner.AIVPlacement
             FRONT_Multiplayer_AISettings self,
             FRONT_Multiplayer.MPAIVInfo aivInfo,
             bool doPopulate);
-        private delegate void AiSettingsButtonClickedDelegate(FRONT_Multiplayer_AISettings self, string param);
 
         private static readonly FieldInfo AiSettingsAivInfoField =
             FindField(typeof(FRONT_Multiplayer_AISettings), "AIVInfo");
@@ -60,10 +59,9 @@ namespace CastlePlanner.AIVPlacement
 
         private Hook initHook;
         private Hook populateHook;
-        private Hook buttonHook;
+        private IDisposable buttonSubscription;
         private AiSettingsInitDelegate initTrampoline;
         private AiSettingsPopulateListDelegate populateTrampoline;
-        private AiSettingsButtonClickedDelegate buttonTrampoline;
         private FRONT_Multiplayer.MPAIVInfo activeInfo;
         private bool activeMpMode;
 
@@ -87,18 +85,14 @@ namespace CastlePlanner.AIVPlacement
                 "Init",
                 typeof(FRONT_Multiplayer.MPAIVInfo),
                 typeof(bool));
-            MethodInfo button = FindMethod(
-                typeof(FRONT_Multiplayer_AISettings),
-                "ButtonClicked",
-                typeof(string));
             try
             {
                 initHook = new Hook(init, (AiSettingsInitDelegate)InitHook);
                 initTrampoline = initHook.GenerateTrampoline<AiSettingsInitDelegate>();
                 populateHook = new Hook(AiSettingsPopulateListMethod, (AiSettingsPopulateListDelegate)PopulateHook);
                 populateTrampoline = populateHook.GenerateTrampoline<AiSettingsPopulateListDelegate>();
-                buttonHook = new Hook(button, (AiSettingsButtonClickedDelegate)ButtonClickedHook);
-                buttonTrampoline = buttonHook.GenerateTrampoline<AiSettingsButtonClickedDelegate>();
+                buttonSubscription = APIShared.Events.LobbyHooks.RegisterAiButton(CastlePlannerPlugin.PluginGuid,
+                    "selection-dialog", ButtonClickedHook, -100);
                 selectionList.RemoveRequested += OnRemoveRequested;
             }
             catch
@@ -112,8 +106,7 @@ namespace CastlePlanner.AIVPlacement
         {
             selectionList.RemoveRequested -= OnRemoveRequested;
             Reset();
-            ReleaseHook(ref buttonHook);
-            buttonTrampoline = null;
+            buttonSubscription?.Dispose();
             ReleaseHook(ref populateHook);
             populateTrampoline = null;
             ReleaseHook(ref initHook);
@@ -382,7 +375,7 @@ namespace CastlePlanner.AIVPlacement
             }
         }
 
-        private void ButtonClickedHook(FRONT_Multiplayer_AISettings self, string param)
+        private void ButtonClickedHook(Action<FRONT_Multiplayer_AISettings, string> buttonTrampoline, FRONT_Multiplayer_AISettings self, string param)
         {
             bool lobbySetupActive;
             try

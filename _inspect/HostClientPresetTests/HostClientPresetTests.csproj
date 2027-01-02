@@ -45,6 +45,7 @@
       <Link>UnitGoldCostSnapshot.cs</Link>
     </Compile>
     <Reference Include="System" />
+    <Reference Include="System.Numerics" />
     <Reference Include="System.Core" />
     <Reference Include="MessagePack">
       <HintPath>$(ExtenderDir)\MessagePack.dll</HintPath>

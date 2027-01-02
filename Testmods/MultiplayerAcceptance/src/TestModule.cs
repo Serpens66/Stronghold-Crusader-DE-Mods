@@ -9,6 +9,8 @@ namespace InGameTestFramework
     {
         public void Register(Scenario scenario, string directory)
         {
+            if (scenario.Steps.Exists(step => step.Do == "Paired.Effects"))
+                EffectRepairProbe.Install(scenario.Role == "client");
             LobbySteps.Register();
             LobbySteps.RegisterExtendedDataRepeatChecks();
             LobbySteps.RegisterPacketRouteChecks();
@@ -19,12 +21,16 @@ namespace InGameTestFramework
             LobbySteps.RegisterPendingRescueSaveChecks();
             LobbySteps.RegisterStableAccessPostConfirmationChecks();
             LobbySteps.RegisterCastlePlannerChecks();
+            if (scenario.Series == "MP-player-costs") PurchaseProbe.Install(scenario.Role == "host");
             PairedResyncSteps.Register();
             PairedResyncSteps.RegisterRaid();
             PairedFastMovementSteps.Register();
             AutoSendDeliverySteps.Register();
             ObserveSteps.Register();
             AutoSendConfigurationSteps.Register();
+            KnightRepairSteps.Register();
+            if (scenario.Steps.Exists(step => step.Do == "KnightRepair.Arm"))
+                KnightRepairSteps.Install();
             if (scenario.Steps.Exists(step => step.Do == "MoatRescue.ArmResync"))
                     SHCDESE.API.LowLevel.CrusaderLibrary.Instance.LibraryLoaded += LobbySteps.RegisterMoatResyncAtNativeStartup;
                 if (scenario.Steps.Exists(step => step.Do.StartsWith("Paired.MarketRest4", StringComparison.Ordinal)))

@@ -133,3 +133,46 @@ Source snapshot 2026-12-13; source hashes are in the crosscheck:
 
 These observations describe current source and the native dependencies. They
 are not a complete mod review or a recommendation to add another hook.
+
+## 2026-12-31 save/load comparison (FBCB9319)
+
+The save directory at RVA 0x336B20 contains the packed direction layer
+at index 35 (tag 3030, 0x51890D0, 320800 bytes) and the component layer
+at index 39 (tag 3021, 0x50EC690). Compare the reader call at 0x85496
+with 0x85533 -> 0x71670 and 0x71B52 -> 0xDAA50, followed by 0x71B63
+-> 0xE49D0. A persisted mask can differ from the rebuilt mask already at
+NativeLoaded. The jester call 0x15E2CC -> 0x197050 -> 0xE4FC0 calls
+0xDAAC0 at 0xE50B1. Its search uses direction and occupancy bytes and
+its path selection uses the current simulation word at 0x856A6D2 and
+low bits of the tile noise at 0x485A770.
+
+Observed with AcrossTheStream.map, two PCs, six AI, APIShared 0.127.7,
+BugfixesAndQoL 1.0.289, Fixes 1.31.1 and Extender 2.15.2. Control pairs
+621/623 without Pathfinding and 622/624 with Pathfinding 0.1.52. In both
+623 and 624, all 428 direction bytes differing at NativeLoaded matched
+the uninterrupted reference in tag 3030 of each save. The loaded world
+had zero outgoing bits on 99 of those tiles carrying logic flag 0x400000.
+Replaying only the reference direction differences in the test at this
+checkpoint removed the tick-516 jester path difference in both pairs.
+With Pathfinding, a new ox route still differed at tick 548. This does
+not establish which graph is correct for movement, or that a stale
+direction layer is safe to restore on other maps or across map edits.
+
+## Keep doors and early refresh timing (2026-12-31, observed on FBCB9319)
+
+Compared native save flags with the loaded world in pair 624. Of 428
+changed direction bytes, 420 retained the same flags and eight went
+from 0x8000 to 0x10008000. In 628/629 the latter coordinates belonged
+to STRUCT_KEEPDOOR on a cardinal neighbour of each campfire, in all
+four orientations. The 99 high centres are a separate case. Refreshing
+one can clear the next centre's outgoing byte without refreshing the
+far side. Sequential discovery in 628 refreshed only 86 centres.
+
+In pair 635 with APIShared entrance correction, tile 18770 had flags
+0x8000 during both ticks. The direction byte changed from 0x83 at 377
+to 0x93 at 378. Pathfinding had cached 0x83 before its incremental
+observer first sampled that coordinate. A live read returned 0x93.
+Pair 636 confirmed the transition at 409/410 and agreement of the cached
+and live words by the tick 411 probe after priming the entire watcher.
+These timings include mods. No attribution to a specific native writer
+or assumption of passability from the land marker alone is implied.

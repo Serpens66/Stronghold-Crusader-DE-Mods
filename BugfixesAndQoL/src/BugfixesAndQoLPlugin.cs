@@ -13,7 +13,7 @@ using System.Reflection;
 namespace BugfixesAndQoL
 {
     [BepInDependency(ScriptExtenderGuid, "2.14.4")]
-    [BepInDependency(ApiSharedGuid, "0.102.12")]
+    [BepInDependency(ApiSharedGuid, "0.127.5")]
     [BepInDependency("ActiveAIVDetector_Serp", BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("ExtraFeatures_Serp", BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("PingTest_Serp", BepInDependency.DependencyFlags.SoftDependency)]
@@ -43,7 +43,7 @@ namespace BugfixesAndQoL
 
         public const string PluginGuid = "BugfixesAndQoL_Serp";
         public const string PluginName = "Bugfixes and QoL";
-        public const string PluginVersion = "1.0.283";
+        public const string PluginVersion = "1.0.289";
 
         private static DisplayResolutionPersistenceHook displayResolutionPersistenceHook;
         private static DamagedHealthBarsRuntime damagedHealthBarsRuntime;
@@ -87,6 +87,7 @@ namespace BugfixesAndQoL
             AiEngagePhaseSixFixRuntime.RegisterAgreement();
             AiRaidRetargetFixRuntime.RegisterAgreement();
             BugfixesAndQoLRuntime.RegisterEngageWallAgreement();
+            BugfixesAndQoLRuntime.RegisterOutpostDefenseAgreement();
             BugfixesAndQoLRuntime.RegisterGatehouseCaptureAgreement();
             FixesCompatibility.FixesSiegeCaptureAgreement.Register();
             TrappedUnitRescue.TrappedUnitRescueFeature.RegisterAgreement();
@@ -460,7 +461,9 @@ namespace BugfixesAndQoL
             }
             try
             {
-                VanillaPerformance.VanillaPerformanceFeature.Install(Logger, Settings, context);
+                bool compactSelection = Config.Bind("Performance", "CompactSelectionStorage", false,
+                    "Use selection-sized PlayState arrays with Vanilla performance optimizations. Leave off for mods that expect 10000 entries. Restart to apply.").Value;
+                VanillaPerformance.VanillaPerformanceFeature.Install(Logger, Settings, context, compactSelection);
             }
             catch (Exception ex)
             {

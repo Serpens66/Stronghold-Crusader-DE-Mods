@@ -33,8 +33,6 @@ namespace BuildingLimit
         private const int BuildingLimitMessageDurationMilliseconds = 3000;
         private static readonly Dictionary<eMappers, BuildingLimitDefinition> BuildingLimitDefinitions = CreateBuildingLimitDefinitions();
         private string buildingLimitMessageTimerHandle;
-        private Hook placeMapperItemHook;
-        private PlaceMapperItemDelegate placeMapperItemTrampoline;
         private int lastTooltipStruct = int.MinValue;
         private int lastTooltipLocalPlayerId = int.MinValue;
         private int lastTooltipCount = int.MinValue;

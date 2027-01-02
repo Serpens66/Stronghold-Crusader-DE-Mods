@@ -35,7 +35,7 @@ internal static class Program
             int changes = 0;
             bool editable = true;
             object cell = Activator.CreateInstance(cellType, BindingFlags.Instance | BindingFlags.NonPublic, null,
-                new object[] { "MAPPER_HOVEL", good, new Func<bool>(() => editable), new Action(() => changes++) }, null);
+                new object[] { "MAPPER_HOVEL", good, new Func<bool>(() => editable), new Action<int>(_ => changes++) }, null);
             var text = cellType.GetProperty("AmountText");
             var slider = cellType.GetProperty("SliderAmount");
             text.SetValue(cell, "-15");
@@ -73,8 +73,10 @@ internal static class Program
             var raw = new Dictionary<string, byte[]> { { "BuildingCosts", MessagePackSerializer.Serialize("MAPPER_BRAZIER=-1,12,7,4,123\nMAPPER_HOVEL=7,-1,-1,-1,-1") } };
             var converted = (Dictionary<string, byte[]>)migrate.Invoke(model, new object[] { raw });
             string migrated = MessagePackSerializer.Deserialize<string>(converted["HumanExtraBuildingCosts"]);
-            Check(migrated.Contains("MAPPER_BRAZIER=STORED_GOLD:123,STORED_STONE_BLOCKS:12,STORED_IRON_INGOTS:7,STORED_PITCH_RAW:4"), "old Brazier costs migrate with -1 becoming zero");
-            Check(migrated.Contains("MAPPER_HOVEL=\r\n"), "ordinary base costs do not migrate to extras");
+            Check(migrated.StartsWith("v2|") && migrated.Contains("H,MAPPER_BRAZIER,STORED_GOLD,123") &&
+                migrated.Contains("H,MAPPER_BRAZIER,STORED_STONE_BLOCKS,12") && migrated.Contains("H,MAPPER_BRAZIER,STORED_IRON_INGOTS,7") &&
+                migrated.Contains("H,MAPPER_BRAZIER,STORED_PITCH_RAW,4"), "old Brazier costs migrate with -1 becoming zero");
+            Check(!migrated.Contains("MAPPER_HOVEL"), "ordinary base costs do not migrate to extras");
             Check(!raw.ContainsKey("HumanExtraBuildingCosts"), "conversion preserves caller snapshot");
             var again = (Dictionary<string, byte[]>)migrate.Invoke(model, new object[] { converted });
             Check(MessagePackSerializer.Deserialize<string>(again["HumanExtraBuildingCosts"]) == migrated, "conversion is idempotent");
@@ -85,7 +87,7 @@ internal static class Program
                 converted = (Dictionary<string, byte[]>)migrate.Invoke(model, new object[] { raw });
                 string actual = MessagePackSerializer.Deserialize<string>(converted["HumanExtraBuildingCosts"]);
                 string selected = value == null ? null : MessagePackSerializer.Deserialize<string>(value);
-                Check(string.IsNullOrEmpty(selected) ? actual.Contains("MAPPER_BRAZIER=\r\n") : actual == explicitValues,
+                Check(string.IsNullOrEmpty(selected) ? actual == "v2|" : actual == "v2|H,MAPPER_BRAZIER,STORED_GOLD,9",
                     "explicit new value wins; empty and null normalize to zero instead of legacy costs");
             }
             var modern = new Dictionary<string, byte[]> { { "BuildingCosts", MessagePackSerializer.Serialize("MAPPER_HOVEL=7,-1,-1,-1,-1") } };
@@ -93,7 +95,17 @@ internal static class Program
             Check(!converted.ContainsKey("HumanExtraBuildingCosts"), "unrelated partial sources do not replace current Human costs");
             modern["BuildingCosts"] = MessagePackSerializer.Serialize("MAPPER_BRAZIER=-1,-1,-1,-1,-1");
             converted = (Dictionary<string, byte[]>)migrate.Invoke(model, new object[] { modern });
-            Check(MessagePackSerializer.Deserialize<string>(converted["HumanExtraBuildingCosts"]).Contains("MAPPER_BRAZIER=\r\n"), "legacy unchanged -1 becomes zero extra cost");
+            Check(MessagePackSerializer.Deserialize<string>(converted["HumanExtraBuildingCosts"]) == "v2|", "legacy unchanged -1 becomes zero extra cost");
+            var prior = new Dictionary<string, byte[]> {
+                { "HumanExtraBuildingCosts", MessagePackSerializer.Serialize("MAPPER_WELL=STORED_GOLD:-8;" + extra) },
+                { "PlayerCosts", MessagePackSerializer.Serialize("A,MAPPER_WELL,STORED_GOLD,21") }
+            };
+            var updated = (Dictionary<string, byte[]>)migrate.Invoke(model, new object[] { prior });
+            string convertedDeltas = MessagePackSerializer.Deserialize<string>(updated["HumanExtraBuildingCosts"]);
+            Check(convertedDeltas.Contains("H,MAPPER_WELL,GOLD_CREDIT,8") &&
+                convertedDeltas.Contains("H," + variant + ",STORED_WOOD_PLANKS,8") &&
+                MessagePackSerializer.Deserialize<string>(updated["PlayerCosts"]) == "A,MAPPER_WELL,STORED_GOLD,21",
+                "legacy credits, unavailable variants and fixed AI rows remain independent");
             var baseCosts = (IDictionary)type.GetMethod("ParseBuildingCosts").Invoke(model, null);
             Check(baseCosts.Count == 1, "old Brazier row is never applied to native costs");
 

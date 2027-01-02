@@ -3,10 +3,13 @@ using BepInEx;
 using SHCDESE.API.LowLevel;
 using System;
 
+[assembly: System.Reflection.AssemblyVersion(ImprovedHunters.ImprovedHuntersPlugin.PluginVersion + ".0")]
+[assembly: System.Reflection.AssemblyFileVersion(ImprovedHunters.ImprovedHuntersPlugin.PluginVersion + ".0")]
+
 namespace ImprovedHunters
 {
     [BepInDependency(ScriptExtenderGuid, "2.14.0")]
-    [BepInDependency("APIShared_Serp", "0.100.0")]
+    [BepInDependency("APIShared_Serp", "0.127.0")]
     [BepInDependency("SerpsMods_Serp", BepInDependency.DependencyFlags.SoftDependency)]
     [BepInPlugin(PluginGuid, PluginName, PluginVersion)]
     public sealed class ImprovedHuntersPlugin : BaseUnityPlugin
@@ -15,7 +18,7 @@ namespace ImprovedHunters
 
         public const string PluginGuid = "ImprovedHunters_Serp";
         public const string PluginName = "Improved Hunters";
-        public const string PluginVersion = "1.2.12";
+        public const string PluginVersion = "1.2.13";
 
         private static ImprovedHuntersRuntime persistentRuntime;
         private static ImprovedHuntersViewModel persistentSettings;

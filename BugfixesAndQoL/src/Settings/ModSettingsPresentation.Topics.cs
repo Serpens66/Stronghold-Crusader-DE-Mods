@@ -91,11 +91,13 @@ namespace BugfixesAndQoL
         public SettingsOptionPresentation EnableSurrenderAndStatistics => options["EnableSurrenderAndStatistics"];
         public SettingsOptionPresentation EnableRandomOpponentSelectionEnhancements => options["EnableRandomOpponentSelectionEnhancements"];
         public SettingsOptionPresentation EnableAiMarketOverbuyFix => options["EnableAiMarketOverbuyFix"];
+        public SettingsOptionPresentation EnableAiProcurement => options["EnableAiProcurement"];
         public SettingsOptionPresentation EnableAiSelectionRepair => options["EnableAiSelectionRepair"];
         public SettingsOptionPresentation EnableAiRaidTunnelers => options["EnableAiRaidTunnelers"];
         public SettingsOptionPresentation EnableAiStoneReserveFix => options["EnableAiStoneReserveFix"];
         public SettingsOptionPresentation EnableAiDefensePatrolFix => options["EnableAiDefensePatrolFix"];
         public SettingsOptionPresentation EnableAiOutpostRetargetFix => options["EnableAiOutpostRetargetFix"];
+        public SettingsOptionPresentation EnableAiOutpostDefenseTargetFix => options["EnableAiOutpostDefenseTargetFix"];
         public SettingsOptionPresentation EnableAiEngageTargetFix => options["EnableAiEngageTargetFix"];
         public SettingsOptionPresentation EnableAiWallTargetingFix => options["EnableAiWallTargetingFix"];
         public SettingsOptionPresentation EnablePrebuiltAiWorkshopBothFix => options["EnablePrebuiltAiWorkshopBothFix"];
@@ -238,11 +240,13 @@ namespace BugfixesAndQoL
             AddOption("EnableRandomOpponentSelectionEnhancements", "bugfixes.enable-random-opponent-selection-enhancements", SettingsCategory.Qol, HostSetup);
             HostAi = AddTopic("HostAi", "bugfixes.topic.host-ai", true);
             AddOption("EnableAiMarketOverbuyFix", "bugfixes.enable-ai-market-overbuy-fix", SettingsCategory.Fixes, HostAi);
+            AddOption("EnableAiProcurement", "bugfixes.enable-ai-procurement", SettingsCategory.Fixes, HostAi);
             AddOption("EnableAiSelectionRepair", "bugfixes.enable-ai-selection-repair", SettingsCategory.Fixes, HostAi);
             AddOption("EnableAiRaidTunnelers", "bugfixes.enable-ai-raid-tunnelers", SettingsCategory.Fixes, HostAi);
             AddOption("EnableAiStoneReserveFix", "bugfixes.enable-ai-stone-reserve-fix", SettingsCategory.Fixes, HostAi);
             AddOption("EnableAiDefensePatrolFix", "bugfixes.enable-ai-defense-patrol-fix", SettingsCategory.Fixes, HostAi);
             AddOption("EnableAiOutpostRetargetFix", "bugfixes.enable-ai-outpost-retarget-fix", SettingsCategory.Fixes, HostAi);
+            AddOption("EnableAiOutpostDefenseTargetFix", "bugfixes.enable-ai-outpost-defense-target-fix", SettingsCategory.Fixes, HostAi);
             AddOption("EnableAiEngageTargetFix", "bugfixes.enable-ai-engage-target-fix", SettingsCategory.Fixes, HostAi);
             AddOption("EnableAiWallTargetingFix", "bugfixes.enable-ai-wall-targeting-fix", SettingsCategory.Fixes, HostAi);
             AddOption("EnablePrebuiltAiWorkshopBothFix", "bugfixes.enable-prebuilt-ai-workshop-both-fix", SettingsCategory.Fixes, HostAi);

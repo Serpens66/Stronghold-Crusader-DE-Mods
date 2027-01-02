@@ -84,6 +84,7 @@ namespace Pathfinding.UnitCommands
         internal void ObserveBuildingCandidateConsumer(
             IntPtr tribeManager, int tribeId, int builderVariant)
         {
+            if (builderVariant == 0 && RunLadderPlaceConsumer(tribeId)) return;
             long measured = 0;
             Shared.DevDiag.Start(ref measured);
             IEnemyGatePathPolicy gate = BeginEnemyGateSearch(
@@ -97,6 +98,7 @@ namespace Pathfinding.UnitCommands
                     tribeManager, tribeId, builderVariant);
                 TrySeedManualBuildingAttackApproach(tribeId);
                 ObserveQueueBuildingCandidateGate(tribeId);
+                if (builderVariant == 0) OrderLadderPlaces(tribeId);
                 bridgeCompleted = true;
             }
             finally

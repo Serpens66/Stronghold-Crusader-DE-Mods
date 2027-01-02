@@ -52,6 +52,7 @@
     <Compile Include="..\Shared\Adapters\APIShared\GameplayModActivationGate.cs"><Link>Shared\Adapters\APIShared\GameplayModActivationGate.cs</Link></Compile>
     <Compile Include="..\Shared\Runtime\Localization\SerpLocalization.cs"><Link>Shared\Runtime\Localization\SerpLocalization.cs</Link></Compile>
     <Compile Include="src\RandomEventDefinitions.cs" />
+    <Compile Include="src\EventSpawnCapacity.cs" />
     <Compile Include="src\ArcherSourceNativeLayout.cs" />
     <Compile Include="src\BanditTargetEligibility.cs" />
     <Compile Include="src\FortificationApproach.cs" />

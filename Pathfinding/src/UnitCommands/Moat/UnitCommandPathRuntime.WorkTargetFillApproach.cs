@@ -59,8 +59,7 @@ namespace Pathfinding.UnitCommands
                     (movementTargetAvailability[y * MapWidth + x] == 0 ||
                      (scope.ImprovedFillSelection
                          ? HasDownstreamMovementBlockingFlags(flags)
-                         : (flags & OrdinaryWalkableTileFlag) == 0 ||
-                           (flags & CursorSpecialStructureTileFlagMask) != 0)))
+                         : !IsOrdinaryGroundCandidate(tileId))))
                 {
                     scope.FillGroundBlockedRejected++;
                     continue;
@@ -270,8 +269,7 @@ namespace Pathfinding.UnitCommands
                 if (movementTargetAvailability[approach.Y * MapWidth + approach.X] == 0 ||
                     (pending.ImprovedFillSelection
                         ? HasDownstreamMovementBlockingFlags(flags)
-                        : (flags & OrdinaryWalkableTileFlag) == 0 ||
-                          (flags & CursorSpecialStructureTileFlagMask) != 0))
+                        : !IsOrdinaryGroundCandidate(approach.TileId)))
                 {
                     return false;
                 }

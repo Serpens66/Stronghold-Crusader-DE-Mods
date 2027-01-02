@@ -27,14 +27,15 @@ namespace RandomEventsFortificationTest
             string path = Path.Combine(Paths.ConfigPath, "SerpAutomation", Guid + ".run");
             if (!File.Exists(path)) return;
             string[] lines = File.ReadAllLines(path);
-            if (lines.Length != 2 || (lines[1] != "closed-wall" && lines[1] != "open-keep") ||
+            if (lines.Length != 2 || (lines[1] != "closed-wall" && lines[1] != "open-keep" &&
+                lines[1] != "limits" && lines[1] != "limits-extreme") ||
                 !System.Guid.TryParseExact(lines[0], "N", out var runId))
                 return;
             File.Delete(path);
-            bool closedWall = lines[1] == "closed-wall";
+            string scenario = lines[1];
             var log = Logger;
             var api = ApiShared.ForMod(Guid);
-            api.WhenReady(_ => api.Ui.TryPost(() => api.Automation.Start(runId, new Fixture(log).Steps(closedWall), log, quitWhenDone: true)));
+            api.WhenReady(_ => api.Ui.TryPost(() => api.Automation.Start(runId, new Fixture(log).Steps(scenario), log, quitWhenDone: true)));
         }
     }
 
@@ -49,10 +50,17 @@ namespace RandomEventsFortificationTest
 
         internal Fixture(ManualLogSource log) => this.log = log;
 
-        internal IEnumerable<AutomationStep> Steps(bool closedWall)
+        private bool extreme;
+        internal IEnumerable<AutomationStep> Steps(string scenario)
         {
+            extreme = scenario == "limits-extreme";
             yield return new AutomationStep("prepare fixed skirmish", TimeSpan.FromSeconds(150), Start);
-            if (!closedWall)
+            if (scenario == "limits" || extreme)
+            {
+                yield return new AutomationStep("check spawn limits", TimeSpan.FromSeconds(60), CheckLimits, missionBound: true);
+                yield break;
+            }
+            if (scenario == "open-keep")
             {
                 yield return new AutomationStep("confirm Vanilla march with open Keep", TimeSpan.FromSeconds(60), ObserveOpen, missionBound: true);
                 yield break;
@@ -75,7 +83,7 @@ namespace RandomEventsFortificationTest
             {
                 Human = new SkirmishSlotPlacement(0, 1),
                 PeaceTimeMinutes = 0, GameSpeed = 80, StartingGoods = SkirmishStartingGoods.High,
-                AutosaveMinutes = 0, PrebuiltCastles = false, AutoTrade = false, ExtremeTroops = false
+                AutosaveMinutes = 0, PrebuiltCastles = false, AutoTrade = false, ExtremeTroops = extreme
             }))
                 yield return wait;
             var mission = run.CurrentMission;
@@ -305,7 +313,109 @@ namespace RandomEventsFortificationTest
             }));
         }
 
-        private void Fire(string name)
+        private IEnumerable<AutomationWait> CheckLimits(AutomationRun run)
+        {
+            var mission = run.CurrentMission;
+            // Guarantee an eligible bandit target on the signpost's path component.
+            foreach (var wait in Enclose(run)) yield return wait;
+            run.InSimulation(mission, ExerciseLimits);
+            yield return run.WaitForTicks(mission, 30);
+        }
+
+        private unsafe bool ExerciseLimits()
+        {
+            Require(GamePlayerManagerAPI.Instance.TryGetPlayerResourcesById(player, out GamePlayerResources* resources)
+                && resources != null, "missing player resources");
+            int capacity = extreme ? 9999 : 2999;
+            int quota = (capacity + 1 - 100) / 2 - 40;
+            var units = GameUnitManagerAPI.Instance.GetUnitsAsSpan();
+            int FreeGroups()
+            {
+                int count = 0;
+                foreach (ref var tribe in GameTribeManagerAPI.Instance.GetTribeAsSpan())
+                    if (tribe.r_AliveState == AliveState.None) count++;
+                return count;
+            }
+            int groups = FreeGroups();
+            // Simulate an exhausted pool only inside this locked callback. Never
+            // advance the simulation with synthetic states or touch occupied slots.
+            var masked = new List<int>();
+            try
+            {
+                for (int i = 0; i < capacity; i++)
+                {
+                    if (units[i].r_AliveState != AliveState.None) continue;
+                    masked.Add(i);
+                    units[i].r_AliveState = AliveState.MarkedForDeletion;
+                }
+                foreach (string name in new[] { "Fair", "Archers", "Bandits", "LionAttack", "Rabbits" })
+                    Fire(name, false);
+                Require(FreeGroups() == groups, "empty tribes after rejected events");
+                // Release low IDs first. Only the still-masked slots are restored below.
+                masked.Reverse();
+                void Release(int count)
+                {
+                    var pool = GameUnitManagerAPI.Instance.GetUnitsAsSpan();
+                    while (count-- > 0)
+                    {
+                        int index = masked[masked.Count - 1];
+                        masked.RemoveAt(masked.Count - 1);
+                        pool[index].r_AliveState = AliveState.None;
+                    }
+                }
+                int FreeUnits()
+                {
+                    var pool = GameUnitManagerAPI.Instance.GetUnitsAsSpan();
+                    int count = 0;
+                    for (int i = 0; i < capacity; i++)
+                        if (pool[i].r_AliveState == AliveState.None) count++;
+                    return count;
+                }
+                Release(4);
+                Fire("Fair", false);
+                Release(1);
+                Fire("Fair");
+                Require(FreeUnits() == 0, "fair must occupy all five slots");
+                Release(3);
+                Fire("LionAttack", false);
+                Release(1);
+                Fire("LionAttack");
+                Require(FreeUnits() <= 1 && FreeGroups() == groups - 1, "expected one complete lion group");
+                Release(2 - FreeUnits());
+                Fire("Bandits");
+                Require(FreeUnits() == 0, "bandits must fill the remaining two slots");
+                groups = FreeGroups();
+            }
+            finally
+            {
+                foreach (int i in masked) units[i].r_AliveState = AliveState.None;
+            }
+            uint original = resources->r_SoldiersAmount;
+            int pending = 0;
+            foreach (ref var unit in units)
+                if (unit.r_AliveState == AliveState.NeedsInit && unit.r_ControllableForPlayerId == player) pending++;
+            var before = new HashSet<uint>(Snapshot().Select(u => u.Id));
+            try
+            {
+                resources->r_SoldiersAmount = checked((uint)(quota - pending - resources->r_UnitsTransitioningIntoSoldiers));
+                Fire("Archers", false);
+                resources->r_SoldiersAmount--;
+                Fire("Archers", false);
+                Require(FreeGroups() == groups && Snapshot().All(u => before.Contains(u.Id)), "spawn at full quota");
+                resources->r_SoldiersAmount -= 2;
+                Fire("Archers");
+                var arrivals = Snapshot().Where(u => !before.Contains(u.Id) && u.Owner == player).ToList();
+                Require(arrivals.Count(u => u.Kind == eChimps.CHIMP_TYPE_ARCHER) == 2 &&
+                    arrivals.Count(u => u.Kind == eChimps.CHIMP_TYPE_MONK) == 1 && groups - FreeGroups() == 2,
+                    $"expected two archers and one monk, got {arrivals.Count} units and {groups - FreeGroups()} tribes");
+                Fire("Archers", false);
+            }
+            finally { resources->r_SoldiersAmount = original; }
+            log.LogInfo($"EVENT_LIMITS capacity={capacity} quota={quota} blocked=5 archers=2 monks=1 tribes=2");
+            return true;
+        }
+
+        private void Fire(string name, bool expected = true)
         {
             var type = runtime.GetType();
             var definitions = type.Assembly.GetType("RandomEvents.RandomEventDefinitions");
@@ -317,8 +427,8 @@ namespace RandomEventsFortificationTest
             startField.SetValue(state, checked((int)(clock.GetCurrentYear() * 12 + clock.GetCurrentMonth()) - 3));
             try
             {
-                Require((bool)type.GetMethod("DispatchDirectEventCore", Members).Invoke(runtime, new[] { definition, (object)40, player }),
-                    name + " dispatch rejected");
+                Require((bool)type.GetMethod("DispatchDirectEventCore", Members).Invoke(runtime, new[] { definition, (object)40, player }) == expected,
+                    name + " dispatch expected " + expected);
             }
             finally { startField.SetValue(state, original); }
         }
