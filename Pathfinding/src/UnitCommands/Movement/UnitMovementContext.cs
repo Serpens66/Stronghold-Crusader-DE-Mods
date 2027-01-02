@@ -20,12 +20,15 @@ namespace Pathfinding.UnitCommands
         {
             if (args.Phase == EventHookPhase.Pre)
             {
+                // The Extender sends the incoming coordinates in Post, even when our
+                // landing or group logic redirects the mutable Pre request.
+                var eventTile = (args.TileX, args.TileY);
                 // A skipped original has no Post, so nothing below may open a frame.
                 if (HoldClimbingLadderman(args)) return;
                 try { RedirectClimbingLanding(args); }
                 catch (Exception exception) { TryLogDiagnosticFailure("climbing-landing", exception); }
                 ApplyDefaultGroupDestination(args);
-                formationRuntime?.OnUnitMoveHere(args);
+                formationRuntime?.OnUnitMoveHere(args, eventTile);
                 SlotlessLadderApproach route = null;
                 PlanScope stagePlan = null;
                 Func<bool> scope = null;

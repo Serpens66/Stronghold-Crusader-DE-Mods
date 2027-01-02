@@ -136,6 +136,23 @@ namespace Pathfinding.UnitCommands {
                 memory[id-1].r_TargetTilePositionX=(ushort)(x-4);memory[id-1].r_TargetTilePositionY=(ushort)y;
                 current.OnUnitMoveHere(new UnitMoveHereEventArgs {Phase=EventHookPhase.Post,UnitId=id,TileX=x,TileY=y,Unknown=unknown,ReturnValue=1});
             };
+            // The default group slot was already applied when FormationRuntime received Pre.
+            // Post still carries the original click. A different Post must never authorize a retry.
+            foreach (bool matchingPost in new[] { true, false }) {
+                current=new EligibilityFixture();calls.Clear();var redirected=current.CreateCommand(22);
+                var pre=new UnitMoveHereEventArgs {Phase=EventHookPhase.Pre,UnitId=1,TileX=569,TileY=359,Unknown=7};
+                current.OnUnitMoveHere(pre,(562,360));
+                memory[0].r_TargetTilePositionX2=(ushort)pre.TileX;
+                memory[0].r_TargetTilePositionY2=(ushort)pre.TileY;
+                current.OnUnitMoveHere(new UnitMoveHereEventArgs {Phase=EventHookPhase.Post,UnitId=1,
+                    TileX=matchingPost?562:569,TileY=matchingPost?360:359,Unknown=7,ReturnValue=matchingPost?1:0});
+                current.Finish(redirected);
+                Check(redirected.ObservedTerminalCount==(matchingPost?1:0) &&
+                    redirected.SuccessfulTerminalCount==(matchingPost?1:0) && calls.Count==0,
+                    "Post must match the click, not the previously assigned group slot");
+                Check(pre.TileX==(matchingPost?571:569) && pre.TileY==(matchingPost?361:359),
+                    "A rejected frame must restore the previous slot");
+            }
             // Standard/Assassin selectors and the native moat common path all end
             // at these events. Native-excluded members receive no terminal event.
             foreach(string path in new[]{"standard","assassin","common"}) {

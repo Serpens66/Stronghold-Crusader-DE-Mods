@@ -41,7 +41,8 @@ namespace Pathfinding.UnitCommands
             CommonGroupMoveHook(manager, tribeId, x, y, patrol, newOrder, original);
         void IFormationCommandHandler.OnTribeIssueOrderMoveHere(TribeIssueOrderMoveHereEventArgs args) =>
             OnTribeIssueOrderMoveHere(args);
-        void IFormationCommandHandler.OnUnitMoveHere(UnitMoveHereEventArgs args) => OnUnitMoveHere(args);
+        void IFormationCommandHandler.OnUnitMoveHere(UnitMoveHereEventArgs args, (int X, int Y)? eventTile) =>
+            OnUnitMoveHere(args, eventTile);
         void IFormationCommandHandler.ResetTransientState() => ResetTransientState();
         void IFormationCommandHandler.ClearRepairPreview()
         {
