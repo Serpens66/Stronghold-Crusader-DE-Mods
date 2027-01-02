@@ -10,18 +10,18 @@
     "Dependencies":  [
                          {
                              "GUID":  "APIShared_Serp",
-                             "MinimumVersion":  "0.127.5"
+                             "MinimumVersion":  "0.127.11"
                          }
                      ],
     "Manifest":  1,
     "NetworkMode":  1,
     "SerpChangelog":  [
                           {
-                              "Version": "1.0.50",
-                              "Changes": [
-                                  "All players need APIShared 0.127.5 or later.",
-                                  "Set separate prices for humans and AI, place ladders more accurately on diagonal walls and attack targets on reachable hillsides."
-                              ]
+                              "Version":  "1.0.50",
+                              "Changes":  [
+                                              "All players need APIShared 0.127.5 or later.",
+                                              "Set separate prices for humans and AI, place ladders more accurately on diagonal walls and attack targets on reachable hillsides."
+                                          ]
                           },
                           {
                               "Version":  "1.0.49",
